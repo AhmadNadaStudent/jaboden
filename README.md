@@ -49,7 +49,7 @@
 - **Jadwal GAPEKA 2026 & Lalu Lintas KRL Dinamis** — 354 perjalanan KRL lokal di sepur sebelah mengikuti jam simulasi WIB, sistem sinyal blok 3 aspek (Merah / Kuning / Hijau), batas kecepatan (*taspat*) 80 km/jam, dan mode langsir mundur 10 km/jam.
 - **Sistem Audio Kereta & Announcer KRL Jabodetabek Autentik**:
   - **PA Announcer KRL (4 Mode):** `PA: Campur` (template jernih + mic PA kondektur), `PA: Kondektur` (tipikal suara mic PA), `PA: Otomatis` (pengumuman dwibahasa ID/EN jernih + jingle KRL), dan `PA: Mati`.
-  - **Audio Traksi & Kabin:** Suara motor mengikuti tabel `MOTOR_P1/P2/B1/B2`, roda lintas kecepatan, gesekan flens tikungan, benturan wesel, klakson 2 nada, pintu pneumatik, hingga **SFX mekanis deadman pedal** (injak, lepas pegas, buzzer peringatan 10 detik, dan klik relai reset).
+  - **Audio Traksi & Kabin:** Suara motor mengikuti tabel `MOTOR_P1/P2/B1/B2`, roda lintas kecepatan, gesekan flens tikungan, benturan wesel, **efek Doppler & hempasan angin KRL berpapasan lawan arah**, klakson 2 nada, pintu pneumatik, melodi **Westminster KAI** utuh di peron, **SFX mekanis deadman pedal**, serta 3 varian aset **SFX palang pintu JPL Jabodetabek** siap pakai (`tet-tot`, lonceng mekanis, dan sirine elektronik).
   - **Akustik Kamera Adaptif:** Suara PA, mesin, dan kabin otomatis berubah antara sudut pandang dalam kabin (`1`), luar rangkaian (`2`), dan peron stasiun berikutnya (`3`).
 - **Walkthrough Peron Layang Manggarai & Atmosfer Senja** — Pencahayaan HDR senja, bayangan kontak, berkas cahaya matahari (*sun shafts*), *bloom*, dan dukungan kontrol desktop maupun layar sentuh.
 

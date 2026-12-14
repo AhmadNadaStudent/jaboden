@@ -39,13 +39,24 @@ import reverse from '../SFX/rev.wav?url';
 import pedalDown from '../SFX/pedal-down.wav?url';
 import pedalUp from '../SFX/pedal-up.wav?url';
 import pedalReset from '../SFX/relay.wav?url';
+import passbyWhoosh from '../SFX/passby-whoosh.wav?url';
+import passbyBody from '../SFX/passby-body.wav?url';
+import crossingTetot from '../SFX/crossing-1-tetot.wav?url';
+import crossingBell from '../SFX/crossing-2-bell.wav?url';
+import crossingPulse from '../SFX/crossing-3-pulse.wav?url';
 
 export const samples={
   station,departure,horn,secondary,openDoor,closeDoor,points,flange,idle,alarm,
   run0,run2,run4,run6,motor0,motor1,motor2,motor4,motor5,motor6,motor7,
   controller,off,apply,release,full,brakeOff,air,airHigh,airZero,shoe,forward,reverse,
-  pedalDown,pedalUp,pedalReset,
+  pedalDown,pedalUp,pedalReset,passbyWhoosh,passbyBody,
 };
+export const crossings={
+  tetot:crossingTetot,
+  bell:crossingBell,
+  pulse:crossingPulse,
+} as const;
+export type CrossingVariant=keyof typeof crossings;
 export type Clip=keyof typeof samples;
 
 // Balance the clips independently. The four tables skip sample 3.

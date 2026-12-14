@@ -221,6 +221,7 @@ async function start() {
 
   let shadowZ = -5;
   let nearby=false;
+  let liveTraffic: ReturnType<typeof approaching> = [];
   function draw() {
     const z = run?.position ?? 7;
     const focus=run?.camera===3?run.targetZ:z;
@@ -231,6 +232,7 @@ async function start() {
       precinct.visible=focus>-766&&focus<629;
       line.update(focus);
       const traffic=approaching(run.clock,dir,focus);
+      liveTraffic=traffic;
       nearby=traffic.length>0;
       traffic.forEach((t,i)=>{
         if(!fleet[i]){
@@ -370,7 +372,7 @@ async function start() {
       return;
     }
     run.control(code);
-    sound.mix(run);
+    sound.mix(run,liveTraffic);
     if (code === 'KeyC'||code.startsWith('Digit')) {
       pitch = -.17;
       yaw = 0;
@@ -534,7 +536,7 @@ async function start() {
         updated ||= nearby||run.speed>0||run.finished||leg!==run.next||phase!==run.doorPhase||
           phase==='opening'||phase==='closing'||Math.floor(prior)!==Math.floor(run.elapsed);
         if (run.finished) pause();
-        else sound.mix(run);
+        else sound.mix(run, approaching(run.clock, run.direction, run.camera === 3 ? run.targetZ : run.position));
       }
     } else if (mode === 'walking' && keys.size) {
       const across = pressed('KeyD', 'ArrowRight') - pressed('KeyA', 'ArrowLeft');

@@ -25,8 +25,13 @@ https://commons.wikimedia.org/wiki/File:KA_Commuter_Jabodetabek_Train,_Duren_Kal
 Lisensi asli dan adaptasi CC BY-SA 4.0
 https://creativecommons.org/licenses/by-sa/4.0/
 Klip dipotong, disesuaikan volumenya dan dikonversi ke MP3.
-station.mp3 (39–55 dtk) dan departure.mp3 (59,35–71,55 dtk).
+station.mp3 (dipoles dengan melodi Westminster KAI lengkap tanpa terpotong + suasana peron mulus) dan departure.mp3 (59,35–71,55 dtk, diperhalus fade-in/out).
 Nomor kereta pada rekaman tidak dipastikan.
+
+SFX tambahan (berpapasan & palang pintu JPL)
+passby-whoosh.wav dan passby-body.wav (efek angin & deru KRL berpapasan lawan arah),
+serta 3 varian palang pintu kereta Jabodetabek siap pakai (crossing-1-tetot.wav,
+crossing-2-bell.wav, crossing-3-pulse.wav) dibuat lokal lewat work/build-sfx-polish.mjs.
 
 Pengumuman kereta (PA)
 Klip di SFX/announcer/ diekstrak dan dibersihkan secara lokal dari rekaman referensi
