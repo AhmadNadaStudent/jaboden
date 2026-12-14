@@ -195,76 +195,32 @@ function buildStationAmbience() {
 }
 
 // =========================================================================
-// 2) LIVING JAKARTA-DEPOK TWILIGHT CITY CORRIDOR AMBIENCE (SFX/env-city.wav)
-// Silky, continuous distant arterial traffic & warm viaduct evening breeze!
-// Zero 16Hz modulation, zero MP3 loop gap — completely smooth and organic.
+// 2) LIVING JAKARTA EVENING CITY CORRIDOR AMBIENCE (SFX/env-city.wav)
+// Real Jakarta evening outdoor traffic & urban air from src_V8M1bOAlg60.mp3
+// (Semanggi night ambience), processed into a steady 20s gapless PCM WAV!
 // =========================================================================
 function buildCityAmbience() {
-  const dur = 14.0;
+  const srcFile = path.join(srcDir, 'src_V8M1bOAlg60.mp3');
+  const raw = readMonoWav(srcFile);
+  const dur = 20.0;
   const n = Math.floor(dur * sr);
-  const xfade = Math.floor(2.4 * sr);
+  const xfade = Math.floor(3.0 * sr);
   const total = n + xfade;
-  const ext = new Float32Array(total);
-  let seed = 202609;
-  const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return (seed / 0xffffffff) * 2 - 1; };
-
-  // Two independent noise generators for uncorrelated road bed & viaduct air
-  let seed2 = 774103;
-  const rand2 = () => { seed2 = (seed2 * 1664525 + 1013904223) >>> 0; return (seed2 / 0xffffffff) * 2 - 1; };
-
-  let r0 = 0, r1 = 0, r2 = 0, r3 = 0;
-  let p0 = 0, p1 = 0, p2 = 0, p3 = 0, p4 = 0;
-  // Warm up filters for 1s so start has zero DC/transient settling
-  for (let k = 0; k < sr; k++) {
-    const x = rand();
-    r0 = 0.995 * r0 + x * 0.032;
-    r1 = 0.988 * r1 + r0 * 0.048;
-    r2 = 0.965 * r2 + x * 0.025;
-    r3 = 0.930 * r3 + r2 * 0.065;
-    const y = rand2();
-    p0 = 0.997 * p0 + y * 0.029;
-    p1 = 0.985 * p1 + y * 0.032;
-    p2 = 0.950 * p2 + y * 0.044;
-    p3 = 0.870 * p3 + y * 0.042;
-    p4 = 0.975 * p4 + (p1 + p2 * 0.65 + p3 * 0.35) * 0.025;
-  }
-
-  for (let i = 0; i < total; i++) {
-    const t = i / sr;
-    const x = rand();
-    // Smooth distant Jakarta arterial highway hum (steady, ultra-gentle slow ebb)
-    r0 = 0.995 * r0 + x * 0.032;
-    r1 = 0.988 * r1 + r0 * 0.048;
-    r2 = 0.965 * r2 + x * 0.025;
-    r3 = 0.930 * r3 + r2 * 0.065;
-    const trafficSwell = 0.90 + 0.07 * Math.sin(2 * Math.PI * (t / dur)) + 0.03 * Math.sin(2 * Math.PI * (2 * t / dur) + 1.2);
-    const traffic = (r1 * 2.4 + r3 * 1.1) * trafficSwell;
-
-    // Silky twilight elevated-viaduct breeze (smooth multi-pole pink air, no harsh flutter)
-    const y = rand2();
-    p0 = 0.997 * p0 + y * 0.029;
-    p1 = 0.985 * p1 + y * 0.032;
-    p2 = 0.950 * p2 + y * 0.044;
-    p3 = 0.870 * p3 + y * 0.042;
-    p4 = 0.975 * p4 + (p1 + p2 * 0.65 + p3 * 0.35) * 0.025;
-    const airSwell = 0.88 + 0.12 * Math.sin(2 * Math.PI * (t / dur) + 2.1);
-    const breeze = (p0 * 0.45 + p4 * 1.65) * airSwell;
-
-    ext[i] = traffic * 0.62 + breeze * 0.48;
-  }
+  const start = findSteadyWindow(raw, total, Math.floor(4 * sr), Math.floor(raw.length - total - sr));
 
   const out = new Float32Array(n);
-  for (let i = 0; i < n; i++) out[i] = ext[i];
+  for (let i = 0; i < n; i++) out[i] = raw[start + i] ?? 0;
+  // Equal-power circular crossfade using the real continuation tail raw[start+n..start+n+xfade]
   for (let i = 0; i < xfade; i++) {
     const theta = (Math.PI * 0.5 * i) / xfade;
-    out[i] = ext[i] * Math.sin(theta) + ext[n + i] * Math.cos(theta);
+    out[i] = (raw[start + i] ?? 0) * Math.sin(theta) + (raw[start + n + i] ?? 0) * Math.cos(theta);
   }
   makeSeamlessLoopWav(
     out,
-    'highpass=f=85:poles=2,lowpass=f=3600:poles=2,equalizer=f=320:t=q:w=1.2:g=1.5,loudnorm=I=-25:TP=-3.0:LRA=3',
+    'highpass=f=85:poles=2,lowpass=f=4800:poles=2,equalizer=f=320:t=q:w=1.2:g=1.2,acompressor=threshold=-26dB:ratio=2.2:attack=35:release=260,loudnorm=I=-24:TP=-2.5:LRA=4',
     path.join(sfxDir, 'env-city.wav'),
   );
-  console.log('Generated SFX/env-city.wav (smooth Jakarta-Depok twilight ambience)');
+  console.log(`Generated SFX/env-city.wav (real Jakarta evening ambience @ ${(start / sr).toFixed(1)}s)`);
 }
 
 // =========================================================================

@@ -6,12 +6,12 @@ import type { Driving } from './driving';
 export type MotionSetting = 'sway' | 'banking';
 export type MotionConfig = Record<MotionSetting, number>;
 
-const storageKey = 'jaboden.motion.v1';
+const storageKey = 'jaboden.motion.v2';
 const maxBankRad = 0.092; // ~5.3 deg inward cant on tightest curves at 100%
 
 export const defaultMotion: MotionConfig = {
-  sway: 1,
-  banking: 1,
+  sway: 0.35,
+  banking: 0.7,
 };
 
 function clampSetting(v: number) {
@@ -22,7 +22,7 @@ function loadStoredMotion(reduced: boolean): MotionConfig {
   try {
     const raw = localStorage.getItem(storageKey);
     if (!raw) {
-      return reduced ? { sway: 0.3, banking: 0.5 } : { ...defaultMotion };
+      return reduced ? { sway: 0.2, banking: 0.4 } : { ...defaultMotion };
     }
     const parsed = JSON.parse(raw) as Partial<MotionConfig>;
     return {
@@ -30,7 +30,7 @@ function loadStoredMotion(reduced: boolean): MotionConfig {
       banking: clampSetting(parsed.banking ?? defaultMotion.banking),
     };
   } catch {
-    return reduced ? { sway: 0.3, banking: 0.5 } : { ...defaultMotion };
+    return reduced ? { sway: 0.2, banking: 0.4 } : { ...defaultMotion };
   }
 }
 

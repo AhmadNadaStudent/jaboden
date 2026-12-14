@@ -9,12 +9,12 @@ const running=['run0','run2','run4','run6'] as const;
 const bands=[15,35,60,80];
 const trainLength=159;
 const envClips=new Set<Clip>(['station','envStation','envCity']);
-const storageKey='jaboden.audio.v1';
+const storageKey='jaboden.audio.v2';
 
 export type OpposingTrain={id?:string;front:number;dir:number};
 export type AudioChannel='master'|'sfx'|'env'|'announcer'|'ads';
 export type AudioMix=Record<AudioChannel,number>;
-export const defaultMix: AudioMix={master:.8,sfx:1,env:.85,announcer:1,ads:.8};
+export const defaultMix: AudioMix={master:1,sfx:1,env:1,announcer:1,ads:1};
 
 type Layer={node:AudioBufferSourceNode;gain:AudioParam;panner?:StereoPannerNode;volume:number;rate:number};
 type OpposingState={front:number;clock:number;speed:number;ahead:number};
