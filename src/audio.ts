@@ -1,5 +1,7 @@
+import {trainLength} from './line';
 import {curvature} from './geometry';
-import {ease,junctions} from './layout';
+import {crossings,closure} from './crossings';
+import {ease,junctions,branchStart,branchClear} from './layout';
 import {adList,ads,braking,motors,samples,traction,type AdId,type Clip} from './sfx';
 import {announcerLabels,createAnnouncer,type AnnouncerMode} from './announcer';
 import type {Driving} from './driving';
@@ -7,8 +9,8 @@ import type {Driving} from './driving';
 const bogies=[2.73,16.82];
 const running=['run0','run2','run4','run6'] as const;
 const bands=[15,35,60,80];
-const trainLength=159;
-const envClips=new Set<Clip>(['station','envStation','envCity','ambCabin','ambPlatform']);
+
+const envClips=new Set<Clip>(['crossingBell','crossingTetot','crossingPulse','station','envStation','envCity','ambCabin','ambPlatform']);
 const storageKey='jaboden.audio.v2';
 
 export type OpposingTrain={id?:string;front:number;dir:number};
@@ -45,6 +47,7 @@ export function trainAudio(
 ){
   let context:AudioContext|undefined,master:GainNode,sfxBus:GainNode,envBus:GainNode,paBus:GainNode,adBus:GainNode,adTone:BiquadFilterNode;
   const announcer=createAnnouncer();
+  const switchPoints=[...junctions.map(j=>j.at),branchStart,branchClear];
   const clips=new Map<Clip,Promise<AudioBuffer>>();
   const adClips=new Map<AdId,Promise<AudioBuffer>>();
   const layers=new Map<Clip,Layer>();
@@ -118,23 +121,26 @@ export function trainAudio(
       adVoice.disconnect();
     }catch{/* ignore */}
     adVoice=undefined;
+    announcer.hold(false);
   }
 
-  async function playAd(id:AdId){
+  async function playAd(id:AdId,automatic=false){
     const ac=context,stamp=generation;
     if(!ac||!enabled||!active||mixVol.ads<=.005)return;
-    stopAd();
+    if(adVoice||announcer.isPlaying())return;
     const token=++adSeq;
     const buffer=await loadAd(id).catch(()=>undefined);
     if(!buffer||generation!==stamp||token!==adSeq||!enabled||!active)return;
-    if(announcer.isPlaying())return;
+    if(adVoice||announcer.isPlaying())return;
+    if(automatic&&(!trip||trip.arrived||trip.remaining<425+Math.max(trip.speed,22.23)*(buffer.duration+2)))return;
+    announcer.hold(true);
     const source=ac.createBufferSource(),gain=ac.createGain();
     source.buffer=buffer;
     gain.gain.value=.76;
     source.connect(gain).connect(adTone);
     adVoice=source;
     source.onended=()=>{
-      if(adVoice===source)adVoice=undefined;
+      if(adVoice===source){adVoice=undefined;announcer.hold(false)}
       source.disconnect();
       gain.disconnect();
     };
@@ -271,7 +277,7 @@ export function trainAudio(
     gear=run.gear;
   }
 
-  function mix(run?:Driving,traffic?:OpposingTrain[]){
+  function mix(run?:Driving,traffic?:OpposingTrain[],yaw=0){
     if(!context||!enabled||!active)return;
     const near=run?Math.min(Math.abs(run.position-run.startZ),Math.abs(run.remaining)):0;
     const doorsOpen=Boolean(run&&run.doorPhase!=='closed');
@@ -310,18 +316,17 @@ export function trainAudio(
       adBus.gain.setTargetAtTime(mixVol.ads*(run.pedalCountdown ? .16:1)*(run.outside?(doorsOpen ? .48:.22):1),now,.08);
     }
 
-    // Let PA and station events interrupt a spot. Queue only complete
-    // recordings that fit before the next approach announcement.
+    // Reserve the approach window before starting a spot. Always allow
+    // the current recording to finish, including across the leg boundary.
     const legKey=run.last.code+'-'+run.target.code;
     if(legKey!==adLeg){
       adLeg=legKey;
       nextAd=run.elapsed+13;
-      stopAd();
     }
     if(announcer.isPlaying()||run.arrived||run.remaining<400||run.emergency){
-      if(adVoice)stopAd();
+
       nextAd=Math.max(nextAd,run.elapsed+4);
-    }else if(!adVoice&&!run.pedalCountdown&&run.gear>0&&run.speed>6&&run.elapsed>=nextAd){
+    }else if(!adVoice&&announcer.readyForSpot()&&!run.pedalCountdown&&run.gear>0&&run.speed>6&&run.elapsed>=nextAd){
       const room=(run.remaining-425)/Math.max(22.23,run.speed);
       nextAd=run.elapsed+5;
       if(mixVol.announcer>.005&&announcer.remind(run.elapsed,room)){
@@ -331,7 +336,7 @@ export function trainAudio(
         if(room<lengths[id]+2)continue;
         adIndex=index+1;
         nextAd=run.elapsed+lengths[id]+14;
-        void playAd(id);
+        void playAd(id,true);
         break;
       }
     }
@@ -378,8 +383,8 @@ export function trainAudio(
     // once when the leading bogie crosses the switch, in either direction.
     if(speed>0&&Math.abs(run.position-previous)<8){
       const offset=run.direction*bogies[run.gear<0?1:0];
-      for(const j of junctions){
-        const at=j.at+offset;
+      for(const point of switchPoints){
+        const at=point+offset;
         if((previous<at&&run.position>=at)||(previous>at&&run.position<=at))
           void play('points',(run.outside ? .88:.69)*(.4+.6*ease(speed,0,12)));
       }
@@ -394,9 +399,16 @@ export function trainAudio(
 
     // Opposing train pass-by Doppler rush & aerodynamic nose slap using TRUE relative speed.
     // Stopped opposing trains produce ZERO high-speed rush when the player is stopped/crawling!
-    const listenerZ=run.camera===3?run.targetZ:run.position;
-    // Both running directions use the right rail. Camera 2 faces back.
-    const sidePan=run.camera===1 ? -.72 : run.camera===2 ? .58 : run.doorSide>0 ? -.32 : .58;
+    const listenerZ=run.viewZ;
+    const site=crossings().find(s=>Math.abs(s.z-listenerZ)<165);
+    const audible=site?closure(site.z,run.position,run.direction,traffic)*
+      (1-ease(Math.abs(site.z-listenerZ),8,165))*(run.outside?.63:.34):0;
+    for(const id of ['crossingBell','crossingPulse','crossingTetot'] as const)
+      if(layers.has(id)||site?.sample===id)layer(id,site?.sample===id?audible:0);
+    // Opposing traffic is on the driver's left. Orbiting to the other side
+    // of a cab reverses the stereo field continuously.
+    const sidePan=run.camera===1 ? -.72*Math.cos(yaw)
+      :run.camera===2 ? (run.rear?-.62:.62)*Math.cos(yaw-.36) : run.doorSide>0 ? -.32 : .58;
     let bodyLevel=0,bodyRate=1;
     const seen=new Set<string>();
     if(traffic?.length){
@@ -452,6 +464,14 @@ export function trainAudio(
   }
 
   function setActive(playing:boolean,run?:Driving){
+    // Suspend the shared audio clock on manual pause so a sentence and its
+    // queued clips resume exactly where playback left off.
+    if(context&&trip&&trip===run&&!run.finished&&run.elapsed>0){
+      active=playing;
+      if(playing&&enabled){start();mix(run)}
+      else void context.suspend();
+      return;
+    }
     generation++;
     active=playing;
     warning=false;
@@ -465,8 +485,8 @@ export function trainAudio(
     lastWhoosh.clear();
     for(const source of voices.values())source.stop();
     voices.clear();
-    stopAd();
     announcer.stop();
+    stopAd();
     if(!run){
       announcer.resetLeg(undefined);
       adLeg='';
@@ -612,7 +632,6 @@ export function trainAudio(
   function announce(){
     if(!enabled||!active||!trip)return;
     start();
-    stopAd();
     announcer.announce(trip);
   }
   function playPromo(id?:AdId){
@@ -630,6 +649,7 @@ export function trainAudio(
     syncAnnouncerButton();
   }
   return {
+    paBusy:()=>enabled&&mixVol.master>0&&mixVol.announcer>0&&context?.state==='running'&&announcer.isPlaying(),
     setActive,mix,horn,pedal,announce,playPromo,
     cycleAnnouncer,setAnnouncerMode,announcerMode:announcer.getMode,
     setVolume,setMuted,resetVolumes,closeMixer,isMixerOpen,

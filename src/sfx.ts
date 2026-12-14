@@ -55,6 +55,7 @@ import adSarungAtlas from '../SFX/ads/ad-sarung-atlas.mp3?url';
 import adWifiKrl from '../SFX/ads/ad-wifi-krl.mp3?url';
 
 export const samples={
+  crossingTetot,crossingBell,crossingPulse,
   station,envStation,envCity,ambCabin,ambPlatform,departure,horn,secondary,openDoor,closeDoor,points,flange,idle,alarm,
   run0,run2,run4,run6,motor0,motor1,motor2,motor4,motor5,motor6,motor7,
   controller,off,apply,release,full,brakeOff,air,airHigh,airZero,shoe,forward,reverse,

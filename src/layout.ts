@@ -1,8 +1,9 @@
-import {isNambo, stops, gambir, trainX, type Stop} from './line';
+import {onLineChange,isNambo, stops, gambir, trainX, type Stop} from './line';
 
 export const doubleTrack = trainX+4.25;
 export const islandPitch = 8.7;
 export const yards=[stops[0],gambir,stops[12],stops[18],stops[19],stops[20],stops[23]];
+onLineChange(()=>{yards[yards.length-1]=stops[23]});
 // Cross-sections are ordered from the driver's right towards the left.
 // The outbound rail stays on the map alignment. Other tracks fan out.
 export function layout(stop:Stop){
@@ -39,15 +40,26 @@ export function ease(v:number,start:number,end:number){
   return t*t*(3-2*t);
 }
 // Both directions share the same rail on the branch, except at loops.
-export const branchStart=stops[20].z+305;
-export const pairedRanges=isNambo?[
+// OSM 11611942201 is the common toe, 11611942202 crosses the returning
+// Bogor track and 3549574264 leads out onto the single-track branch.
+export const branchStart=stops[20].z+361.111;
+export const branchClear=stops[20].z+453.218;
+// Shared crossing curve, tangent to the southbound rail at its toe.
+export function crossingOffset(z:number){
+  const m=Math.max(0,z-branchStart);
+  return 4.25*(m<16?m*m/32:m-8)/50;
+}
+export const inFork=(z:number)=>z>=branchStart-15&&z<branchStart+347;
+function pairs(){return isNambo?[
   [-Infinity,branchStart],
   [stops[22].z-315,stops[22].z+207],
   [stops[23].z-315,Infinity],
-]:[[-Infinity,Infinity]];
+]:[[-Infinity,Infinity]]}
+export let pairedRanges=pairs();
+onLineChange(()=>{pairedRanges=pairs()});
 export function parallelX(z:number){
   if(isNambo&&z>stops[20].z+110){
-    const separation=1-ease(z,branchStart-132,branchStart)
+    const separation=Math.max(0,1-crossingOffset(z)/4.25)
       +ease(z-stops[22].z,-315,-170)*(1-ease(z-stops[22].z,75,207))
       +ease(z-stops[23].z,-315,-170);
     return trainX+4.25*separation;

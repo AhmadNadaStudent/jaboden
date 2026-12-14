@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {Model,paint,canvasTexture} from './model';
-import {marker,stops,terminus} from './line';
+import {marker,stops,terminus,onLineChange} from './line';
 import {trainPose} from './geometry';
 import {speedLimit} from './operations';
 import type {Driving} from './driving';
@@ -8,19 +8,25 @@ import type {Driving} from './driving';
 type Block={z:number;dir:number;exit?:number};
 type Movement={front:number;dir:number};
 export const blocks:Block[]=[];
-for(const dir of [1,-1]){
-  for(const [i,stop] of stops.entries()){
-    const end=marker(stop,dir);
-    const next=stops[i+dir];
-    if(!next)continue; // Terminal buffer stops have no departure signal.
-    const exit=end+dir*69;
-    blocks.push({dir,z:exit,exit:i});
-    const approach=marker(next,dir)-dir*361;
-    const count=Math.max(1,Math.ceil(Math.abs(approach-exit)/820));
-    for(let k=1;k<=count;k++)blocks.push({dir,z:exit+(approach-exit)*k/count});
+let ordered:Block[][];
+function buildBlocks(){
+  blocks.length=0;
+  for(const dir of [1,-1]){
+    for(const [i,stop] of stops.entries()){
+      const end=marker(stop,dir);
+      const next=stops[i+dir];
+      if(!next)continue; // Terminal buffer stops have no departure signal.
+      const exit=end+dir*69;
+      blocks.push({dir,z:exit,exit:i});
+      const approach=marker(next,dir)-dir*361;
+      const count=Math.max(1,Math.ceil(Math.abs(approach-exit)/820));
+      for(let k=1;k<=count;k++)blocks.push({dir,z:exit+(approach-exit)*k/count});
+    }
   }
+  ordered=[1,-1].map(dir=>blocks.filter(b=>b.dir===dir).sort((a,b)=>dir*(a.z-b.z)));
 }
-const ordered=[1,-1].map(dir=>blocks.filter(b=>b.dir===dir).sort((a,b)=>dir*(a.z-b.z)));
+buildBlocks();
+onLineChange(buildBlocks);
 // Occupancy follows the entire consist, so a block clears only when
 // the trailing cab has left it. The other track operates independently.
 export function aspects(run:Driving,others:Movement[]){

@@ -4,7 +4,9 @@ import { loadEnvironment } from './surfaces';
 import { stationFilm, sunDir, updateDaylight } from './optics';
 import { createCab } from './cab';
 import { Driving } from './driving';
-import { stops, marker, terminus, manggarai, noseZ, trainX, isNambo, itinerary } from './line';
+import { stops, marker, terminus, manggarai, noseZ, trainX, isNambo, itinerary, selectLine } from './line';
+import {crossingScene} from './crossingScene';
+import {nightLighting} from './night';
 import { serviceBoard, setDestination } from './series205';
 import { createRun, lightWindows } from './route';
 import { approaching, clockLabel, departures } from './operations';
@@ -13,6 +15,7 @@ import {layout,platformSide} from './layout';
 import { trainPose, trackPoint, locationAt, pose } from './geometry';
 import { trainAudio } from './audio';
 import { createTrainMotion, type MotionSetting } from './motion';
+import {analogStick,cameraGestures,orbit} from './gestures';
 import './style.css';
 
 const settingsToggle = document.querySelector<HTMLButtonElement>('#settings-toggle')!;
@@ -174,7 +177,7 @@ document.querySelector('#select-route')!.addEventListener('click',()=>{
   from=Number(originSelect.value);to=Number(endSelect.value);
   const branch=branchSelect.value==='nambo';
   const url=travelUrl(branch,from,to,startTime,from);
-  if(branch!==isNambo){location.assign(url);return}
+  selectLine(branch);
   history.replaceState(null,'',url);
   visit=from;
   stationLabel();
@@ -194,11 +197,14 @@ let step = 0;
 let frame = 0;
 let updated = true;
 let usesDrag = coarse.matches;
-let viewDrag: { id: number; x: number; y: number } | undefined;
+const stick=analogStick(touchControls.querySelector<HTMLElement>('.movement-pad')!);
+let clearDrag=()=>{};
+const exterior=document.querySelector<HTMLButtonElement>('[data-control="Digit2"]')!;
 let pedalHeld = false;
 
 
 function setMode(next: typeof mode) {
+  if(mode!==next){clearDrag();stick.reset()}
   mode = next;
   experience.dataset.mode = mode;
   experience.dataset.trip = String(Boolean(run));
@@ -207,6 +213,7 @@ function setMode(next: typeof mode) {
   const isPlaying = driving || walking;
   sound.setActive(isPlaying,run);
   const touch = coarse.matches;
+  pedalAlert.querySelector('kbd')!.textContent=touch?'Pedal':'Spasi';
   crosshair.hidden = !walking || touch;
   touchControls.hidden = !walking || !touch;
   cabHud.hidden = !driving;
@@ -241,7 +248,6 @@ function pause(focusEntry = true) {
   if (mode !== 'walking' && mode !== 'driving') return;
   keys.clear();
   pedalHeld = false;
-  viewDrag = undefined;
   setMode('paused');
   if (document.pointerLockElement) document.exitPointerLock();
   if (focusEntry) (run ? drive : entry).focus({ preventScroll: true });
@@ -272,10 +278,17 @@ async function start() {
   const cab = createCab();
   scene.add(line.root, cab.root);
   reflect(renderer,scene,train);
+  const updateGates=crossingScene(scene);
+  const night=nightLighting(scene,coarse.matches);
   const film = stationFilm(renderer, camera, scene, sun, coarse.matches);
   const direction = new T.Vector2();
   const origin = new T.Vector2();
 
+  const zoom=(factor:number)=>{
+    camera.zoom=factor===0?1:T.MathUtils.clamp(camera.zoom*factor,.76,4);
+    camera.updateProjectionMatrix();
+    updated=true;
+  };
   function resize() {
     const width = viewport.clientWidth || 1;
     const height = viewport.clientHeight || 1;
@@ -293,6 +306,7 @@ async function start() {
   const facing=new T.Quaternion();
   const platformX=()=>trainX+platformSide(stops[visit],1)*4.35;
   function goToSpawn() {
+    zoom(0);
     walkElapsed=0;
     yaw = viewport.clientWidth / viewport.clientHeight < .85 ? .073 : spawn.yaw;
     pitch = spawn.pitch;
@@ -319,7 +333,7 @@ async function start() {
     const previousSun=sunDir.clone();
     updateDaylight(run?.clock??(startTime+walkElapsed),scene,sun,hemi);
     lightWindows(sunDir.y);
-    const focus=run?.camera===3?run.targetZ:z;
+    const focus=run?.viewZ??z;
     for(const t of fleet)t.visible=false;
     signals.root.visible=!!run;
     if(run){
@@ -351,12 +365,12 @@ async function start() {
       for(const button of document.querySelectorAll<HTMLButtonElement>('[data-control^="Digit"]')){
         button.setAttribute('aria-pressed',String(button.dataset.control==='Digit'+run.camera));
       }
+      const label=run.rear?'Ekor':'Luar';
+      if(exterior.lastChild!.textContent!==' '+label)exterior.lastChild!.textContent=' '+label;
       cab.update(run);
       const axes=trainPose(z,dir);
       const cabAxes=motion.applyToPose(axes,new T.Matrix4(),1,1);
       const cabHeading=new T.Quaternion().setFromRotationMatrix(cabAxes);
-      const extAxes=motion.applyToPose(axes,new T.Matrix4(),.35,.2);
-      const extHeading=new T.Quaternion().setFromRotationMatrix(extAxes);
       if(train.visible!==run.outside)renderer.shadowMap.needsUpdate=true;
       train.visible=run.outside;
       if(setDoors(run.doorSide,run.doorProgress)&&run.outside)renderer.shadowMap.needsUpdate=true;
@@ -375,9 +389,8 @@ async function start() {
         camera.rotateY(yaw);
         camera.rotateX(pitch+.17);
       }else if (run.outside) {
-        camera.position.set(-1.51,2.53,7.52).applyMatrix4(extAxes);
-        camera.rotation.set(pitch+.023, yaw-.166, 0);
-        camera.quaternion.premultiply(extHeading);
+        const end=run.rear?trainPose(focus,dir):axes;
+        orbit(camera,motion.applyToPose(end,new T.Matrix4(),.35,.2),run.rear,yaw,pitch);
       } else {
         camera.position.set(.51,1.963,-1.33).applyMatrix4(cabAxes);
         camera.rotation.set(pitch, Math.PI + yaw, 0);
@@ -410,11 +423,13 @@ async function start() {
       }
     }
     const lightZ = run ? focus + 14*run.direction : visit===manggarai?camera.position.z:walkPos.y;
+    updateGates(focus,run?.clock??startTime+walkElapsed,run?.position??marker(stops[visit],1),run?.direction??1,run?liveTraffic:[]);
+    night(sunDir.y,run,run?focus:lightZ,visit===manggarai?noseZ:marker(stops[visit],1));
     if (previousSun.distanceToSquared(sunDir)>1e-12 || Math.abs(lightZ - shadowZ) > 30 || (run && run.distance !== 0 && shadowZ !== lightZ)) {
       shadowZ = lightZ;
       if(run||visit!==manggarai)locationAt(shadowZ,sun.target.position);
       else sun.target.position.set(0,0,shadowZ);
-      sun.position.copy(sunDir).multiplyScalar(130).add(sun.target.position);
+      sun.position.copy(sunDir).setY(Math.abs(sunDir.y)).multiplyScalar(130).add(sun.target.position);
       renderer.shadowMap.needsUpdate = true;
     }
     film.draw(reduceMotion.matches ? 0 : performance.now() / 1000, !run && !reduceMotion.matches, focus, 0);
@@ -423,8 +438,8 @@ async function start() {
 
   function look(dx: number, dy: number) {
     yaw -= dx * .00225;
-    if (run) yaw = T.MathUtils.clamp(yaw, run.outside ? -1.4 : -.8, run.outside ? 1.4 : .8);
-    pitch = T.MathUtils.clamp(pitch - dy * .00225, run ? -.56 : -1.27, run ? .28 : 1.27);
+    if (run&&run.camera!==2) yaw = T.MathUtils.clamp(yaw, run.outside ? -1.4 : -.8, run.outside ? 1.4 : .8);
+    pitch = T.MathUtils.clamp(pitch - dy * .00225, run?.camera===2?-1.33:run ? -.56 : -1.27, run ? .28 : 1.27);
     updated = true;
   }
 
@@ -441,10 +456,9 @@ async function start() {
     train.visible=true;
     precinct.visible=true;
     cab.root.visible = false;
-    line.update(7);
     shadowZ = -5;
     sun.target.position.set(0, 0, shadowZ);
-    sun.position.copy(sunDir).multiplyScalar(130).add(sun.target.position);
+    sun.position.copy(sunDir).setY(Math.abs(sunDir.y)).multiplyScalar(130).add(sun.target.position);
     renderer.shadowMap.needsUpdate = true;
     goToSpawn();
     resize();
@@ -461,7 +475,7 @@ async function start() {
     const dest=index===terminus?0:terminus;
     const time=selectedTime(index,dest,startTime,branch);
     const url=travelUrl(branch,index,dest,time,index);
-    if(branch!==isNambo){location.assign(url);return}
+    selectLine(branch);
     history.replaceState(null,'',url);
     visit=from=index;to=dest;startTime=time;
     summary();stationLabel();relocate();
@@ -471,6 +485,7 @@ async function start() {
   function startDrive(restart = false) {
     if (run && restart) {
       run.retry();
+      zoom(0);
       motion.resetState();
       yaw=0; pitch=-.17;
       renderer.shadowMap.needsUpdate=true;
@@ -483,7 +498,6 @@ async function start() {
     }
     if (document.pointerLockElement) document.exitPointerLock();
     keys.clear();
-    viewDrag = undefined;
     setMode('driving');
     resize();
     renderer.domElement.focus({ preventScroll: true });
@@ -498,8 +512,9 @@ async function start() {
       return;
     }
     run.control(code);
-    sound.mix(run,liveTraffic);
+    sound.mix(run,liveTraffic,yaw);
     if (code === 'KeyC'||code.startsWith('Digit')) {
+      zoom(0);
       pitch = -.17;
       yaw = 0;
       resize();
@@ -508,6 +523,7 @@ async function start() {
   }
 
   drive.addEventListener('click', () => startDrive());
+  document.querySelector<HTMLButtonElement>('#board')!.onclick=()=>startDrive();
   pauseButton.addEventListener('click', () => pause());
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-control]')) {
     const code = button.dataset.control!;
@@ -533,9 +549,19 @@ async function start() {
       }
       continue;
     }
-    button.addEventListener('click', () => {
+    const activate=()=>{
       cabInput(code);
       renderer.domElement.focus({ preventScroll: true });
+    };
+    // Chrome may suppress a follow-up click immediately after a pinch.
+    // Accept each touch directly and ignore its synthetic click.
+    button.addEventListener('pointerdown',event=>{
+      if(event.pointerType!=='touch')return;
+      event.preventDefault();
+      activate();
+    });
+    button.addEventListener('click',event=>{
+      if(event.pointerType!=='touch')activate();
     });
   }
 
@@ -575,41 +601,27 @@ async function start() {
   document.addEventListener('mousemove', (event) => {
     if (mode === 'walking' && document.pointerLockElement === renderer.domElement) look(event.movementX, event.movementY);
   });
-  viewport.addEventListener('pointerdown', (event) => {
-    if (!(mode === 'driving' || (mode === 'walking' && usesDrag)) || viewDrag || event.button !== 0) return;
-    viewDrag = { id: event.pointerId, x: event.clientX, y: event.clientY };
-    viewport.setPointerCapture(event.pointerId);
-  });
-  viewport.addEventListener('pointermove', (event) => {
-    if (viewDrag?.id !== event.pointerId) return;
-    look(event.clientX - viewDrag.x, event.clientY - viewDrag.y);
-    viewDrag.x = event.clientX;
-    viewDrag.y = event.clientY;
-  });
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-    viewport.addEventListener(type, (raw) => {
-      if (viewDrag?.id === (raw as PointerEvent).pointerId) viewDrag = undefined;
-    });
-  }
-  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-move]')) {
-    const code = button.dataset.move!;
-    button.addEventListener('pointerdown', (event) => {
-      event.preventDefault();
-      button.setPointerCapture(event.pointerId);
-      keys.add(code);
-    });
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(type, () => keys.delete(code));
-  }
+  clearDrag=cameraGestures(viewport,()=>mode==='driving'||mode==='walking',
+    ()=>mode==='driving'||usesDrag,look,zoom);
 
   document.addEventListener('keydown', (event) => {
-    if (routeDialog.open || event.target===visitors || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (mode !== 'walking' && mode !== 'driving') return;
-    if (event.code === 'Escape') {
-      if (sound.isMixerOpen()) {
-        sound.closeMixer();
-        return;
-      }
-      return pause();
+    if (routeDialog.open || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.code==='Escape'||event.key==='Escape') {
+      // Native dialogs and the mixer consume Escape first. Resuming must
+      // preserve the existing trip and never restart a completed service.
+      if(event.repeat||mode==='intro'||run?.finished)return;
+      event.preventDefault();
+      if(mode==='paused'){
+        if(run)startDrive();
+        else void walk();
+      }else pause();
+      return;
+    }
+    if (event.target===visitors||mode !== 'walking' && mode !== 'driving') return;
+    if(['Equal','NumpadAdd','Minus','NumpadSubtract','Digit0','Numpad0'].includes(event.code)){
+      event.preventDefault();
+      zoom(event.code.endsWith('0')?0:event.code==='Equal'||event.code==='NumpadAdd'?1.16:1/1.16);
+      return;
     }
     if (event.code === 'KeyM' && !event.repeat) return run ? walk() : startDrive();
     if(event.code==='KeyR'&&!run&&!event.repeat)return goToSpawn();
@@ -674,16 +686,16 @@ async function start() {
         run.tick(stepDt);
         motion.update(run, stepDt);
         updated ||= nearby||run.speed>0||motion.isSettling()||run.finished||leg!==run.next||phase!==run.doorPhase||
-          phase==='opening'||phase==='closing'||Math.floor(prior)!==Math.floor(run.elapsed);
-        if (run.finished) pause();
-        else sound.mix(run, approaching(run.clock, run.direction, run.camera === 3 ? run.targetZ : run.position));
+          phase==='opening'||phase==='closing'||Math.floor(prior*3)!==Math.floor(run.elapsed*3);
+        sound.mix(run, approaching(run.clock, run.direction, run.viewZ),yaw);
       }
-    } else if (mode === 'walking' && keys.size) {
-      const across = pressed('KeyD', 'ArrowRight') - pressed('KeyA', 'ArrowLeft');
-      const forward = pressed('KeyW', 'ArrowUp') - pressed('KeyS', 'ArrowDown');
+      if(run.finished&&!sound.paBusy())pause();
+    } else if (mode === 'walking' && (keys.size||stick.axis.lengthSq())) {
+      const across = pressed('KeyD', 'ArrowRight') - pressed('KeyA', 'ArrowLeft')+stick.axis.x;
+      const forward = pressed('KeyW', 'ArrowUp') - pressed('KeyS', 'ArrowDown')-stick.axis.y;
       if (across || forward) {
         const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 4.2 : 2.65;
-        direction.set(across, -forward).normalize().rotateAround(origin, -yaw).multiplyScalar(speed * delta);
+        direction.set(across, -forward).clampLength(0,1).rotateAround(origin, -yaw).multiplyScalar(speed * delta);
         const pos = camera.position;
         if(visit===manggarai){
           if(canWalk(pos.x+direction.x,pos.z))pos.x+=direction.x;
@@ -693,7 +705,7 @@ async function start() {
           walkPos.x=platformX()-s*T.MathUtils.clamp((platformX()-walkPos.x-direction.x)*s,.78,2.27);
           walkPos.y=T.MathUtils.clamp(walkPos.y+direction.y,stops[visit].z-158,stops[visit].z+(visit===0?43:58));
         }
-        step += delta * speed * 3.85;
+        step += direction.length() * 3.85;
         pos.y = eyeHeight + (reduceMotion.matches ? 0 : Math.sin(step) * .022);
         updated = true;
       }

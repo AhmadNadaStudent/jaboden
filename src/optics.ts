@@ -272,7 +272,7 @@ const cameraFilm=/*glsl*/`
     vec3 flare=.25*texture2D(blur0,uv).rgb+.23*texture2D(blur1,uv).rgb+
                .22*texture2D(blur2,uv).rgb+.3*texture2D(blur3,uv).rgb+.35*texture2D(blur4,uv).rgb;
     vec3 shafts=texture2D(beams,uv).rgb;
-    pixel+=.105*flare+shafts+sunlight(uv);
+    pixel+=mix(.19,.105,smoothstep(-.08,.15,sunDir.y))*flare+shafts+sunlight(uv);
     pixel*=1.-.204*r2;
     vec3 film=shoulder(exposure*pixel);
     float luma=dot(film,vec3(.23,.69,.08));

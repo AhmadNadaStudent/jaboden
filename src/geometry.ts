@@ -1,74 +1,101 @@
 import * as T from 'three';
-import {parallelX} from './layout';
-import {alignment as data,isNambo} from './line';
+import {parallelX,branchStart,branchClear,crossingOffset,ease} from './layout';
+import {alignmentFor,itinerary,isNambo} from './line';
 import { stops, gambir, trainX, noseZ, manggarai } from './line';
 
 // Source chainage and coordinates are in metres along relation 16877210.
 // Altitude is a separate estimate. The public 13 m figure is for Manggarai
 // station, so allow another 9 m here for the elevated Bogor platforms.
-const stationLevels=[4,13,14,15,15,17,20,22,17,13,26,37,36,44,57,57,74,74,93,93,120,...(isNambo?[121,155,138]:[143,169,246])];
-const heights=stops.map((s,i)=>({at:s.z,h:stationLevels[i]}));
-heights.splice(5,0,{at:gambir.z,h:16});
-export function elevation(z:number) {
-  let last=heights[0];
-  for(let i=1;i<heights.length;i++){
-    const point=heights[i];
-    if(z<point.at){
-      const t=T.MathUtils.clamp((z-last.at-115)/(point.at-last.at-375),0,1);
-      return last.h+(point.h-last.h)*t*t*(3-2*t);
-    }
-    last=point;
-  }
-  return last.h;
-}
-
-const points=data.geometry;
-function measured(z:number) {
-  const d=z+data.chainage[manggarai]-noseZ;
-  let a=0,b=points.length-1;
-  while(b-a>1) {
-    const mid=(a+b)>>1;
-    if(points[mid][0]<d)a=mid;else b=mid;
-  }
-  const t=(d-points[a][0])/(points[b][0]-points[a][0]);
-  return new T.Vector2(T.MathUtils.lerp(points[a][1],points[b][1],t),
-    T.MathUtils.lerp(points[a][2],points[b][2],t));
-}
-const initial=measured(70).sub(measured(-130));
-export const azimuth=Math.atan2(initial.x,initial.y);
 const start=Math.floor(stops[0].z/2)*2-900;
-const end=stops[stops.length-1].z+1000;
-const samples:T.Vector3[]=[];
-const east=new T.Vector2();
-for(let z=start;z<=end;z+=2) {
-  const direction=measured(z+19).sub(measured(z-19)).normalize().rotateAround(new T.Vector2(),azimuth);
-  // The hand-built platform and its joins are straight; ease into the survey line.
-  direction.lerp(new T.Vector2(0,1),1-T.MathUtils.smoothstep(Math.abs(z+64),184,298)).normalize();
-  east.addScaledVector(direction,2);
-  samples.push(new T.Vector3(east.x,elevation(z)-22,east.y));
-}
-const origin=samples[-start/2].clone();
-for (const p of samples) {p.x+=trainX-origin.x;p.z-=origin.z}
+function buildAlignment(branch:boolean){
+  const data=alignmentFor(branch);
+  const stations=itinerary(branch);
+  const stationLevels=[4,13,14,15,15,17,20,22,17,13,26,37,36,44,57,57,74,74,93,93,120,...(branch?[121,155,138]:[143,169,246])];
+  const heights=stations.map((s,i)=>({at:s.z,h:stationLevels[i]}));
+  heights.splice(5,0,{at:gambir.z,h:16});
+  // Both leads lie on the same formation at the crossover.
+  heights.splice(22,0,{at:stations[20].z+550,h:120});
+  function elevation(z:number) {
+    let last=heights[0];
+    for(let i=1;i<heights.length;i++){
+      const point=heights[i];
+      if(z<point.at){
+        const t=T.MathUtils.clamp((z-last.at-115)/(point.at-last.at-375),0,1);
+        return last.h+(point.h-last.h)*t*t*(3-2*t);
+      }
+      last=point;
+    }
+    return last.h;
+  }
 
-export function locationAt(z:number,out=new T.Vector3()){
+  const points=data.geometry;
+  function measured(z:number) {
+    const d=z+data.chainage[manggarai]-noseZ;
+    let a=0,b=points.length-1;
+    while(b-a>1) {
+      const mid=(a+b)>>1;
+      if(points[mid][0]<d)a=mid;else b=mid;
+    }
+    const t=(d-points[a][0])/(points[b][0]-points[a][0]);
+    return new T.Vector2(T.MathUtils.lerp(points[a][1],points[b][1],t),
+      T.MathUtils.lerp(points[a][2],points[b][2],t));
+  }
+  const initial=measured(70).sub(measured(-130));
+  const azimuth=Math.atan2(initial.x,initial.y);
+
+  const end=stations[stations.length-1].z+1000;
+  const samples:T.Vector3[]=[];
+  const east=new T.Vector2();
+  for(let z=start;z<=end;z+=2) {
+    const direction=measured(z+19).sub(measured(z-19)).normalize().rotateAround(new T.Vector2(),azimuth);
+    // The hand-built platform and its joins are straight; ease into the survey line.
+    direction.lerp(new T.Vector2(0,1),1-T.MathUtils.smoothstep(Math.abs(z+64),184,298)).normalize();
+    east.addScaledVector(direction,2);
+    samples.push(new T.Vector3(east.x,elevation(z)-22,east.y));
+  }
+  const origin=samples[-start/2].clone();
+  for (const p of samples) {p.x+=trainX-origin.x;p.z-=origin.z}
+  return {samples,azimuth,elevation};
+}
+// Both survey polylines are ready on first load. Selecting a service just
+// changes which frame drives the camera, the train and the streaming scenery.
+const main=buildAlignment(false),spur=buildAlignment(true);
+// Smooth the surveyed crossover against the other track. This avoids
+// zig-zags between closely spaced switch nodes and keeps the toe coincident.
+for(let i=0;i<spur.samples.length;i++){
+  const z=start+2*i;
+  if(z>branchClear+158)break;
+  if(z<=branchStart){
+    spur.samples[i].copy(main.samples[i]);
+    continue;
+  }
+  const delta=main.samples[i+1].clone().sub(main.samples[i-1]).normalize();
+  const gap=crossingOffset(z);
+  const crossover=main.samples[i].clone().add(new T.Vector3(delta.z*gap,0,-delta.x*gap));
+  spur.samples[i].lerp(crossover,1-ease(z,branchClear,branchClear+158));
+}
+export const azimuth=main.azimuth;
+export const elevation=(z:number)=>(isNambo?spur:main).elevation(z);
+export function locationAt(z:number,out=new T.Vector3(),branch=isNambo){
+  const samples=(branch?spur:main).samples;
   const k=T.MathUtils.clamp((z-start)/2,0,samples.length-1.001),i=Math.floor(k);
   return out.lerpVectors(samples[i],samples[i+1],k-i);
 }
 const tangent=new T.Vector3(), pos=new T.Vector3(), basis=new T.Euler(0,0,0,'YXZ');
-export function pose(z:number, out=new T.Matrix4(), level=false) {
-  locationAt(z+1,tangent).sub(locationAt(z-1,pos)).normalize();
+export function pose(z:number, out=new T.Matrix4(), level=false,branch=isNambo) {
+  locationAt(z+1,tangent,branch).sub(locationAt(z-1,pos,branch)).normalize();
   basis.set(level?0:-Math.asin(tangent.y),Math.atan2(tangent.x,tangent.z),0);
   out.makeRotationFromEuler(basis);
-  out.setPosition(locationAt(z,pos));
+  out.setPosition(locationAt(z,pos,branch));
   return out;
 }
 
 const saved=new WeakMap<T.InstancedMesh,Float32Array>();
 const frame=new T.Matrix4(),part=new T.Matrix4(),from=new T.Vector3(),to=new T.Vector3();
-const offsetAt=(x:number,y:number,z:number,v:T.Vector3)=>v.set(x-trainX,y,0).applyMatrix4(pose(z,frame));
+const offsetAt=(x:number,y:number,z:number,v:T.Vector3,branch:boolean)=>v.set(x-trainX,y,0).applyMatrix4(pose(z,frame,false,branch));
 // Restore original transforms before repositioning a pooled track section.
 // Join longitudinal rails at shared world points, including on tight curves.
-export function bend(group:T.Group,offset:number,reusable=true){
+export function bend(group:T.Group,offset:number,reusable=true,branch=isNambo){
   if(group.userData.aligned===offset)return;
   group.userData.aligned=offset;
   for(const mesh of group.children){
@@ -84,10 +111,10 @@ export function bend(group:T.Group,offset:number,reusable=true){
       const ribbon=len>1.5 && len<4 && (Math.abs(dx)<.01||Math.abs(len-3)<.014) &&
         Math.abs(a[9])<.01 && Math.abs(a[0])<14;
       part.setPosition(x-trainX,y,0);
-      part.premultiply(pose(z,frame,Math.abs(a[5])>6));
+      part.premultiply(pose(z,frame,Math.abs(a[5])>6,branch));
       if(ribbon){
-        offsetAt(x-dx*.5,y,z-len*.5,from);
-        offsetAt(x+dx*.5,y,z+len*.5,to);
+        offsetAt(x-dx*.5,y,z-len*.5,from,branch);
+        offsetAt(x+dx*.5,y,z+len*.5,to,branch);
         part.setPosition(pos.lerpVectors(from,to,.5));
         to.sub(from).multiplyScalar(1+.018/len);
         a[8]=to.x;a[9]=to.y;a[10]=to.z;

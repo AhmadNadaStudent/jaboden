@@ -2,7 +2,7 @@ import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
 
 const browser=await chromium.launch({...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'}),
-  args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--autoplay-policy=no-user-gesture-required']});
+  args:[...(process.env.JABODEN_GPU?[]:['--use-angle=swiftshader']),'--enable-unsafe-swiftshader','--autoplay-policy=no-user-gesture-required']});
 const base=process.env.JABODEN_URL||'http://127.0.0.1:5173';
 const p=await browser.newPage({viewport:{width:1152,height:660},reducedMotion:'reduce'});
 p.setDefaultTimeout(85000);
@@ -16,7 +16,8 @@ try{
     await p.goto(base+'/work/check-empty.html?line='+branch);
     console.log(branch,await p.evaluate(async()=>{
       const {Driving}=await import('/src/driving.ts');
-      const {stops,marker,isNambo}=await import('/src/line.ts');
+      const {network,layout,geometry}=await import('/scripts/check-network.ts');
+      const {stops,marker,isNambo}=network;
       const {departures,servicePosition}=await import('/src/operations.ts');
       const {platforms,parallelX}=await import('/src/layout.ts');
       const {limitsAt}=await import('/src/track.ts');
@@ -68,7 +69,35 @@ try{
         check(announcerClips[key],key);
       }
       check(!isNambo||parallelX(stops[21].z)===5.55,'Nambo single track');
-      return {legs,anchors};
+      const {closure,crossings}=await import('/src/crossings.ts');
+      const {locationAt}=geometry;
+      const {branchStart}=layout;
+      const gate=crossings()[0].z;
+      check(crossings().length===(isNambo?5:6),'barrier count');
+      for(const d of [1,-1]){
+        check(closure(gate,gate-250*d,d)===0,'open crossing');
+        check(closure(gate,gate-190*d,d)>.05&&closure(gate,gate-190*d,d)<.95,'moving gate');
+        check(closure(gate,gate+155*d,d)===1,'tail still crossing');
+        check(closure(gate,gate+250*d,d)===0,'clear crossing');
+        check(closure(gate,gate+250*d,d,[{front:gate,dir:-d}])===1,'opposing train');
+      }
+      const nose=locationAt(branchStart);
+      const branchPoint=locationAt(branchStart+320);
+      const train=new Driving(20,23);
+      train.control('Digit2');check(train.camera===2&&!train.rear,'lead camera');
+      train.control('Digit2');check(train.rear,'tail camera');
+      train.control('Digit1');check(!train.rear,'cab reset');
+      network.selectLine(!isNambo);
+      check(network.stops[23].name===(isNambo?'Bogor':'Nambo'),'switch service');
+      check(locationAt(branchStart).distanceTo(nose)<.01,'misaligned switch');
+      check(locationAt(branchStart+320).distanceTo(branchPoint)>15,'fork separation');
+      for(let i=-2;i<420;i++){
+        const a=locationAt(branchStart+i),b=locationAt(branchStart+i+1);
+        check(Math.abs(a.distanceTo(b)-1)<.04,'jump on fork '+i);
+      }
+      network.selectLine(isNambo);
+      check(network.stops===stops&&layout.pairedRanges[0][1]===(isNambo?branchStart:Infinity),'restored branch');
+      return {legs,anchors,gates:crossings().length};
     }));
   }
   console.log('Audio',await p.evaluate(async()=>{
@@ -76,7 +105,7 @@ try{
     const {trainAudio}=await import('/src/audio.ts');
     const {ads,samples}=await import('/src/sfx.ts');
     const {announcerClips}=await import('/src/announcer.ts');
-    const ac=new AudioContext(), clips={...ads,whoosh:samples.passbyWhoosh,body:samples.passbyBody,
+    const ac=new AudioContext(), clips={...ads,crossingTetot:samples.crossingTetot,crossingPulse:samples.crossingPulse,crossingBell:samples.crossingBell,whoosh:samples.passbyWhoosh,body:samples.passbyBody,
       ...Object.fromEntries(Object.entries(announcerClips).filter(([k])=>k.startsWith('ext-')||k.startsWith('kon-')))};
     const seconds={};
     for(const [id,url] of Object.entries(clips)){
@@ -114,7 +143,17 @@ try{
       pans.push(w.pan);
       if(dir===1){
         r.elapsed=19;mix(-300);
-        const spot=await find('sarungAtlas');spot.node.stop();
+        const spot=await find('sarungAtlas');
+        // Pause and resume during the clip, then cross the approach threshold.
+        // The simulation must not send stop() to an in-flight recording.
+        const stop=spot.node.stop.bind(spot.node);
+        spot.node.stop=()=>{throw Error('spot interrupted')};
+        const pos=r.distance;
+        sound.setActive(false,r);sound.setActive(true,r);
+        r.distance=r.targetZ-7-360;mix(-310);
+        if(!spot.node.onended)throw Error('spot cancelled during approach');
+        r.distance=pos;
+        spot.node.stop=stop;stop();
         await new Promise(ok=>setTimeout(ok,100));
         r.elapsed=100;mix(-310);
         await find('dialog');
@@ -135,7 +174,13 @@ try{
     await find('kon-safety');
     await endSequence();
     r.elapsed=180;sound.mix(r);
-    await find('kon-emisi');
+    const advisory=await find('kon-emisi');
+    const before=starts.length;
+    sound.announce();
+    await new Promise(ok=>setTimeout(ok,100));
+    if(!advisory.node.onended||starts.slice(before).some(s=>!s.node.loop))throw Error('overlapping PA');
+    await endSequence();
+    await find('ext-pondok-rajeg',before);
     sound.setActive(false);
     return {decoded:Object.keys(seconds).length,pans,spots:2,reminders:2};
   }));
@@ -176,6 +221,22 @@ try{
     await p.locator('.route-close button').click();
     await p.locator('#visit').selectOption('b23');await shot('bogor');
     await p.locator('#drive').click();
+    const mode=()=>p.locator('#experience').getAttribute('data-mode');
+    await p.locator('#settings-toggle').click();
+    await p.keyboard.press('Escape');
+    assert.equal(await mode(),'driving');
+    await p.keyboard.press('2');
+    await p.keyboard.press('w');
+    await p.keyboard.down('Escape');
+    await p.keyboard.down('Escape'); // auto-repeat must not unpause
+    await p.keyboard.up('Escape');
+    assert.equal(await mode(),'paused');
+    const paused=await p.evaluate(()=>{window.pausedRun=window.rig();return window.rig().elapsed});
+    await p.waitForTimeout(180);
+    assert.equal(await p.evaluate(()=>window.rig().elapsed),paused);
+    await p.keyboard.press('Escape');
+    assert.equal(await mode(),'driving');
+    assert.ok(await p.evaluate(()=>window.pausedRun===window.rig()&&window.rig().camera===2&&window.rig().notch===1));
     await p.evaluate(()=>window.freeze=true);
     for(const [name,...args] of [['doors',0,23,17,3,0,5],['city',2,0,17,1,201],['arcade',22,23,15,1,0,1],['train',1,23,14,2,0,5],['bridge',20,23,9,1,0,2],['night',7,23,20,1,126],['noon',0,23,12,1,142],['dawn',7,23,6,1,120]]){
       await p.evaluate(a=>window.sim(...a),args);await shot(name);
@@ -188,7 +249,13 @@ try{
     await p.locator('#whole-line').click();assert.equal(await p.locator('#stops li').count(),24);
     await p.locator('#select-route').click();await p.locator('#drive').click();
     await p.waitForFunction(()=>window.rig().origin===0&&window.rig().end===23);
-    console.log('Browser UI passed');
+    await p.keyboard.press('m');
+    assert.equal(await mode(),'walking');
+    await p.keyboard.press('Escape');
+    assert.equal(await mode(),'paused');
+    await p.keyboard.press('Escape');
+    assert.equal(await mode(),'walking');
+    console.log('Browser UI and Esc pause/resume passed');
   }
   assert.deepEqual(errors,[]);
 }finally{await browser.close()}

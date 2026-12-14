@@ -1,4 +1,4 @@
-import { stops, noseZ, manggarai, gambir, marker } from './line';
+import { stops, noseZ, trainLength, manggarai, gambir, marker } from './line';
 import { elevation } from './geometry';
 import { platformSide, ease } from './layout';
 import { speedLimit } from './operations';
@@ -19,6 +19,7 @@ export class Driving {
   emergency=false;
   private sincePedal=0;
   camera=1;
+  rear=false;
   elapsed=0;
   private checkpoint=0;
   private dwellTime=0;
@@ -50,7 +51,8 @@ export class Driving {
   get dwellLeft(){return Math.max(0,Math.ceil(stationDwell-this.dwellTime-1e-8))}
   get fraction(){return Math.min(1,Math.max(0,(this.position-this.startZ)/(this.targetZ-this.startZ)))}
   get outside(){return this.camera!==1}
-  set outside(value:boolean){this.camera=value?2:1}
+  set outside(value:boolean){this.camera=value?2:1;this.rear=false}
+  get viewZ(){return this.camera===3?this.targetZ:this.position-(this.rear?this.direction*trainLength:0)}
   get clock(){return this.startTime+this.elapsed}
   get limit(){return this.gear<0?10:speedLimit(this.position)}
   private resetControls(){
@@ -61,6 +63,7 @@ export class Driving {
   }
   retry(){
     this.camera=1;
+    this.rear=false;
     this.distance=this.startZ-noseZ;
     this.elapsed=this.checkpoint;
     this.resetControls();
@@ -81,6 +84,8 @@ export class Driving {
     return (this.notch>0?'P':'B')+Math.abs(this.notch);
   }
   control(code:string){
+    if(code==='Digit2')this.rear=this.camera===2&&!this.rear;
+    else if(code==='KeyC'||code==='Digit1'||code==='Digit3')this.rear=false;
     if(code==='KeyC')this.camera=this.camera===1?2:1;
     if(/^Digit[123]$/.test(code))this.camera=Number(code.at(-1));
     if(this.arrived)return;

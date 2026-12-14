@@ -2,13 +2,15 @@ import * as T from 'three';
 import { Model, paint, random } from './model';
 import { catenary, foliage } from './details';
 import { rooftop, airUnit, panes } from './urban';
-import { stops, isNambo, terminus, type Stop, gambir, northJoin, noseZ, trainX } from './line';
+import { stops, onLineChange, isNambo, terminus, type Stop, gambir, northJoin, noseZ, trainX } from './line';
 import { centre, joint, trackSpan, secondX, track, viaduct, limitsAt } from './track';
 
-import {parallelX, yards, pairedRanges} from './layout';
+import {byCrossing} from './crossings';
+import {parallelX, yards, pairedRanges, branchStart, inFork} from './layout';
 import {stationEnd,finishPlatforms} from './platforms';
 import type {Environment} from './surfaces';
 import {yardTracks} from './junction';
+import { waysideLamp } from './night';
 import { bend } from './geometry';
 
 const bridge = paint(0x8d887e);
@@ -20,8 +22,11 @@ const yellow = paint(0xebba40);
 const windows = paint(0x455660, .32, .24);
 const occupied=windows.clone();
 occupied.emissive.setHex(0xffc784);
+const office=windows.clone();
+office.emissive.setHex(0x9bd2ff);
 export function lightWindows(solarHeight:number){
-  occupied.emissiveIntensity=.87*(1-T.MathUtils.smoothstep(solarHeight,-.09,.12));
+  office.emissiveIntensity=.68*(1-T.MathUtils.smoothstep(solarHeight,-.09,.12));
+  occupied.emissiveIntensity=1.27*(1-T.MathUtils.smoothstep(solarHeight,-.09,.12));
 }
 const dark = paint(0x252f35);
 const roof = paint(0x726a60);
@@ -31,9 +36,12 @@ const tall = [0x84928f, 0x879597, 0xb3ac9e].map(c => paint(c));
 const trunk = paint(0x594e3c);
 const lawn=paint(0x545e38), paving=paint(0x76736a);
 
-function alongLine(m: Model, z: number, rand: () => number, station:boolean, ground:boolean, margin=0,world=z) {
-  const bounds=[world-5,world,world+5].map(limitsAt);
+function alongLine(m: Model, z: number, rand: () => number, station:boolean, ground:boolean, margin=0,world=z,otherLead=false) {
+  const bounds=[world-5,world,world+5].map(d=>limitsAt(d,otherLead?!isNambo:isNambo));
   for(const side of [-1,1]) {
+    if(otherLead){
+      if(side!==(isNambo?-1:1))continue;
+    }else if(world>branchStart-40&&world<branchStart+578&&side===(isNambo?-1:1))continue;
     if (side<0 && z>-366 && z<220) continue;
     const nominal = (side < 0 ? -9.25-rand()*7 : 21+rand()*6) + side*margin + (station ? side*4.3 : 0);
     const width = 6+rand()*5;
@@ -89,9 +97,13 @@ function alongLine(m: Model, z: number, rand: () => number, station:boolean, gro
       const body = tall[Math.floor(rand()*tall.length)];
       m.box(body, [skX,towerHeight/2-10,z], [18,towerHeight,16],0);
       m.box(body, [skX,towerHeight-8.7,z], [13,2.7,11],0);
-      for(let y=1;y<towerHeight-10;y+=3.3) m.box(Math.floor(y)%3?windows:occupied,[skX,y,z-8.01],[16,.85,.09],0);
+      for(let y=1;y<towerHeight-10;y+=3.3)for(let bay=-2;bay<=2;bay++){
+        const phase=Math.sin(y*151+bay*7.4+skX*35);
+        const mat=phase<-.26?occupied:phase>.74?office:windows;
+        for(const end of [-1,1])m.box(mat,[skX+bay*3.2,y,z+end*8.01],[2.91,1.04,.09],0);
+        m.box(mat,[skX-side*9.01,y,z+bay*3.02],[.06,1.04,2.8],0);
+      }
       for(let dx=-8;dx<9;dx+=3.4) m.box(body,[skX+dx,towerHeight/2-10,z-8.1],[.64,towerHeight,.2],0);
-      for(let y=1;y<towerHeight-10;y+=3.3) m.box(Math.floor(y)%3?windows:occupied,[skX-side*9.01,y,z],[.06,.85,15.1],0);
     }
   }
 }
@@ -99,11 +111,16 @@ function alongLine(m: Model, z: number, rand: () => number, station:boolean, gro
 
 // Only the nearby spans around the camera are active. Reuse section objects
 // between stations, without recreating mesh buffers as the train travels.
+function forkPortal(m:Model,z:number){
+  const span=(d:number)=>secondX+3.2+Math.max(0,d-branchStart-50)*.13;
+  catenary(m,z,trainX-2.34,span(z),trainX-2.34,span(z+18));
+}
+
 export function createRun(env?:Environment,compact=false) {
   if(env)finishPlatforms(env);
   const root=new T.Group();
   const span=trackSpan;
-  const all:Stop[]=[...stops.filter(s=>s.z!==noseZ),gambir];
+  let all:Stop[]=[...stops.filter(s=>s.z!==noseZ),gambir];
   const stops3D=new Map<Stop,{base:T.Group;detail:T.Group}>();
   const cache=new Map<string,T.Group>();
   const active=new Set<T.Group>();
@@ -113,7 +130,8 @@ export function createRun(env?:Environment,compact=false) {
     const yard=yards.find(s=>at<=s.z+(s===stops[0]?518:302) && at+span>=s.z-429);
     const hall=all.find(s=>s.z+43>=at && s.z-164<=at+span && s.z<0);
     const end=stops[terminus].z+66;
-    const special=at+span>end||isNambo&&Math.abs(at-stops[22].z)<445||yard||hall||station||local||all.some(s=>s.z-200<=at+span&&s.z+97>=at)||at<stops[0].z+652;
+    const junction=at+span>=branchStart-46&&at<branchStart+602;
+    const special=junction||byCrossing(at+span/2,span/2+20)||at+span>end||isNambo&&Math.abs(at-stops[22].z)<445||yard||hall||station||local||all.some(s=>s.z-200<=at+span&&s.z+97>=at)||at<stops[0].z+652;
     const isPark=yard===gambir;
     const kota=yard===stops[0];
     const ground=at>=stops[8].z-540||at<=stops[0].z+345;
@@ -121,7 +139,7 @@ export function createRun(env?:Environment,compact=false) {
     const inner=at<northJoin;
     const slot=Math.abs(Math.round((at-(inner?northJoin:joint))/span))%14; // 14 × 108 m is a whole number of .63 m sleeper intervals.
     const kind=local?'junction':green?'grove':ground?'suburb':inner?'centre':'elevated';
-    const key=[inner,kind,slot,pairedRanges.some(([a,b])=>at>=a&&at<b),Boolean(station),special?at:0].join('-');
+    const key=[isNambo&&at+span>stops[20].z-500,inner,kind,slot,pairedRanges.some(([a,b])=>at>=a&&at<b),Boolean(station),special?at:0].join('-');
     let group=cache.get(key);
     const z0=local||special?at:(inner?northJoin-span*(slot+14):joint+span*(slot+14));
     if(!group) {
@@ -140,6 +158,14 @@ export function createRun(env?:Environment,compact=false) {
       if(local)for(const x of [-22.25,-11.15,-5.55])track(m,x,z0,z0+span);
       for(let z=z0;z<z0+span;z+=18) {
         if(kota&&z<stops[0].z-176||at+z-z0>end)continue;
+        const world=at+z-z0;
+        if(byCrossing(world,5))continue;
+        if(!inFork(world+9)&&!byCrossing(world+9,5))waysideLamp(m,z+9,world+9);
+        if(inFork(world)){
+          // Portals span both main tracks and the branch until they separate.
+          if(!isNambo)forkPortal(m,z);
+          continue;
+        }
         if(!hall||z<hall.z-167||z>hall.z+44){
           if(kota){
             const ext=z-stops[0].z;
@@ -152,12 +178,14 @@ export function createRun(env?:Environment,compact=false) {
             const last=yard.name==='Bogor'?56:yard===stops[20]||yard.name==='Nambo'?26:yard===stops[19]?30:yard===stops[18]?28:21;
             catenary(m,z,yard===gambir?-5.5:yard===stops[12]?-11.6:yard===stops[18]||yard===stops[20]||yard===stops[23]?-2.33:1.2,last);
           }else if(station&&z>station.z-167&&z<station.z+63)catenary(m,z,-2.13,17.48);
-          else catenary(m,z,trainX-2.34,secondX+2.34);
+          else catenary(m,z,trainX-2.34,Math.max(trainX+2.34,parallelX(world)+2.34));
         }
         if(local)catenary(m,z,centre(-22.25,z)-2.4,centre(-5.55,z)+2.4,
           centre(-22.25,z+18)-2.4,centre(-5.55,z+18)+2.4);
       }
       for(let z=z0;z<z0+span;z+=9) {
+        const world=at+z-z0;
+        if(byCrossing(world,13))continue;
         if(!kota&&!isPark&&(!green||rand()<.27))alongLine(m,z,rand,Boolean(station||yard),ground,yard?13:0,at+z-z0);
         if(kota||isPark||yard===stops[19]||yard===stops[12]||yard===stops[18]){
           // Low cover behind retaining walls and the western edge of the park.
@@ -210,6 +238,7 @@ export function createRun(env?:Environment,compact=false) {
           }
         }
         if(ground&&!yard) for(const s of [-1,1]) {
+          if(inFork(world)&&s===(isNambo?-1:1))continue;
           const px=7.675+s*(station?10.6:6.3);
           if(!station) {
             m.box(steel,[px,.221,z],[.065,2.72,.065],2);
@@ -241,7 +270,52 @@ export function createRun(env?:Environment,compact=false) {
   yardTracks(mri,stops[7]);
   const mriPoints=mri.finish();
   bend(mriPoints,0);
+  // Keep the other alignment visible through the fork. It uses its own
+  // world frame, even when the player approaches from the opposite end.
+  const leads=new Map<boolean,T.Group>();
+  function otherLead(){
+    const branch=!isNambo;
+    let group=leads.get(branch);
+    if(group)return group;
+    const m=new Model(),end=branchStart+820;
+    const from=joint+Math.ceil((branchStart-15-joint)/3)*3;
+    viaduct(m,from,end,false,true,from,branch);
+    track(m,trainX,branchStart,end,undefined,true);
+    if(!branch)track(m,secondX,branchStart,end,undefined,true);
+    const rand=random(116119);
+    const side=branch?1:-1;
+    for(let z=branchStart-18;z<branchStart+564;z+=9){
+      if(rand()>.45)alongLine(m,z,rand,false,true,0,z,true);
+      const x=limitsAt(z,branch)[branch?1:0]+side*(2.5+rand()*2.3);
+      const y=rand()*3+2;
+      m.box(trunk,[x,y-4,z],[.42,9.4,.43],0);
+      for(let j=0;j<7;j++)m.plane(foliage[Math.floor(rand()*foliage.length)],
+        [x+rand()*2,y+rand()*2,z+rand()*3],[4.2,4.77],[rand()*.46,rand()*Math.PI,0]);
+    }
+    // Continuous ballast shoulder between the converging track beds.
+    for(let z=branchStart;z<branchStart+335;z+=3){
+      // In the common frame the grass remains below the rail beds.
+      m.box(lawn,[trainX,-1.62,z],[30,.86,3.18],0);
+      if(z>branchStart+207&&z<branchStart+312){
+        const x=branch?trainX-4:secondX+4;
+        m.plane(foliage[Math.floor(rand()*foliage.length)],[x,-.23,z],[3,1.88],[.1,rand()*3,0]);
+      }
+    }
+    for(let z=branchStart;z<end;z+=18){
+      if(inFork(z)){
+        if(!branch)forkPortal(m,z);
+      }else catenary(m,z,trainX-2.34,(branch?trainX:secondX)+2.34);
+    }
+    group=m.finish();
+    bend(group,0,false,branch);
+    leads.set(branch,group);
+    return group;
+  }
   let current=NaN;
+  onLineChange(()=>{
+    all=[...stops.filter(s=>s.z!==noseZ),gambir];
+    current=NaN;
+  });
   function update(z:number) {
     const bin=Math.floor(z/36);
     if(bin===current)return;
@@ -260,6 +334,7 @@ export function createRun(env?:Environment,compact=false) {
     for(let at=northJoin-span;at>=focus-486-span;at-=span){
       if(at<=focus+486)show(section(at));
     }
+    if(focus>branchStart-520&&focus<branchStart+814)show(otherLead());
     if(focus>=-760&&focus<=720)show(mriPoints);
     for(const stop of all) {
       if(stop.z<focus-748||stop.z>focus+824)continue;

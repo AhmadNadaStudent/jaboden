@@ -124,18 +124,14 @@
           <button data-control="KeyH"><kbd>H</kbd> Klakson</button>
           <button data-control="KeyP" title="Putar pengumuman (Shift+P ganti gaya)"><kbd>P</kbd> PA</button>
           <button data-control="Digit1"><kbd>1</kbd> Kabin</button>
-          <button data-control="Digit2"><kbd>2</kbd> Luar</button>
+          <button data-control="Digit2" title="Orbit kereta · tekan lagi untuk ujung lainnya"><kbd>2</kbd> Luar</button>
           <button data-control="Digit3" title="Stasiun berikutnya"><kbd>3</kbd> Peron</button>
         </div>
       </section>
       <div class="crosshair" aria-hidden="true" hidden></div>
       <div class="touch-controls" hidden>
-        <div class="movement-pad" role="group" aria-label="Tombol gerak">
-          <button type="button" data-move="KeyW" aria-label="Maju">↑</button>
-          <button type="button" data-move="KeyA" aria-label="Ke kiri">←</button>
-          <button type="button" data-move="KeyS" aria-label="Mundur">↓</button>
-          <button type="button" data-move="KeyD" aria-label="Ke kanan">→</button>
-        </div>
+        <div class="movement-pad" role="group" aria-label="Analog jalan di peron"><span></span></div>
+        <button type="button" id="board" class="hud-button">Masinis</button>
       </div>
 
       <footer class="hud-bottom">

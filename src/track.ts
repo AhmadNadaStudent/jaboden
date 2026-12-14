@@ -1,7 +1,8 @@
 import * as T from 'three';
 import { Model, paint } from './model';
-import { trainX, span, southJoin, stops, gambir } from './line';
-import {doubleTrack,parallelX,ease} from './layout';
+import { isNambo, trainX, span, southJoin, stops, gambir } from './line';
+import {byCrossing} from './crossings';
+import {doubleTrack,parallelX,ease,inFork,branchStart} from './layout';
 import type { Environment } from './surfaces';
 
 export const joint = southJoin;
@@ -84,12 +85,13 @@ export function track(m:Model,x:number,from:number,to:number,alignment?:(z:numbe
 
 // Boundaries depend on the world chainage, never on whether a 108 m
 // chunk merely touches a platform. Widen *before* each turnout or ramp.
-export function limitsAt(z:number) {
+export function limitsAt(z:number,branch=isNambo) {
   let left=trainX-2.34, right=secondX+2.34;
+  if(branch&&z>branchStart)right-=4.25*ease(z,branchStart+35,branchStart+148);
   const widen=(l:number,r:number,d:number,a:number,b:number,t:number)=>{
     const f=ease(d,a-t,a)*(1-ease(d,b,b+t));
     left=Math.min(left,trainX-2.34+(l-trainX+2.34)*f);
-    right=Math.max(right,secondX+2.34+(r-secondX-2.34)*f);
+    right=Math.max(right,right+(r-right)*f);
   };
   for(const s of stops){
     const d=z-s.z;
@@ -104,13 +106,13 @@ export function limitsAt(z:number) {
   }
   widen(trainX-2.34,secondX+7.35,z,-244,116,44);
   widen(-6.52,21.87,z-gambir.z,-290,195,56);
-  return [left,Math.max(right,parallelX(z)+2.34)];
+  return [left,Math.max(right,(branch===isNambo?parallelX(z):branch?trainX:secondX)+2.34)];
 }
 
-export function viaduct(m:Model,from:number,to:number,inside:boolean,ground=false,world=from){
+export function viaduct(m:Model,from:number,to:number,inside:boolean,ground=false,world=from,branch=isNambo){
   for(let a=from;a<to;a+=3){
     const b=Math.min(a+3,to),z=world+a-from;
-    const [x0,x2]=limitsAt(z),[x1,x3]=limitsAt(z+b-a);
+    const [x0,x2]=limitsAt(z,branch),[x1,x3]=limitsAt(z+b-a,branch);
     // Lineside walkways bridge the gap between the parapet and the rails.
     const wide=Math.max(x2-x0,x3-x1);
     if(wide<32)m.box(slab,[(x0+x1+x2+x3)/4,-2.25,(a+b)/2],[wide+.36,2.35,b-a+.002],2);
@@ -119,8 +121,10 @@ export function viaduct(m:Model,from:number,to:number,inside:boolean,ground=fals
       // the individual track beds and overlap slices on the outside curve.
       m.box(ballast,[(x0+x1+x2+x3)/4,-1.57,(a+b)/2],[wide+.24,1.10,b-a+.74],2);
     }
-    if(inside)continue;
+    if(inside||ground&&byCrossing(z+1.5,5.3))continue;
     for(const [ax,bx] of [[x0,x1],[x2,x3]]){
+      // Leave the inside of the Y free of fences on both approaches.
+      if(inFork(z)&&(branch?ax===x0:ax===x2))continue;
       strip(m,slab,ax,bx,a,b,ground?-.45:-.44,.24,ground?2.93:1.46);
       strip(m,trim,ax,bx,a,b,ground?1.055:.305,.292,.079);
       // Cover angled panel joints with an expansion pier and cope.

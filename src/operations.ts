@@ -4,7 +4,7 @@ import namboData from './timetable-nambo.json';
 import {branchStart} from './layout';
 import {isNambo} from './line';
 type Trip={id:string;start:number;end:string;dir:number;times:number[];dwell:Record<number,number|undefined>;pass?:number};
-const schedule:Trip[]=isNambo?namboData:data;
+
 
 
 export function clockLabel(seconds:number){
@@ -68,7 +68,7 @@ export function servicePosition(t:Trip,seconds:number){
 
 export function approaching(seconds:number,dir:number,viewZ:number){
   const traffic=[];
-  for(const trip of schedule){
+  for(const trip of isNambo?namboData:data){
     if(trip.dir===dir)continue;
     const front=servicePosition(trip,seconds);
     if(front===undefined)continue;

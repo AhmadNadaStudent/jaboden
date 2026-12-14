@@ -41,7 +41,7 @@ function stationBoard(stop:Stop){
     }
     c.fillStyle='#fff';c.font='32px Arial';c.textAlign='left';
     c.fillText(stop.code===gambir.code?'KAI   •   Gambir':i>0?'← '+stops[i-1].name:'Lin Bogor',22,184,398);
-    c.textAlign='right';c.fillText(stop.code===gambir.code?'Kereta antarkota':stops[i+1]?stops[i+1].name+' →':'Stasiun akhir',874,184,399);
+    c.textAlign='right';c.fillText(stop.code===gambir.code?'Kereta antarkota':stop.name==='Citayam'?'Bojong Gede / Pondok Rajeg →':stops[i+1]?stops[i+1].name+' →':'Stasiun akhir',874,184,399);
   });
 }
 // A low-detail rake on a siding, batched with its station. Short sections
@@ -146,7 +146,7 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
     for(let i=0;i<s.length;i++)c.fillText(s[i],50,(i+.93)*571/s.length,86);
   });
   const post=kota||n===12||n===16||n===18?bone:elevated?accent:[11,15,17,20,21].includes(n)?steel:rail;
-  const lo=kota?-179:-166, hi=kota?47:62;
+  const lo=kota?-179:-166, hi=kota?47:stop.name==='Citayam'?51:62;
   // Long architectural elements are segmented to follow the platform curve.
   function run(mat:T.Material,x:number,y:number,w:number,h:number,a=lo,b=hi,tilt=0){
     const total=Math.ceil((b-a)/3),step=(b-a)/total;
@@ -168,7 +168,7 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
     c.fillStyle='#151b20';c.fillRect(0,0,512,164);
     c.font='bold 36px monospace';
     c.fillStyle='#ffc650';c.fillText(gmr?'KEBERANGKATAN':'LIN BOGOR',18,53);
-    c.fillStyle='#ec9654';c.fillText(gmr?'KA ANTARKOTA':north||stop===stops.at(-1)?'JAKARTA KOTA':(n>16?'':'DEPOK  •  ')+stops.at(-1)!.name.toUpperCase(),18,119);
+    c.fillStyle='#ec9654';c.fillText(gmr?'KA ANTARKOTA':north||stop===stops.at(-1)?'JAKARTA KOTA':n<=22?'BOGOR  •  NAMBO':stops.at(-1)!.name.toUpperCase(),18,119);
     c.fillStyle='#85e2a6';c.fillText(gmr?'KAI':'KRL',418,56);
   });
   const southBoard=information(false),northBoard=information(true);

@@ -142,6 +142,16 @@ export function createAnnouncer() {
   let activeSources: AudioBufferSourceNode[] = [];
   let seqId = 0;
   let loading = false;
+  const queue: Step[][]=[];
+  let held=false;
+  // Ads hold the same PA channel until the AudioBufferSource finishes.
+  function hold(value:boolean){held=value;if(!held)void drain()}
+  function playSequence(steps:Step[]){
+    if(mode==='off'||!context||!steps.length)return;
+    if(queue.length>=3)return;
+    queue.push(steps);
+    void drain();
+  }
   let lastReminder = -Infinity;
   let reminderIndex = 0;
   let mode: AnnouncerMode = 'mixed';
@@ -181,6 +191,7 @@ export function createAnnouncer() {
   }
 
   function stop() {
+    queue.length=0;
     seqId++;
     loading = false;
     for (const src of activeSources) {
@@ -195,9 +206,10 @@ export function createAnnouncer() {
     activeSources = [];
   }
 
-  async function playSequence(steps: Step[]) {
-    if (!context || !paTone || mode === 'off') return;
-    stop();
+  async function drain() {
+    if (!context || !paTone || mode === 'off'||held||loading||activeSources.length) return;
+    const steps=queue.shift();
+    if(!steps)return;
     const token = ++seqId;
     loading = true;
     const buffers = await Promise.all(steps.map((s) => loadClip(s.clip).catch(() => undefined)));
@@ -220,12 +232,14 @@ export function createAnnouncer() {
         g.disconnect();
         const idx = activeSources.indexOf(src);
         if (idx >= 0) activeSources.splice(idx, 1);
+        if(!activeSources.length)void drain();
       };
       src.start(cursor);
       scheduled.push(src);
       cursor += buf.duration;
     }
     activeSources = scheduled;
+    if(!scheduled.length)void drain();
   }
 
   function trigger(kind: EventKind, run: Driving) {
@@ -273,7 +287,7 @@ export function createAnnouncer() {
 
     const currentLeg = `${run.last.code}->${run.target.code}@${run.next}`;
     if (currentLeg !== legKey || run.elapsed + 0.05 < lastElapsed) {
-      stop();
+      if(run.elapsed+.05<lastElapsed)stop();
       resetLeg(run);
     }
     lastElapsed = run.elapsed;
@@ -345,10 +359,10 @@ export function createAnnouncer() {
   }
 
   function isPlaying(): boolean {
-    return loading || activeSources.length > 0;
+    return loading || activeSources.length > 0 || queue.length > 0;
   }
 
-  // One shared PA queue. Door and station announcements may pre-empt a reminder.
+  // Leave enough time for an uninterrupted advisory before the approach.
   function remind(elapsed:number,room:number){
     if(mode==='off'||mode==='template'||isPlaying()||!fired.has('next')||elapsed-lastReminder<145)return false;
     const clip=reminderIndex%2?'kon-emisi':'kon-safety';
@@ -358,5 +372,5 @@ export function createAnnouncer() {
     void playSequence([{clip,gain:.94}]);
     return true;
   }
-  return { attach, remind, update, announce, stop, resetLeg, setMode, cycleMode, getMode, isPlaying };
+  return { attach, hold, readyForSpot:()=>mode==='off'||fired.has('next'), remind, update, announce, stop, resetLeg, setMode, cycleMode, getMode, isPlaying };
 }

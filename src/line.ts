@@ -1,13 +1,16 @@
 import bogor from './alignment.json';
 import nambo from './nambo.json';
 
-export const isNambo=new URLSearchParams(location.search).get('line')==='nambo';
-export const alignment=isNambo?nambo:bogor;
-const data=alignment;
+export let isNambo=new URLSearchParams(location.search).get('line')==='nambo';
+export const alignmentFor=(branch:boolean)=>branch?nambo:bogor;
+const data=bogor;
 
 // Positive chainage runs towards Depok. Manggarai anchors the local scene.
 export const noseZ = 7;
 export const trainX = 5.55;
+export const carLength=19.55;
+export const carPitch=carLength+.34;
+export const trainLength=carLength+7*carPitch;
 export const manggarai = 7;
 export const span = 108;
 export const southJoin = 116;
@@ -50,7 +53,16 @@ export function itinerary(branch:boolean):Stop[]{
     {code:'B25',name:'Bogor',z:km(23),color:0x637668},
   ]);
 }
-export const stops=itinerary(isNambo);
+const mainLine=itinerary(false),spurLine=itinerary(true);
+export let stops=isNambo?spurLine:mainLine;
+const subscribers=new Set<()=>void>();
+export function onLineChange(refresh:()=>void){subscribers.add(refresh)}
+export function selectLine(branch:boolean){
+  if(branch===isNambo)return;
+  isNambo=branch;
+  stops=branch?spurLine:mainLine;
+  subscribers.forEach(refresh=>refresh());
+}
 
 export const gambir = {code:'B06',name:'Gambir',z:data.gambir-data.chainage[manggarai]+noseZ,color:0x397956};
 export type Stop = {code:string;name:string;z:number;color:number};

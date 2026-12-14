@@ -28,6 +28,12 @@
 
 ## 🎬 Cuplikan Gameplay
 
+| Siang · 11.00 WIB | Malam · 20.00 WIB |
+| --- | --- |
+| ![KRL meninggalkan Mangga Besar pada siang hari](docs/media/perjalanan-siang.gif) | ![KRL meninggalkan Mangga Besar pada malam hari](docs/media/perjalanan-malam.gif) |
+
+Kedua rekaman menampilkan perjalanan menuju Jayakarta dari kamera luar dan kabin. GIF tidak memuat suara.
+
 <details>
 <summary>Arsip video versi Jakarta Kota–Depok</summary>
 
@@ -107,12 +113,15 @@ Buka URL lokal yang ditampilkan Vite (default `http://localhost:5173`).
 | **Masinis** | `Spasi` | Injak & lepas **Deadman Pedal** (minimal 1× per 60 detik) |
 | **Masinis** | `H` / `Shift + H` | Klakson utama / klakson kedua |
 | **Masinis** | `P` / `Shift + P` | Putar pengumuman PA manual / ganti gaya PA (`Campur` · `Kondektur` · `Otomatis` · `Mati`) |
-| **Masinis** | `1` / `2` / `3` | Kamera kabin / kamera luar / kamera peron stasiun berikutnya |
+| **Masinis** | `1` / `2` / `3` | Kabin / orbit kereta / peron berikutnya. Tekan `2` lagi untuk berganti antara kepala dan ekor |
 | **Masinis** | Seret mouse / sentuh | Menoleh atau menggeser sudut pandang kamera |
 | **Umum** | `M` | Berpindah antara mode masinis dan jelajah peron Manggarai |
-| **Umum** | `Esc` | Jeda, ulangi segmen, atau kembali ke posisi awal |
+| **Umum** | `Esc` | Jeda atau lanjutkan permainan. Saat pengaturan terbuka, tutup pengaturan dulu. |
+| **Semua kamera** | Roda mouse, `+`, `-` atau cubit dua jari | Perbesar atau perkecil tampilan. Tombol `0` mengembalikan zoom awal |
 
-Pada perangkat layar sentuh, seluruh kontrol tersedia langsung sebagai tombol on-screen.
+Di layar sentuh, geser analog kiri untuk berjalan dan geser sisi lain layar untuk menoleh. Ketuk **Masinis** untuk masuk kabin. Ketuk **Luar** dua kali untuk mengorbit ujung belakang kereta.
+
+Rute Bogor dan Nambo dapat dipilih tanpa memuat ulang halaman. Percabangan selatan Citayam mengikuti titik wesel pada data OpenStreetMap. Koridor utama tetap dua jalur dan cabang Nambo menjadi satu jalur setelah wesel. Simulasi mencakup tujuh perlintasan yang ditandai `crossing:barrier=full` di relasi [16877210](https://www.openstreetmap.org/relation/16877210) dan [16877211](https://www.openstreetmap.org/relation/16877211). Detail pos, lebar jalan dan waktu gerak palang merupakan perkiraan.
 
 ---
 
@@ -163,6 +172,7 @@ Jalankan `npm run dev` dan buka terminal kedua di direktori proyek. Tes mengguna
 - `npm run build` memeriksa TypeScript dan membuat bundel produksi.
 - `npm test -- --logic` memeriksa kedua arah, jadwal, penanda berhenti, pintu, posisi matahari, batas dinding, dan Web Audio.
 - `npm test` juga menguji antarmuka di desktop dan ponsel.
+- `node scripts/touch-check.mjs` menguji analog, zoom, kamera ekor, perpindahan rute tanpa muat ulang, dan tampilan simpang lewat emulasi sentuh Chrome.
 - `npm test -- --all-stations` menambahkan kunjungan ke setiap peron dan menyimpan screenshot di `work/`.
 
 ## 🧱 Arsitektur & Teknologi

@@ -76,7 +76,7 @@ export function createCab(){
   m.box(black,[0,.324,.772],[2.665,.106,.098],2);
   for(const side of [-1,1]){
     m.box(shell,[side*1.338,.887,.055],[.121,1.28,2.203],2);
-    m.box(trim,[side*1.318,2.46,.061],[.178,.207,2.254],2);
+    m.box(trim,[side*1.318,2.46,.061],[.178,.207,2.36],2);
     m.box(panel,[side*1.219,2.508,.047],[.178,.115,2.232],2,[0,0,-side*.38]);
     m.box(joint,[side*1.255,2.397,.047],[.094,.024,2.205],2);
     m.box(metal,[side*1.244,2.369,.033],[.038,.018,2.227],2);
@@ -122,14 +122,16 @@ export function createCab(){
   m.box(joint,[0,2.427,1.013],[2.637,.012,.027],2);
   for(let k=-5;k<=5;k++)screw(k*.219,2.464,1.022);
   // Body panels, gasket, sliding side windows, and twin windscreens.
-  m.box(shell,[0,2.59,.27],[2.79,.12,2.1],2);
+  // The lining overlaps both bulkheads and the top of each window return.
+  m.box(shell,[0,2.59,.105],[2.79,.12,2.44],2);
+  m.box(trim,[0,2.513,-.975],[2.66,.073,.14],2);
   m.box(dash,[0,1,1.236],[2.71,1.12,.14],2);
   m.box(shell,[0,2.479,1.207],[2.73,.225,.164],2);
   m.box(graphite,[0,2.351,1.172],[2.56,.05,.106],2);
   m.box(black,[0,1.558,1.168],[2.62,.047,.1],2);
-  m.box(black,[0,1.959,1.235],[.094,.826,.073],2);
-  m.box(trim,[0,1.959,1.184],[.064,.817,.069],2);
-  for(const y of [1.623,2.28])screw(0,y,1.147);
+  m.box(black,[-.432,1.959,1.235],[.094,.826,.073],2);
+  m.box(trim,[-.432,1.959,1.184],[.064,.817,.069],2);
+  for(const y of [1.623,2.28])screw(-.432,y,1.147);
   for(const s of [-1,1]){
     m.box(shell,[s*1.293,1.951,1.14],[.175,1.11,.26],2);
     m.box(black,[s*1.186,1.95,1.163],[.048,.816,.116],2);
@@ -139,16 +141,18 @@ export function createCab(){
     m.box(black,[s*1.302,1.513,.138],[.126,.066,1.94],2);
     m.box(black,[s*1.302,2.361,.138],[.126,.066,1.94],2);
     m.box(metal,[s*1.293,1.943,.24],[.055,.871,.054],2);
-    m.plane(darkGlass,[s*.615,1.958,1.26],[1.148,.794],[0,pi,0]);
-    const p=.986*s;
-    knob(graphite,p,1.552,1.271,.064,.077);
-    m.beam(black,[p,1.55,1.286],[s*.743,1.781,1.285],.015,.021,0);
-    m.beam(graphite,[p-s*.034,1.55,1.287],[s*.724,1.78,1.286],.009,.017,0);
-    m.beam(black,[s*.841,1.6,1.284],[s*.625,1.978,1.284],.017,.018,0);
-    m.beam(metal,[s*.838,1.6,1.273],[s*.622,1.973,1.273],.004,.008,0);
-    m.box(graphite,[s*.627,2.346,1.087],[1.157,.039,.075],2);
-    m.cylinder(black,[s*.62,2.304,1.079],.036,1.127,[0,0,pi/2],0);
-    for(const d of [-1,1])m.box(metal,[s*.62+.553*d,2.32,1.083],[.021,.086,.062],2);
+    const center=s>0 ? .389:-.821,width=s>0?1.547:.692;
+    m.plane(darkGlass,[center,1.958,1.26],[width,.794],[0,pi,0]);
+    m.box(graphite,[center,2.346,1.087],[width,.039,.075],2);
+    m.cylinder(black,[center,2.304,1.079],.036,width,[0,0,pi/2],0);
+    for(const d of [-1,1])m.box(metal,[center+(width/2-.021)*d,2.32,1.083],[.021,.086,.062],2);
+    // Both parallel-arm wipers park inside the larger driver's pane.
+    const pin=.426+s*.416,head=.426+s*.184;
+    knob(graphite,pin,1.552,1.271,.064,.077);
+    for(const offset of [-.014,.014])
+      m.beam(black,[pin+offset,1.55,1.286],[head+offset,1.777,1.285],.012,.016,0);
+    m.beam(black,[head,1.624,1.284],[head+s*.021,1.916,1.284],.017,.018,0);
+    m.beam(metal,[head-.005,1.726,1.273],[head+s*.012,1.84,1.273],.004,.008,0);
   }
   // Steel desk with a raised, sloping instrument binnacle.
   housing(graphite,0,1.215,.816,2.695,.232,.743,.032);
@@ -256,14 +260,24 @@ export function createCab(){
   for(let i=0;i<6;i++)m.box(ivory,[.89,1.447,.724-i*.04],[.026,.007,.005],0);
   const master=new T.Group();
   master.position.set(.973,1.356,.621);
-  const stem=new T.Mesh(new T.BoxGeometry(.033,.188,.027),metal);
-  stem.position.y=.079;
-  const grip=new T.Mesh(new T.CylinderGeometry(.018,.022,.147,24),metal);
-  grip.rotation.x=pi/2;grip.position.y=.169;
-  master.add(stem,grip);
+  // The stem swings in the YZ plane. The T grip runs along the hinge
+  // axis so it stays horizontal through every controller notch.
+  const gripY=.198;
+  const stem=new T.Mesh(new RoundedBoxGeometry(.032,gripY,.029,3,.005),metal);
+  stem.position.y=gripY/2;
+  master.add(stem);
+  function crossbar(material:T.Material,dx:number,width:number,radius:number){
+    const part=new T.Mesh(new T.CylinderGeometry(radius,radius,width,28),material);
+    part.rotation.z=pi/2;
+    part.position.set(dx,gripY,0);
+    part.receiveShadow=true;
+    master.add(part);
+  }
+  crossbar(metal,0,.168,.021);
+  crossbar(trim,0,.036,.024);
   for(const s of [-1,1]){
-    const end=new T.Mesh(new T.CylinderGeometry(.021,.021,.012,24),metal);
-    end.rotation.x=pi/2;end.position.set(0,.169,.07*s);master.add(end);
+    crossbar(black,.079*s,.004,.022);
+    crossbar(metal,.087*s,.012,.023);
   }
   m.root.add(master);
   housing(black,.152,1.351,.598,.326,.105,.321);
@@ -302,7 +316,7 @@ export function createCab(){
   root.visible=false;
   let lastTrip='';
   function update(run:Driving){
-    const key=[run.origin,run.next,run.end].join('-');
+    const key=[run.origin,run.next,run.end,stops.at(-1)!.name].join('-');
     if(lastTrip!==key){
       lastTrip=key;
       const c=card.image.getContext('2d')!;

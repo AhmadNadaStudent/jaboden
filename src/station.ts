@@ -2,6 +2,7 @@ import * as T from 'three';
 import { canvasTexture, Model, paint, random } from './model';
 import { skyDome, solarPower, sunDir } from './optics';
 import { weatherSurface, type Environment } from './surfaces';
+import { waysideLamp } from './night';
 import { catenary, platformDetails, trackside } from './details';
 import { addNeighborhood } from './surroundings';
 import { series205 } from './series205';
@@ -353,6 +354,7 @@ export function createStation(lowPower: boolean, environment: Environment) {
   viaduct(model,65,joint,true);
   viaduct(model,-244,-64,true);
   for (let z = -244; z < joint; z += 18) {
+    waysideLamp(model,z+9,z+9);
     catenary(model, z, -25.25, secondX+7.35);
   }
   for (const x of [-25.22, secondX+7.35]) {
