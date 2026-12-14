@@ -100,37 +100,70 @@ function filterSeamlessLoop(rawSamples, af, destPath, isMp3 = false) {
 
 // =========================================================================
 // 1) POLISHED ORIGINAL KAI WESTMINSTER STATION LOOP (SFX/station.mp3)
-// Keeps 100% of the real Duren Kalibata recording, trimming only the cut-off
-// fragment (0.0-2.75s) and crossfading the quiet ambience edges for seamless loop.
+// Keeps 100% of the real Duren Kalibata recording:
+// - Removes camera-handling rub/rumble (<185Hz + adeclick + gentle afftdn)
+// - Excludes the cut-off fragments (0.0-3.35s and 11.45-16.0s mic rub)
+// - Preserves the complete 8-note Westminster chime (3.35-11.45s) + smooth real air tail
 // =========================================================================
 function buildStationWestminster() {
   const stationPath = path.join(sfxDir, 'station.mp3');
-  const src = readMonoWav(stationPath);
-  if (src.length < Math.floor(15.5 * sr)) {
-    console.log('SFX/station.mp3 already trimmed/polished; skipping re-trim.');
+  const raw = readMonoWav(stationPath);
+  if (raw.length < Math.floor(15.5 * sr)) {
+    console.log('SFX/station.mp3 already repaired; skipping re-trim.');
     return;
   }
-  const a = Math.floor(2.75 * sr);
-  const b = Math.floor(15.55 * sr);
-  const xfade = Math.floor(1.0 * sr);
-  const outLen = (b - a) - xfade;
-  const out = new Float32Array(outLen);
-  for (let i = 0; i < outLen; i++) out[i] = src[a + xfade + i];
-  for (let i = 0; i < xfade; i++) {
-    const g = 0.5 - 0.5 * Math.cos((Math.PI * i) / xfade);
-    const idx = outLen - xfade + i;
-    out[idx] = out[idx] * (1 - g) + src[a + i] * g;
+  const origWav = path.join(tmpDir, 'station_orig.wav');
+  const cleanWav = path.join(tmpDir, 'station_clean.wav');
+  writeMonoWav(origWav, raw);
+  ffmpeg([
+    '-i', origWav,
+    '-af', 'highpass=f=185:poles=2,lowpass=f=6800:poles=2,afftdn=nf=-27:tn=1,adeclick',
+    '-ar', String(sr), '-ac', '1', '-sample_fmt', 's16', cleanWav,
+  ]);
+  const src = readMonoWav(cleanWav);
+  const slice = (t0, t1) => src.subarray(Math.floor(t0 * sr), Math.floor(t1 * sr));
+  const chimeCore = slice(3.35, 11.45);
+  const cleanAir = slice(7.10, 8.10);
+  const cleanAirRev = new Float32Array(cleanAir.length);
+  for (let i = 0; i < cleanAir.length; i++) cleanAirRev[i] = cleanAir[cleanAir.length - 1 - i];
+  const preAir = slice(2.85, 3.70);
+
+  const chunks = [chimeCore, cleanAir, cleanAirRev, preAir];
+  const f = Math.floor(0.38 * sr);
+  let total = chunks[0].length;
+  for (let i = 1; i < chunks.length; i++) total += chunks[i].length - f;
+  const stitched = new Float32Array(total);
+  stitched.set(chunks[0], 0);
+  let pos = chunks[0].length;
+  for (let c = 1; c < chunks.length; c++) {
+    const ch = chunks[c];
+    for (let i = 0; i < f; i++) {
+      const g = 0.5 - 0.5 * Math.cos((Math.PI * i) / f);
+      stitched[pos - f + i] = stitched[pos - f + i] * (1 - g) + ch[i] * g;
+    }
+    stitched.set(ch.subarray(f), pos);
+    pos += ch.length - f;
   }
+
+  const wrap = Math.floor(0.45 * sr);
+  const loopLen = stitched.length - wrap;
+  const out = new Float32Array(loopLen);
+  for (let i = 0; i < loopLen; i++) out[i] = stitched[i];
+  for (let i = 0; i < wrap; i++) {
+    const g = 0.5 - 0.5 * Math.cos((Math.PI * i) / wrap);
+    out[i] = stitched[loopLen + i] * (1 - g) + out[i] * g;
+  }
+
   const tmpWav = path.join(tmpDir, 'station_polished.wav');
   const tmpMp3 = path.join(tmpDir, 'station_polished.mp3');
   writeMonoWav(tmpWav, out);
   ffmpeg([
     '-i', tmpWav,
-    '-af', 'highpass=f=55,equalizer=f=1400:t=q:w=1.2:g=1.5',
+    '-af', 'equalizer=f=1150:t=q:w=1.2:g=1.6,alimiter=limit=0.88',
     '-ar', '44100', '-ac', '1', '-b:a', '128k', tmpMp3,
   ]);
   writeOut(tmpMp3, stationPath);
-  console.log(`Polished original SFX/station.mp3 (${(outLen / sr).toFixed(2)}s seamless real loop)`);
+  console.log(`Repaired original SFX/station.mp3 (${(loopLen / sr).toFixed(2)}s clean seamless 8-note Westminster loop)`);
 }
 
 // =========================================================================
