@@ -1,6 +1,6 @@
 import {curvature} from './geometry';
 import {ease,junctions} from './layout';
-import {braking,motors,samples,traction,type Clip} from './sfx';
+import {adList,ads,braking,motors,samples,traction,type AdId,type Clip} from './sfx';
 import {announcerLabels,createAnnouncer,type AnnouncerMode} from './announcer';
 import type {Driving} from './driving';
 
@@ -8,21 +8,72 @@ const bogies=[2.73,16.82];
 const running=['run0','run2','run4','run6'] as const;
 const bands=[15,35,60,80];
 const trainLength=159;
-export type OpposingTrain={id?:string;front:number;dir:number};
-type Layer={node:AudioBufferSourceNode;gain:AudioParam;panner?:StereoPannerNode;volume:number;rate:number};
+const envClips=new Set<Clip>(['station','envStation','envCity']);
+const storageKey='jaboden.audio.v1';
 
-export function trainAudio(button:HTMLButtonElement,announcerButton?:HTMLButtonElement){
-  let context:AudioContext|undefined,master:GainNode;
+export type OpposingTrain={id?:string;front:number;dir:number};
+export type AudioChannel='master'|'sfx'|'env'|'announcer'|'ads';
+export type AudioMix=Record<AudioChannel,number>;
+export const defaultMix: AudioMix={master:.8,sfx:1,env:.85,announcer:1,ads:.8};
+
+type Layer={node:AudioBufferSourceNode;gain:AudioParam;panner?:StereoPannerNode;volume:number;rate:number};
+type OpposingState={front:number;clock:number;speed:number;ahead:number};
+
+function clamp01(v:number){return Math.max(0,Math.min(1,Number.isFinite(v)?v:0))}
+
+function loadStoredMix():AudioMix{
+  try{
+    const raw=localStorage.getItem(storageKey);
+    if(!raw)return {...defaultMix};
+    const parsed=JSON.parse(raw) as Partial<AudioMix>;
+    return {
+      master:clamp01(parsed.master??defaultMix.master),
+      sfx:clamp01(parsed.sfx??defaultMix.sfx),
+      env:clamp01(parsed.env??defaultMix.env),
+      announcer:clamp01(parsed.announcer??defaultMix.announcer),
+      ads:clamp01(parsed.ads??defaultMix.ads),
+    };
+  }catch{
+    return {...defaultMix};
+  }
+}
+
+export function trainAudio(
+  button:HTMLButtonElement,
+  announcerButton?:HTMLButtonElement,
+  mixerRoot?:HTMLElement,
+){
+  let context:AudioContext|undefined,master:GainNode,sfxBus:GainNode,envBus:GainNode,paBus:GainNode,adBus:GainNode,adTone:BiquadFilterNode;
   const announcer=createAnnouncer();
   const clips=new Map<Clip,Promise<AudioBuffer>>();
+  const adClips=new Map<AdId,Promise<AudioBuffer>>();
   const layers=new Map<Clip,Layer>();
   const voices=new Map<Clip,AudioBufferSourceNode>();
+  let adVoice:AudioBufferSourceNode|undefined;
+  let adSeq=0,adIndex=0,adLeg='',adPlayedForLeg=false;
+  const mixVol:AudioMix=loadStoredMix();
   let enabled=true,active=false,generation=0,warning=false;
   let hornRequest=0;
   let trip:Driving|undefined,doors:Driving['doorPhase']='closed';
   let previous=0,notch=0,gear=1,moving=false;
-  const prevAhead=new Map<string,number>();
+  const opposingState=new Map<string,OpposingState>();
   const lastWhoosh=new Map<string,number>();
+
+  function busFor(id:Clip){return envClips.has(id)?envBus:sfxBus}
+
+  function applyBusGains(){
+    if(!context||!master)return;
+    const now=context.currentTime;
+    master.gain.setTargetAtTime(enabled?mixVol.master:0,now,.03);
+    sfxBus.gain.setTargetAtTime(mixVol.sfx,now,.03);
+    envBus.gain.setTargetAtTime(mixVol.env,now,.03);
+    paBus.gain.setTargetAtTime(mixVol.announcer,now,.03);
+    adBus.gain.setTargetAtTime(mixVol.ads,now,.03);
+  }
+
+  function persistMix(){
+    try{localStorage.setItem(storageKey,JSON.stringify(mixVol))}catch{/* ignore */}
+  }
 
   function load(id:Clip){
     const cached=clips.get(id);
@@ -41,6 +92,54 @@ export function trainAudio(button:HTMLButtonElement,announcerButton?:HTMLButtonE
     return buffer;
   }
 
+  function loadAd(id:AdId){
+    const cached=adClips.get(id);
+    if(cached)return cached;
+    const ac=context!;
+    const buffer=fetch(ads[id]).then(async response=>{
+      if(!response.ok)throw Error(String(response.status));
+      return ac.decodeAudioData(await response.arrayBuffer());
+    });
+    buffer.catch(error=>{
+      console.warn('Klip iklan gagal dimuat',id,error);
+      adClips.delete(id);
+    });
+    adClips.set(id,buffer);
+    return buffer;
+  }
+
+  function stopAd(){
+    adSeq++;
+    if(!adVoice)return;
+    try{
+      adVoice.onended=null;
+      adVoice.stop();
+      adVoice.disconnect();
+    }catch{/* ignore */}
+    adVoice=undefined;
+  }
+
+  async function playAd(id:AdId){
+    const ac=context,stamp=generation;
+    if(!ac||!enabled||!active||mixVol.ads<=.005)return;
+    stopAd();
+    const token=++adSeq;
+    const buffer=await loadAd(id).catch(()=>undefined);
+    if(!buffer||generation!==stamp||token!==adSeq||!enabled||!active)return;
+    if(announcer.isPlaying())return;
+    const source=ac.createBufferSource(),gain=ac.createGain();
+    source.buffer=buffer;
+    gain.gain.value=.76;
+    source.connect(gain).connect(adTone);
+    adVoice=source;
+    source.onended=()=>{
+      if(adVoice===source)adVoice=undefined;
+      source.disconnect();
+      gain.disconnect();
+    };
+    source.start();
+  }
+
   // One reusable source per loop. The mix can change while its WAV decodes.
   function layer(id:Clip,volume:number,rate=1,pan?:number){
     const ac=context!;
@@ -49,13 +148,14 @@ export function trainAudio(button:HTMLButtonElement,announcerButton?:HTMLButtonE
       const node=ac.createBufferSource(),output=ac.createGain();
       output.gain.value=0;
       node.loop=true;
+      const dest=busFor(id);
       let panner:StereoPannerNode|undefined;
       if(pan!==undefined&&typeof ac.createStereoPanner==='function'){
         panner=ac.createStereoPanner();
         panner.pan.value=pan;
-        node.connect(output).connect(panner).connect(master);
+        node.connect(output).connect(panner).connect(dest);
       }else{
-        node.connect(output).connect(master);
+        node.connect(output).connect(dest);
       }
       item={node,gain:output.gain,panner,volume:0,rate:1};
       layers.set(id,item);
@@ -89,13 +189,14 @@ export function trainAudio(button:HTMLButtonElement,announcerButton?:HTMLButtonE
     source.buffer=buffer;
     source.playbackRate.value=rate;
     gain.gain.value=volume;
+    const dest=busFor(id);
     let panner:StereoPannerNode|undefined;
     if(pan!==undefined&&typeof ac.createStereoPanner==='function'){
       panner=ac.createStereoPanner();
       panner.pan.value=pan;
-      source.connect(gain).connect(panner).connect(master);
+      source.connect(gain).connect(panner).connect(dest);
     }else{
-      source.connect(gain).connect(master);
+      source.connect(gain).connect(dest);
     }
     voices.get(id)?.stop();
     voices.set(id,source);
@@ -120,14 +221,35 @@ export function trainAudio(button:HTMLButtonElement,announcerButton?:HTMLButtonE
     if(!context){
       context=new AudioContext();
       master=context.createGain();
-      master.gain.value=.78;
+      master.gain.value=enabled?mixVol.master:0;
       const limiter=context.createDynamicsCompressor();
       limiter.threshold.value=-6;
       limiter.ratio.value=12;
       limiter.knee.value=4;
       master.connect(limiter).connect(context.destination);
-      announcer.attach(context,master);
+
+      sfxBus=context.createGain();
+      sfxBus.gain.value=mixVol.sfx;
+      sfxBus.connect(master);
+
+      envBus=context.createGain();
+      envBus.gain.value=mixVol.env;
+      envBus.connect(master);
+
+      paBus=context.createGain();
+      paBus.gain.value=mixVol.announcer;
+      paBus.connect(master);
+
+      adBus=context.createGain();
+      adBus.gain.value=mixVol.ads;
+      adTone=context.createBiquadFilter();
+      adTone.type='lowpass';
+      adTone.frequency.value=12000;
+      adTone.connect(adBus).connect(master);
+
+      announcer.attach(context,paBus);
     }
+    applyBusGains();
     if(context.state!=='running')void context.resume();
   }
 
@@ -151,12 +273,59 @@ export function trainAudio(button:HTMLButtonElement,announcerButton?:HTMLButtonE
   function mix(run?:Driving,traffic?:OpposingTrain[]){
     if(!context||!enabled||!active)return;
     const near=run?Math.min(Math.abs(run.position-run.startZ),Math.abs(run.remaining)):0;
-    layer('station',run?(run.outside ? .44:.26)*Math.max(0,1-near/145):.55);
+    const doorsOpen=Boolean(run&&run.doorPhase!=='closed');
+    const stationNear=run?Math.max(0,1-near/165):1;
+
+    // Living multi-layer environment staging:
+    // 1) KAI Westminster chime near stations / Manggarai platform
+    const chimeLevel=run
+      ?(run.outside?(doorsOpen?.28:.22):(doorsOpen?.20:.13))*Math.max(0,1-near/145)
+      :.34;
+    layer('station',chimeLevel);
+    // 2) Living commuter platform concourse murmur & station bustle
+    const platformCrowd=run
+      ?(run.outside?(doorsOpen?.62:.48):(doorsOpen?.44:.24))*stationNear
+      :.58;
+    layer('envStation',platformCrowd);
+    // 3) Living Jakarta-Depok urban twilight corridor breeze & distant road flow
+    const cityAir=run
+      ?(run.outside?.48:(doorsOpen?.26:.14))
+      :.46;
+    layer('envCity',cityAir);
+
     announcer.update(run);
     if(!run){
+      stopAd();
       layer('passbyBody',0,1,0);
       return;
     }
+
+    // Update ad acoustics (crisp inside cab, softly muffled outside train)
+    if(adTone){
+      const now=context.currentTime;
+      adTone.frequency.setTargetAtTime(run.outside?(doorsOpen?5200:2400):12000,now,.08);
+      adBus.gain.setTargetAtTime(mixVol.ads*(run.outside?(doorsOpen?.48:.22):1),now,.08);
+    }
+
+    // Long-distance inter-station KRL audio ads (only on stretches >= 1350m, mid-cruise, yielding to PA)
+    const legKey=`${run.last.code}->${run.target.code}@${run.next}`;
+    if(legKey!==adLeg){
+      adLeg=legKey;
+      adPlayedForLeg=false;
+      stopAd();
+    }
+    if(announcer.isPlaying()||run.arrived||run.remaining<400){
+      stopAd();
+    }else if(!adPlayedForLeg&&mixVol.ads>.005&&run.gear>0&&run.speed>6){
+      const segLen=Math.abs(run.targetZ-run.startZ);
+      const traveled=run.direction*(run.position-run.startZ);
+      if(segLen>=1350&&traveled>=360&&run.remaining>=480){
+        adPlayedForLeg=true;
+        const adId=adList[adIndex++%adList.length];
+        void playAd(adId);
+      }
+    }
+
     controls(run);
     if(doors!==run.doorPhase){
       doors=run.doorPhase;
@@ -213,7 +382,8 @@ export function trainAudio(button:HTMLButtonElement,announcerButton?:HTMLButtonE
       voices.get('departure')?.stop();
     }
 
-    // Opposing train pass-by Doppler rush & aerodynamic nose slap on adjacent track.
+    // Opposing train pass-by Doppler rush & aerodynamic nose slap using TRUE relative speed.
+    // Stopped opposing trains produce ZERO high-speed rush when the player is stopped/crawling!
     const listenerZ=run.camera===3?run.targetZ:run.position;
     const sidePan=run.outside ? (run.direction>0?-.45:.45) : (run.direction>0?-.65:.65);
     let bodyLevel=0,bodyRate=1;
@@ -224,34 +394,49 @@ export function trainAudio(button:HTMLButtonElement,announcerButton?:HTMLButtonE
         if(other.dir===run.direction)continue;
         const key=other.id??('t'+i);
         seen.add(key);
-        // ahead > 0: opposing nose approaching; -159..0: alongside opposing 8-car body; < -159: tail cleared
         const ahead=run.direction*(other.front-listenerZ);
-        const prev=prevAhead.get(key);
-        prevAhead.set(key,ahead);
-        const closing=Math.max(12,speed+18);
-        const speedScale=Math.min(1.24,Math.max(.82,.72+closing/55));
-        if(prev!==undefined&&prev>14&&ahead<=14&&ahead>-45){
+        const prev=opposingState.get(key);
+        let oppSpeed=prev?.speed??0;
+        if(prev){
+          const dt=run.clock-prev.clock;
+          if(dt>.0005){
+            const inst=Math.min(26,Math.abs(other.front-prev.front)/dt);
+            oppSpeed=inst<.15?oppSpeed*.45:oppSpeed*.55+inst*.45;
+          }else if(Math.abs(other.front-prev.front)<.05){
+            oppSpeed=0;
+          }
+        }
+        opposingState.set(key,{front:other.front,clock:run.clock,speed:oppSpeed,ahead});
+
+        // True combined closing speed (m/s): 0 when both stopped; ~16-22 passing stopped train; ~30-44 full opposing pass!
+        const relSpeed=speed+oppSpeed;
+        const speedFactor=ease(relSpeed,4.2,26);
+        const speedScale=Math.min(1.24,Math.max(.76,.70+relSpeed/52));
+
+        // Aerodynamic nose slap only triggers at realistic closing speeds (>= 9.5 m/s ≈ 34 km/h)
+        if(prev&&relSpeed>=9.5&&prev.ahead>14&&ahead<=14&&ahead>-45){
           const now=context.currentTime;
           if(now-(lastWhoosh.get(key)??-99)>8){
             lastWhoosh.set(key,now);
-            void play('passbyWhoosh',(run.outside ? .78:.56)*Math.min(1.15,.65+closing/45),speedScale,sidePan);
+            const whooshStrength=ease(relSpeed,9.5,32);
+            void play('passbyWhoosh',(run.outside ? .78:.56)*(.35+.75*whooshStrength),speedScale,sidePan);
           }
         }
-        // Envelope across the 159m passing body with smooth approach & tail fade
+        // Envelope across the 159m passing body, scaled strictly by real relative speed
         const env=ahead>0
           ? ease(46-ahead,0,46)
           : ahead>=-trainLength
             ? 1
             : ease(48-(-trainLength-ahead),0,48);
-        if(env>bodyLevel){
-          bodyLevel=env;
-          // Doppler pitch drops naturally from approaching (+10%) -> abeam -> receding (-10%)
+        const level=env*speedFactor;
+        if(level>bodyLevel){
+          bodyLevel=level;
           const doppler=ahead>0 ? 1+.11*(ahead/46) : ahead>=-trainLength ? 1-.06*(-ahead/trainLength) : .94-.08*Math.min(1,(-trainLength-ahead)/48);
           bodyRate=doppler*speedScale;
         }
       }
     }
-    for(const k of prevAhead.keys())if(!seen.has(k))prevAhead.delete(k);
+    for(const k of opposingState.keys())if(!seen.has(k))opposingState.delete(k);
     layer('passbyBody',bodyLevel*(run.outside ? .58:.36),bodyRate,sidePan);
   }
 
@@ -265,12 +450,17 @@ export function trainAudio(button:HTMLButtonElement,announcerButton?:HTMLButtonE
     moving=(run?.speed??0)>.03;
     notch=run?.notch??0;
     gear=run?.gear??1;
-    prevAhead.clear();
+    opposingState.clear();
     lastWhoosh.clear();
     for(const source of voices.values())source.stop();
     voices.clear();
+    stopAd();
     announcer.stop();
-    if(!run)announcer.resetLeg(undefined);
+    if(!run){
+      announcer.resetLeg(undefined);
+      adLeg='';
+      adPlayedForLeg=false;
+    }
     if(context)for(const item of layers.values()){
       item.gain.cancelScheduledValues(context.currentTime);
       item.gain.value=item.volume=0;
@@ -283,19 +473,110 @@ export function trainAudio(button:HTMLButtonElement,announcerButton?:HTMLButtonE
     }else if(context)void context.suspend();
   }
 
-  button.onclick=()=>{
-    enabled=!enabled;
-    button.setAttribute('aria-pressed',String(enabled));
-    button.setAttribute('aria-label',enabled?'Matikan suara':'Nyalakan suara');
+  function syncSoundUi(){
+    const audible=enabled&&mixVol.master>.005;
+    button.setAttribute('aria-pressed',String(audible));
+    button.dataset.muted=String(!audible);
+    button.setAttribute('aria-label',mixerRoot?'Pengaturan simulator':(audible?'Matikan suara':'Nyalakan suara'));
+    if(!mixerRoot)return;
+    const muteBtn=mixerRoot.querySelector<HTMLButtonElement>('#audio-mute');
+    if(muteBtn){
+      muteBtn.textContent=enabled?'Bisukan':'Aktifkan';
+      muteBtn.setAttribute('aria-pressed',String(!enabled));
+    }
+    for(const input of mixerRoot.querySelectorAll<HTMLInputElement>('input[data-vol]')){
+      const ch=input.dataset.vol as AudioChannel;
+      const pct=Math.round(mixVol[ch]*100);
+      if(input.value!==String(pct))input.value=String(pct);
+      const out=input.closest('label')?.querySelector('output');
+      if(out)out.textContent=pct+'%';
+    }
+  }
+
+  function setMuted(muted:boolean){
+    enabled=!muted;
+    syncSoundUi();
     setActive(active,trip);
-    button.blur();
-  };
+  }
+
+  function setVolume(channel:AudioChannel,value:number){
+    mixVol[channel]=clamp01(value);
+    if(channel==='ads'&&mixVol.ads<=.005)stopAd();
+    persistMix();
+    applyBusGains();
+    syncSoundUi();
+  }
+
+  function resetVolumes(){
+    Object.assign(mixVol,defaultMix);
+    enabled=true;
+    persistMix();
+    applyBusGains();
+    syncSoundUi();
+    setActive(active,trip);
+  }
+
+  function closeMixer(){
+    if(!mixerRoot||mixerRoot.hidden)return;
+    mixerRoot.hidden=true;
+    button.setAttribute('aria-expanded','false');
+  }
+  function isMixerOpen(){
+    return Boolean(mixerRoot&&!mixerRoot.hidden);
+  }
+
+  if(mixerRoot){
+    button.setAttribute('aria-haspopup','true');
+    button.setAttribute('aria-expanded','false');
+    button.onclick=(event)=>{
+      event.stopPropagation();
+      const open=mixerRoot.hidden;
+      mixerRoot.hidden=!open;
+      button.setAttribute('aria-expanded',String(open));
+      if(open){syncSoundUi();syncAnnouncerButton();}
+      button.blur();
+    };
+    mixerRoot.addEventListener('click',e=>e.stopPropagation());
+    mixerRoot.addEventListener('pointerdown',e=>e.stopPropagation());
+    for(const input of mixerRoot.querySelectorAll<HTMLInputElement>('input[data-vol]')){
+      input.addEventListener('input',()=>{
+        const ch=input.dataset.vol as AudioChannel;
+        setVolume(ch,Number(input.value)/100);
+      });
+    }
+    for(const paBtn of mixerRoot.querySelectorAll<HTMLButtonElement>('button[data-pa]')){
+      paBtn.addEventListener('click',()=>{
+        setAnnouncerMode(paBtn.dataset.pa as AnnouncerMode);
+      });
+    }
+    mixerRoot.querySelector<HTMLButtonElement>('#audio-mute')?.addEventListener('click',()=>{
+      setMuted(enabled);
+    });
+    mixerRoot.querySelector<HTMLButtonElement>('#audio-reset')?.addEventListener('click',()=>{
+      resetVolumes();
+    });
+    document.addEventListener('click',()=>closeMixer());
+    document.addEventListener('keydown',e=>{if(e.code==='Escape'&&isMixerOpen()){closeMixer();e.stopImmediatePropagation()}});
+  }else{
+    button.onclick=()=>{
+      setMuted(enabled);
+      button.blur();
+    };
+  }
+  syncSoundUi();
+
   function syncAnnouncerButton(){
-    if(!announcerButton)return;
     const mode=announcer.getMode();
-    announcerButton.textContent=announcerLabels[mode];
-    announcerButton.setAttribute('aria-pressed',String(mode!=='off'));
-    announcerButton.setAttribute('aria-label','Gaya pengumuman: '+announcerLabels[mode]);
+    if(announcerButton){
+      announcerButton.textContent=announcerLabels[mode];
+      announcerButton.setAttribute('aria-pressed',String(mode!=='off'));
+      announcerButton.setAttribute('aria-label','Gaya pengumuman: '+announcerLabels[mode]);
+    }
+    if(mixerRoot){
+      for(const paBtn of mixerRoot.querySelectorAll<HTMLButtonElement>('button[data-pa]')){
+        paBtn.setAttribute('aria-pressed',String(paBtn.dataset.pa===mode));
+      }
+    }
   }
   syncAnnouncerButton();
   if(announcerButton){
@@ -320,7 +601,13 @@ export function trainAudio(button:HTMLButtonElement,announcerButton?:HTMLButtonE
   function announce(){
     if(!enabled||!active||!trip)return;
     start();
+    stopAd();
     announcer.announce(trip);
+  }
+  function playPromo(id?:AdId){
+    if(!enabled||!active)return;
+    start();
+    void playAd(id??adList[adIndex++%adList.length]);
   }
   function cycleAnnouncer(){
     const next=announcer.cycleMode();
@@ -331,5 +618,10 @@ export function trainAudio(button:HTMLButtonElement,announcerButton?:HTMLButtonE
     announcer.setMode(mode);
     syncAnnouncerButton();
   }
-  return {setActive,mix,horn,pedal,announce,cycleAnnouncer,setAnnouncerMode,announcerMode:announcer.getMode};
+  return {
+    setActive,mix,horn,pedal,announce,playPromo,
+    cycleAnnouncer,setAnnouncerMode,announcerMode:announcer.getMode,
+    setVolume,setMuted,resetVolumes,closeMixer,isMixerOpen,
+    getMix:()=>({...mixVol}),
+  };
 }

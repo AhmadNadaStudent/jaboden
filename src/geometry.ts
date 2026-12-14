@@ -107,6 +107,15 @@ export function curvature(z:number){
   return Math.abs(Math.atan2(forward.x*middle.z-forward.z*middle.x,
     forward.z*middle.z+forward.x*middle.x))/18;
 }
+// Signed horizontal curvature along travel direction (>0 left turn, <0 right turn).
+// Wider 48 m chord gives smooth railway transition-curve banking entry/exit.
+export function signedCurvature(z:number,dir=1){
+  const h=24;
+  locationAt(z-dir*h,rear);locationAt(z,middle);locationAt(z+dir*h,forward);
+  forward.sub(middle);middle.sub(rear);
+  return Math.atan2(forward.x*middle.z-forward.z*middle.x,
+    forward.z*middle.z+forward.x*middle.x)/h;
+}
 
 const laneFrame=new T.Matrix4();
 const axleAt=(z:number,out:T.Vector3)=>out.set(parallelX(z)-trainX,0,0).applyMatrix4(pose(z,laneFrame));

@@ -4,6 +4,8 @@
 // used by the simulator for production. Run 1, 3, 5 and 7 repeat the even WAVs.
 import trainData from '../SFX/train.dat?raw';
 import station from '../SFX/station.mp3?url';
+import envStation from '../SFX/env-station.wav?url';
+import envCity from '../SFX/env-city.wav?url';
 import departure from '../SFX/departure.mp3?url';
 import horn from '../SFX/Klaxon0.wav?url';
 import secondary from '../SFX/Klaxon1.wav?url';
@@ -44,13 +46,23 @@ import passbyBody from '../SFX/passby-body.wav?url';
 import crossingTetot from '../SFX/crossing-1-tetot.wav?url';
 import crossingBell from '../SFX/crossing-2-bell.wav?url';
 import crossingPulse from '../SFX/crossing-3-pulse.wav?url';
+import adKrlAccess from '../SFX/ads/ad-krl-access.mp3?url';
+import adSarungAtlas from '../SFX/ads/ad-sarung-atlas.mp3?url';
+import adWifiKrl from '../SFX/ads/ad-wifi-krl.mp3?url';
 
 export const samples={
-  station,departure,horn,secondary,openDoor,closeDoor,points,flange,idle,alarm,
+  station,envStation,envCity,departure,horn,secondary,openDoor,closeDoor,points,flange,idle,alarm,
   run0,run2,run4,run6,motor0,motor1,motor2,motor4,motor5,motor6,motor7,
   controller,off,apply,release,full,brakeOff,air,airHigh,airZero,shoe,forward,reverse,
   pedalDown,pedalUp,pedalReset,passbyWhoosh,passbyBody,
 };
+export const ads={
+  krlAccess:adKrlAccess,
+  sarungAtlas:adSarungAtlas,
+  wifiKrl:adWifiKrl,
+} as const;
+export type AdId=keyof typeof ads;
+export const adList: readonly AdId[]=['krlAccess','sarungAtlas','wifiKrl'];
 export const crossings={
   tetot:crossingTetot,
   bell:crossingBell,

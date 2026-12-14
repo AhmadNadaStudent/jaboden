@@ -47,10 +47,44 @@
           <div><strong>Manggarai</strong><span>Jakarta Selatan · 2026</span></div>
         </div>
         <div class="hud-actions">
-          <button class="hud-button" id="announcer" type="button" aria-label="Gaya pengumuman: PA: Campur" aria-pressed="true" title="Ganti gaya pengumuman KRL (Campur / Kondektur / Otomatis / Mati · Shift+P)">PA: Campur</button>
-          <button class="hud-button" id="sound" type="button" aria-label="Matikan suara" aria-pressed="true">
-            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="loud" d="M15 8q4 4 0 8M18 5q7 7 0 14"/><path class="quiet" d="m16 9 6 6m0-6-6 6"/></svg>
-          </button>
+          <div class="settings-menu">
+            <button class="hud-button" id="settings-toggle" type="button" aria-label="Pengaturan simulator" aria-pressed="true" aria-haspopup="true" aria-expanded="false" title="Pengaturan Audio, Announcer PA, Goyangan & Kemiringan Belok">
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="17" r="2"/></svg>
+              <span class="settings-label">Pengaturan</span>
+              <span class="mute-dot" aria-hidden="true"></span>
+            </button>
+            <div id="settings-panel" class="settings-panel" hidden role="region" aria-label="Pengaturan simulator">
+              <div class="mixer-head">
+                <strong>Pengaturan</strong>
+                <div class="mixer-actions">
+                  <button id="audio-mute" type="button">Bisukan</button>
+                  <button id="settings-reset" type="button" title="Kembalikan pengaturan bawaan">Reset</button>
+                </div>
+              </div>
+              <div class="settings-section">
+                <div class="section-title">Volume Audio</div>
+                <label><span>Master</span><input type="range" min="0" max="100" value="80" data-vol="master" /><output>80%</output></label>
+                <label><span>SFX Kereta</span><input type="range" min="0" max="100" value="100" data-vol="sfx" /><output>100%</output></label>
+                <label><span>Environment</span><input type="range" min="0" max="100" value="85" data-vol="env" /><output>85%</output></label>
+                <label><span>Announcer PA</span><input type="range" min="0" max="100" value="100" data-vol="announcer" /><output>100%</output></label>
+                <label><span>Iklan KRL</span><input type="range" min="0" max="100" value="80" data-vol="ads" /><output>80%</output></label>
+              </div>
+              <div class="settings-section">
+                <div class="section-title">Gaya Announcer PA <kbd>Shift+P</kbd></div>
+                <div class="pa-grid" role="group" aria-label="Gaya pengumuman KRL">
+                  <button type="button" data-pa="mixed" aria-pressed="true">Campur</button>
+                  <button type="button" data-pa="kondektur" aria-pressed="false">Kondektur</button>
+                  <button type="button" data-pa="template" aria-pressed="false">Otomatis</button>
+                  <button type="button" data-pa="off" aria-pressed="false">Mati</button>
+                </div>
+              </div>
+              <div class="settings-section">
+                <div class="section-title">Gerakan Kereta</div>
+                <label><span>Goyangan</span><input type="range" min="0" max="150" step="5" value="100" data-motion="sway" /><output>100%</output></label>
+                <label><span>Miring Belok</span><input type="range" min="0" max="150" step="5" value="100" data-motion="banking" /><output>100%</output></label>
+              </div>
+            </div>
+          </div>
           <button class="hud-button" id="pause" type="button" hidden>Jeda</button>
           <button class="hud-button" id="reset" type="button" hidden>Posisi awal</button>
         </div>

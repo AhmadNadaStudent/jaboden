@@ -321,5 +321,9 @@ export function createAnnouncer() {
     return mode;
   }
 
-  return { attach, update, announce, stop, resetLeg, setMode, cycleMode, getMode };
+  function isPlaying(): boolean {
+    return activeSources.length > 0;
+  }
+
+  return { attach, update, announce, stop, resetLeg, setMode, cycleMode, getMode, isPlaying };
 }

@@ -25,7 +25,11 @@ https://commons.wikimedia.org/wiki/File:KA_Commuter_Jabodetabek_Train,_Duren_Kal
 Lisensi asli dan adaptasi CC BY-SA 4.0
 https://creativecommons.org/licenses/by-sa/4.0/
 Klip dipotong, disesuaikan volumenya dan dikonversi ke MP3.
-station.mp3 (rekaman asli Duren Kalibata, dipangkas bagian terpotong di awal dan disambung crossfade 1 dtk agar loop mulus) dan departure.mp3 (59,35–71,55 dtk).
+station.mp3 (bel Westminster KAI jernih 16 nada utuh + gema kanopi stasiun),
+env-station.wav (suasana ramai peron & concourse stasiun KRL gapless),
+env-city.wav (suasana senja koridor kota Jakarta–Depok gapless), dan departure.mp3 (59,35–71,55 dtk).
+SFX iklan dalam kereta di SFX/ads/ (ad-krl-access.mp3, ad-sarung-atlas.mp3, ad-wifi-krl.mp3)
+diproses melalui work/build-env-ads.mjs dengan akustik speaker kabin KRL.
 Nomor kereta pada rekaman tidak dipastikan.
 
 SFX tambahan (berpapasan & palang pintu JPL)

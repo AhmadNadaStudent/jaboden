@@ -11,12 +11,12 @@ import { approaching, clockLabel, departures } from './operations';
 import { signalSystem } from './signals';
 import { trainPose, trackPoint, locationAt } from './geometry';
 import { trainAudio } from './audio';
+import { createTrainMotion, type MotionSetting } from './motion';
 import './style.css';
 
-const sound=trainAudio(
-  document.querySelector<HTMLButtonElement>('#sound')!,
-  document.querySelector<HTMLButtonElement>('#announcer')!,
-);
+const settingsToggle = document.querySelector<HTMLButtonElement>('#settings-toggle')!;
+const settingsPanel = document.querySelector<HTMLElement>('#settings-panel')!;
+const sound = trainAudio(settingsToggle, undefined, settingsPanel);
 const experience = document.querySelector<HTMLElement>('#experience')!;
 const viewport = document.querySelector<HTMLElement>('#viewport')!;
 const entry = document.querySelector<HTMLButtonElement>('#enter')!;
@@ -35,6 +35,32 @@ const crosshair = document.querySelector<HTMLElement>('.crosshair')!;
 const touchControls = document.querySelector<HTMLElement>('.touch-controls')!;
 const coarse = matchMedia('(pointer: coarse)');
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const motion = createTrainMotion(reduceMotion.matches);
+function syncMotionUi() {
+  const cfg = motion.get();
+  for (const input of settingsPanel.querySelectorAll<HTMLInputElement>('input[data-motion]')) {
+    const key = input.dataset.motion as MotionSetting;
+    const pct = Math.round(cfg[key] * 100);
+    if (input.value !== String(pct)) input.value = String(pct);
+    const out = input.closest('label')?.querySelector('output');
+    if (out) out.textContent = pct + '%';
+  }
+}
+for (const input of settingsPanel.querySelectorAll<HTMLInputElement>('input[data-motion]')) {
+  input.addEventListener('input', () => {
+    motion.set(input.dataset.motion as MotionSetting, Number(input.value) / 100);
+    syncMotionUi();
+    updated = true;
+  });
+}
+settingsPanel.querySelector<HTMLButtonElement>('#settings-reset')?.addEventListener('click', () => {
+  sound.resetVolumes();
+  sound.setAnnouncerMode('mixed');
+  motion.resetConfig();
+  syncMotionUi();
+  updated = true;
+});
+syncMotionUi();
 const keys = new Set<string>();
 const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']);
 const spawn = { x: 2.14, z: 23.4, yaw: .018, pitch: -.038 };
@@ -244,7 +270,7 @@ async function start() {
         other.visible=true;
         other.name='KA '+t.id+' · '+t.end;
         serviceBoard(other,t.end);
-        place(t.front,other,0,t.dir);
+        place(t.front,other,0,t.dir,(carZ,car)=>motion.carRoll(carZ,car,t.dir,14,false));
       });
       const {aspect,nearest}=signals.update(run,traffic,focus);
       signalText.dataset.aspect=String(aspect);
@@ -258,13 +284,17 @@ async function start() {
       }
       cab.update(run);
       const axes=trainPose(z,dir);
-      const heading=new T.Quaternion().setFromRotationMatrix(axes);
+      const cabAxes=motion.applyToPose(axes,new T.Matrix4(),1,1);
+      const cabHeading=new T.Quaternion().setFromRotationMatrix(cabAxes);
+      const extAxes=motion.applyToPose(axes,new T.Matrix4(),.35,.2);
+      const extHeading=new T.Quaternion().setFromRotationMatrix(extAxes);
       if(train.visible!==run.outside)renderer.shadowMap.needsUpdate=true;
       train.visible=run.outside;
       if(setDoors(run.doorSide,run.doorProgress)&&run.outside)renderer.shadowMap.needsUpdate=true;
-      if(run.outside)place(z,train,0,dir);
-      cab.root.position.set(0,0,-1.22).applyMatrix4(axes);
-      cab.root.quaternion.copy(heading);
+      const speed=run.speed;
+      if(run.outside)place(z,train,0,dir,(carZ,car)=>motion.carRoll(carZ,car,dir,speed,true));
+      cab.root.position.set(0,0,-1.22).applyMatrix4(cabAxes);
+      cab.root.quaternion.copy(cabHeading);
       cab.root.visible = !run.outside;
       if(run.camera===3){
         const side=run.doorSide;
@@ -276,13 +306,14 @@ async function start() {
         camera.rotateY(yaw);
         camera.rotateX(pitch+.17);
       }else if (run.outside) {
-        camera.position.set(-1.51,2.53,7.52).applyMatrix4(axes);
+        camera.position.set(-1.51,2.53,7.52).applyMatrix4(extAxes);
         camera.rotation.set(pitch+.023, yaw-.166, 0);
+        camera.quaternion.premultiply(extHeading);
       } else {
-        camera.position.set(.51,1.963,-1.33).applyMatrix4(axes);
+        camera.position.set(.51,1.963,-1.33).applyMatrix4(cabAxes);
         camera.rotation.set(pitch, Math.PI + yaw, 0);
+        camera.quaternion.premultiply(cabHeading);
       }
-      if(run.camera!==3)camera.quaternion.premultiply(heading);
       speedText.textContent = Math.round(run.speed*3.6).toString();
       notchText.textContent = run.label;
       remainingText.textContent = run.arrived
@@ -328,6 +359,7 @@ async function start() {
 
   function resetTrain() {
     run = undefined;
+    motion.resetState();
     setDoors(0,0);
     place(noseZ);
     train.visible=true;
@@ -346,6 +378,7 @@ async function start() {
   function startDrive(restart = false) {
     if (run && restart) {
       run.retry();
+      motion.resetState();
       yaw=0; pitch=-.17;
       renderer.shadowMap.needsUpdate=true;
     } else if (!run || run.finished) {
@@ -414,6 +447,7 @@ async function start() {
   }
 
   function walk() {
+    sound.closeMixer();
     if (run) resetTrain();
     setMode('walking');
     renderer.domElement.focus({ preventScroll: true });
@@ -477,7 +511,13 @@ async function start() {
   document.addEventListener('keydown', (event) => {
     if (routeDialog.open || event.ctrlKey || event.metaKey || event.altKey) return;
     if (mode !== 'walking' && mode !== 'driving') return;
-    if (event.code === 'Escape') return pause();
+    if (event.code === 'Escape') {
+      if (sound.isMixerOpen()) {
+        sound.closeMixer();
+        return;
+      }
+      return pause();
+    }
     if (event.code === 'KeyM' && !event.repeat) return run ? walk() : startDrive();
     if(event.code==='KeyR'&&!run&&!event.repeat)return goToSpawn();
     if (mode === 'driving') {
@@ -531,9 +571,11 @@ async function start() {
       if(!run.finished){
         const prior=run.elapsed;
         const phase=run.doorPhase,leg=run.next;
-        updated ||= run.speed>0;
-        run.tick(Math.min(.25, Math.max(0, (now - lastDriveTick) / 1000)));
-        updated ||= nearby||run.speed>0||run.finished||leg!==run.next||phase!==run.doorPhase||
+        const stepDt=Math.min(.25, Math.max(0, (now - lastDriveTick) / 1000));
+        updated ||= run.speed>0 || motion.isSettling();
+        run.tick(stepDt);
+        motion.update(run, stepDt);
+        updated ||= nearby||run.speed>0||motion.isSettling()||run.finished||leg!==run.next||phase!==run.doorPhase||
           phase==='opening'||phase==='closing'||Math.floor(prior)!==Math.floor(run.elapsed);
         if (run.finished) pause();
         else sound.mix(run, approaching(run.clock, run.direction, run.camera === 3 ? run.targetZ : run.position));
