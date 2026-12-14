@@ -1,4 +1,4 @@
-import { stops, noseZ, trainLength, manggarai, gambir, marker } from './line';
+import { isLoop,passes,stops, noseZ, trainLength, manggarai, gambir, marker } from './line';
 import { elevation } from './geometry';
 import { platformSide, ease } from './layout';
 import { speedLimit } from './operations';
@@ -11,7 +11,12 @@ const doorTravel=3.72; // duration of dooropn.wav and doorcls.wav
 
 export class Driving {
   readonly direction:number;
+  private previous:number;
   next:number;
+  private following(i:number){
+    const next=i+this.direction;
+    return passes(stops[next],this.direction)?next+this.direction:next;
+  }
   distance:number;
   speed=0;
   notch=0;
@@ -27,12 +32,14 @@ export class Driving {
   constructor(readonly origin=manggarai,readonly end=origin+1,readonly startTime=17*3600) {
     if(!stops[origin] || !stops[end] || end===origin) throw new Error('Rute tidak tersedia');
     this.direction=Math.sign(end-origin);
-    this.next=origin+this.direction;
+    if(passes(stops[origin],this.direction)||passes(stops[end],this.direction))throw new Error('Pasar Senen hanya dilayani ke arah Kemayoran');
+    this.previous=origin;
+    this.next=this.following(origin);
     this.doorSide=platformSide(this.target,this.direction);
     this.distance=this.startZ-noseZ;
   }
 
-  get last(){return stops[this.next-this.direction]}
+  get last(){return stops[this.previous]}
   get target(){return stops[this.next]}
   get finalStop(){return stops[this.end]}
   get startZ(){return marker(this.last,this.direction)}
@@ -83,6 +90,11 @@ export class Driving {
     if(!this.notch)return 'N';
     return (this.notch>0?'P':'B')+Math.abs(this.notch);
   }
+  setHandle(notch:number){
+    if(this.emergency||this.arrived||!Number.isFinite(notch))return;
+    const max=this.overrun&&this.gear>0?0:5;
+    this.notch=Math.max(-8,Math.min(max,Math.round(notch)));
+  }
   control(code:string){
     if(code==='Digit2')this.rear=this.camera===2&&!this.rear;
     else if(code==='KeyC'||code==='Digit1'||code==='Digit3')this.rear=false;
@@ -101,9 +113,9 @@ export class Driving {
       this.notch=0;
     }
     if(code==='KeyW'||code==='ArrowUp'){
-      if(!this.overrun||this.gear<0)this.notch=Math.min(5,this.notch+1);
+      this.setHandle(this.notch+1);
     }
-    if(code==='KeyX'||code==='ArrowDown')this.notch=Math.max(-8,this.notch-1);
+    if(code==='KeyX'||code==='ArrowDown')this.setHandle(this.notch-1);
   }
   tick(seconds:number){
     if(this.finished)return;
@@ -111,7 +123,8 @@ export class Driving {
     if(this.arrived){
       this.dwellTime+=seconds;
       if(this.next!==this.end&&this.dwellTime>=stationDwell-1e-8){
-        this.next+=this.direction;
+        this.previous=this.next;
+        this.next=this.following(this.next);
         this.doorSide=platformSide(this.target,this.direction);
         this.checkpoint=this.elapsed;
         // Preserve the actual stopping position, camera and clock.
@@ -157,7 +170,8 @@ export class Driving {
       return 'Saran rem B'+Math.max(1,Math.min(8,level));
     }
     if(this.speed*3.6>this.limit+.5)return 'Kurangi kecepatan';
-    if(Math.abs(this.position-gambir.z+45)<150)return 'Gambir · lewat langsung';
+    if(isLoop&&this.direction>0&&Math.abs(this.position-stops[22].z+45)<150)return 'Pasar Senen · lewat langsung';
+    if(!isLoop&&Math.abs(this.position-gambir.z+45)<150)return 'Gambir · lewat langsung';
     if(this.remaining<240)return 'Mendekati peron';
     if(this.notch<0)return 'Pengereman';
     return this.notch>0?'Tenaga':'Meluncur';

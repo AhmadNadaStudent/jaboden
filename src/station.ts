@@ -8,7 +8,7 @@ import { addNeighborhood } from './surroundings';
 import { series205 } from './series205';
 import { neighborhood } from './urban';
 import { amenities } from './amenities';
-import { track, joint, secondX, trackMaterial, viaduct } from './track';
+import { track, joint, secondX, trackMaterial } from './track';
 import {northPlatform} from './platforms';
 import { trainX } from './driving';
 
@@ -36,7 +36,7 @@ const obstacles: Obstacle[] = [];
 const preventWalkingThrough = (x: number, z: number, width: number, length: number) =>
   obstacles.push({ x, z, halfWidth: width / 2, halfLength: length / 2 });
 
-const platform = { left: -3.86, right: 3.86, near: 64, far: -92 };
+const platform = { left: -3.86, right: 3.86, near: 64, far: -166 };
 const stairwell = { x: .05, width: 2.74, length: 9, centers: [-26.4, -47.8] };
 
 export function canWalk(x: number, z: number) {
@@ -111,8 +111,8 @@ function tileDeck(model: Model, x: number) {
 
 const skylight = new T.MeshStandardMaterial({ color:0xb7c7c8,emissive:0x978f7a,roughness:.42 });
 function canopy(model: Model, x: number, main: boolean) {
-  const minZ = -61;
-  const maxZ = 37;
+  const minZ = -162;
+  const maxZ = 62;
   const halfSpan = 4.66;
   const eave = 6.0;
   const ridge = 7.38;
@@ -351,8 +351,13 @@ export function createStation(lowPower: boolean, environment: Environment) {
     canopy(model, center, center === 0);
   }
   for (const x of [-22.25,-11.15,-5.55,trainX,secondX]) track(model,x,-244,joint);
-  viaduct(model,65,joint,true);
-  viaduct(model,-244,-64,true);
+  // Continuous upper deck below the tracks, including both approaches.
+  model.box(colors.concrete,[-3.95,-1.76,-64],[42.81,1.31,360],2);
+  for(const x of [-20,-8,5,14])model.box(colors.darkConcrete,[x,-2.74,-64],[1.34,1.67,360],2);
+  for(let z=-233;z<112;z+=18)for(const x of [-18,-3,11]){
+    model.box(colors.concrete,[x,-7.35,z],[1.97,10.6,2.17]);
+    model.box(colors.concrete,[x,-3.28,z],[13.55,1.46,2.41]);
+  }
   for (let z = -244; z < joint; z += 18) {
     waysideLamp(model,z+9,z+9);
     catenary(model, z, -25.25, secondX+7.35);

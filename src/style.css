@@ -347,11 +347,7 @@ dialog li { margin-bottom: .85rem; }
 [data-mode=walking] .location, .location {background:#082758ed;border:1px solid #bad7ff4f;color:var(--ice);border-radius:.51rem}
 .location {pointer-events:auto; padding:.48rem .62rem; gap:.58rem;text-shadow:none;max-width:53vw}
 .location .line-mark {min-height:2.18rem; background:#bd2639; border:0}
-.location label {display:grid;gap:.06rem;min-width:0}
-.location label span {font-size:.71rem;color:#bbd7ff;letter-spacing:.016em}
-#visit {font:600 1rem/1.2 Bahnschrift,'Segoe UI',sans-serif; background:transparent; color:white;
-  border:0; padding:0; margin-left:-.22rem; max-width:100%; cursor:pointer; field-sizing:content}
-#visit option {color:var(--navy);background:var(--ice)}
+
 .entry-actions {padding:.29rem;gap:.25rem;box-shadow:0 4px 18px #05173b33}
 .entry-actions .enter {flex:1;white-space:nowrap; background:transparent;border-color:transparent;color:white; border-radius:.36rem}
 .entry-actions .enter:hover,.hud-button:hover {background:#164a90}
@@ -377,7 +373,7 @@ dialog li { margin-bottom: .85rem; }
 @media(max-width:600px){
   .location {padding:.38rem;max-width:50vw;gap:.35rem}
   .location .line-mark {font-size:.85rem;padding:.27rem;min-height:1.86rem}
-  #visit {font-size:.87rem}
+
   #route-choice {font-size:.78rem;padding:.55rem .63rem}
   .intro .entry-actions .enter {font-size:.82rem}
 }
@@ -431,4 +427,168 @@ dialog li { margin-bottom: .85rem; }
 @media(pointer:coarse) and (orientation:landscape) and (min-width:670px){
   .cab-buttons {width:min(96vw,56rem);grid-template-columns:repeat(12,1fr);bottom:max(1.38rem,env(safe-area-inset-bottom))}
   .cab-buttons button {font-size:clamp(.66rem,1.56vw,.84rem)}
+}
+/* Station selector and travel map */
+#visit {font:inherit;text-align:left;cursor:pointer;box-shadow:0 4px 20px #071b3c29}
+#visit:hover {background:#123d78}
+#visit svg {flex-shrink:0;color:#c3dcff}
+.visit-copy {display:grid;gap:2px;min-width:0}
+.visit-copy small {font-size:.72rem;color:#c6deff}
+.visit-copy strong {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.location.loop .line-mark,#routes.loop #stops b {background:#1173c0}
+.location.loop .line-mark span {color:#0e5799}
+#routes.loop #stops li::after {background:#58baff}
+#stations {
+  width:min(24rem,calc(100vw - 1.5rem));padding:0;max-height:none;
+  background:#0a2b5a;border:1px solid #aecfff69;border-radius:1rem;
+  color:#fff;box-shadow:0 15px 60px #02163355;margin:0;inset:auto;
+  top:max(1.25rem,env(safe-area-inset-top));left:max(var(--edge),env(safe-area-inset-left));
+  overflow:hidden;
+}
+#stations[open] {display:flex;flex-direction:column;max-height:min(39rem,100dvh - 3rem)}
+#stations::backdrop {background:#041c3c42}
+#stations:has(+ #routes[open]) {margin:auto;inset:0}
+.picker-head,#line-filters,.station-search {display:flex;align-items:center;flex:none}
+.picker-head {justify-content:space-between;padding:.9rem 1rem .65rem 1.12rem}
+#station-title {font-size:1.27rem;line-height:1.2;margin:0}
+#stations button,.station-picker button {cursor:pointer;touch-action:manipulation;background:none;border:0;color:inherit;font:inherit}
+.picker-head button {border-radius:50%;height:2rem;width:2rem;line-height:1}
+#stations .picker-head button {font-size:1.55rem;background:#ffffff12}
+.station-search {margin:0 1rem .85rem;background:#061e42;border:1px solid #b8dcff4a;color:#b2cce9;border-radius:.6rem;padding:.67rem .78rem;gap:.58rem}
+.station-search:focus-within {border-color:#81caff}
+.station-search input {color:white;background:none;min-width:0;flex:1;font:inherit;outline:none;border:0;color-scheme:dark}
+.station-search input::placeholder {color:#bed1e6}
+#line-filters {gap:.26rem;padding:0 1rem .93rem}
+#stations #line-filters button {padding:.51rem .41rem;border-radius:.47rem;color:#cadffa;font-weight:600;font-size:.9rem;flex:auto}
+#stations #line-filters button[data-filter]:not([data-filter=all])::before {
+  content:'';display:inline-block;width:.54rem;height:.54rem;border-radius:100%;margin-right:.39rem;background:#ff6571;
+}
+#stations #line-filters button[data-filter=C]:not([data-filter=all])::before {background:#40acff}
+#stations #line-filters button[aria-pressed=true] {background:#f5f9ff;color:#103463}
+#station-list {overflow:auto;overscroll-behavior:contain;background:#f7faff;scrollbar-width:thin;scrollbar-color:#97aecb transparent;padding:.42rem .45rem}
+#station-list button {
+  --rail:#c52443;position:relative;display:flex;width:100%;min-height:3.05rem;
+  align-items:center;gap:.74rem;padding:.5rem .68rem;font-weight:600;color:#102f55;border-radius:.5rem;text-align:left;
+}
+#station-list button[data-line=C] {--rail:#1369bb}
+#station-list b {display:grid;place-items:center;min-width:2.43rem;min-height:1.56rem;font-size:.81rem;letter-spacing:.02em;background:var(--rail);color:white;border-radius:5px;z-index:1}
+#station-list button:not(:last-child)::after {content:'';position:absolute;left:1.83rem;top:50%;height:100%;width:2px;background:var(--rail);opacity:.43}
+#station-list small {margin-left:auto;color:#5a708c;font-weight:400;font-size:.76rem;text-align:right}
+#station-list button:is(:hover,:focus-visible):enabled {background:#e4eefc}
+#station-list button[aria-current] {background:#daebff;color:#084790}
+#station-list button[aria-current] span::after {content:'✓';margin-left:.46rem;color:#0858a5}
+#station-list button:disabled {opacity:.48;cursor:default}
+#station-list p {margin:1.5rem;text-align:center;color:#466180}
+#routes .station-picker button {display:flex;align-items:center;justify-content:space-between;border:1px solid #aac9ee77;background:#123f7f;min-height:2.77rem;padding:.64rem .76rem;font-weight:600;font-size:.95rem;text-align:left;border-radius:.47rem;gap:.36rem}
+#routes .station-picker button::after {content:'⌄';color:#bcd9ff;font-size:1.14rem}
+#routes .station-picker button:hover {background:#1e579e}
+#routes .station-picker label {grid-template-rows:auto 1fr;min-width:0}
+#route-map {
+  position:absolute;left:max(var(--edge),env(safe-area-inset-left));bottom:max(5.6rem,calc(env(safe-area-inset-bottom) + 5rem));
+  display:block;width:clamp(10.5rem,14vw,13rem);height:auto;border:1px solid #b5dcff63;border-radius:.67rem;
+  background:linear-gradient(160deg,#092449bc,#091f3c91);box-shadow:0 4px 18px #02132830;pointer-events:none;
+}
+@media(max-width:1000px),(pointer:coarse){
+  #route-map {left:max(.7rem,env(safe-area-inset-left));width:9.2rem;bottom:max(8.2rem,calc(env(safe-area-inset-bottom) + 7.5rem))}
+}
+@media(max-width:600px){
+  #stations {inset:auto 0 max(.6rem,env(safe-area-inset-bottom));margin-inline:auto}
+  #stations[open] {max-height:min(38rem,100dvh - 1.5rem)}
+  #stations #line-filters button {font-size:.81rem}
+  .visit-copy strong {font-size:.88rem}
+  #visit svg {width:13px}
+  #routes .station-picker button {font-size:.81rem;padding:.55rem}
+}
+@media(orientation:landscape) and (max-height:560px) {
+  #stations {top:3dvh}
+  #stations[open] {max-height:94dvh}
+  .picker-head {padding-block:.32rem}
+  .station-search {padding:.42rem .6rem;margin-bottom:.41rem}
+  #line-filters {padding-bottom:.35rem}
+  #route-map {width:min(8.5rem,33dvh);bottom:max(4.65rem,calc(env(safe-area-inset-bottom) + 4rem))}
+}
+/* A glass instrument overlay, with the track ahead clear on small screens. */
+#cab-hud {--glass:linear-gradient(120deg,#06182ec7,#051b337d);--cyan:#6eeaff;--amber:#ffb759;
+  --rim:1px solid #f2fbff52;--inset:max(var(--edge),env(safe-area-inset-right));color:white;
+  text-shadow:0 1px 4px #031526cf;font-variant-numeric:tabular-nums}
+#cab-hud :is(.service-strip,.readout,.handles) {background:var(--glass);border:var(--rim);backdrop-filter:blur(5px);box-shadow:0 4px 18px #00102425}
+#cab-hud .readout {border-radius:.75rem;border-left:3px solid var(--cyan)}
+#cab-hud .speed strong {font:italic 500 2.6rem/1 Bahnschrift,Arial,sans-serif;letter-spacing:-.052em}
+#cab-hud .speed {font-size:.7rem;color:#ebf4ff}
+#cab-hud .service-strip {border-radius:.53rem}
+#cab-hud #route-map {background:radial-gradient(ellipse at center,#04162e2b,#07173272);border-color:#effbff45;box-shadow:none;bottom:max(2.05rem,env(safe-area-inset-bottom))}
+#cab-hud .cab-buttons {
+  background:none;box-shadow:none;border:0;backdrop-filter:none;display:grid;
+  grid-template-columns:repeat(9,minmax(0,1fr));padding:0;gap:4px;
+  width:min(38rem,55vw);bottom:max(1.78rem,env(safe-area-inset-bottom));align-items:stretch;
+}
+#cab-hud .cab-buttons button,#cab-hud .handles button {
+  position:relative;border:var(--rim);background:var(--glass);border-radius:.58rem;text-shadow:inherit;
+  flex-direction:column;justify-content:center;align-items:center;gap:.21rem;min-width:0;
+  display:flex;min-height:3.78rem;padding:.4rem .08rem;font:600 .72rem/1 Bahnschrift,sans-serif;
+  color:white;cursor:pointer;touch-action:none;user-select:none;backdrop-filter:blur(4px);
+}
+#cab-hud .cab-buttons button[aria-pressed=true] {border-color:#8feaffb0;background:linear-gradient(140deg,#095a88e8,#087bad88);box-shadow:inset 0 -3px var(--cyan)}
+#cab-hud .cab-buttons [data-control=KeyQ] {color:#ffd3cf;background:linear-gradient(125deg,#a9253bbf,#740b2177)}
+#cab-hud .cab-buttons button:active,#cab-hud .handles button:active {background:#196fb5}
+#cab-hud button:hover {border-color:#ecfbff}
+#cab-hud .cab-buttons kbd,#cab-hud .handles kbd {position:absolute;right:.29rem;top:.22rem;padding:0;min-width:0;background:none;border:0;box-shadow:none;font-size:.56rem;line-height:1;color:#e4f5ffce}
+#cab-hud [data-control=Space] kbd {font-size:.5rem;right:.12rem;top:.06rem}
+#cab-hud .handles {
+  --travel:clamp(6.5rem,17dvh,10rem);position:absolute;pointer-events:auto;bottom:max(2.05rem,env(safe-area-inset-bottom));right:var(--inset);
+  display:grid;grid-template-columns:repeat(2,4.32rem);padding:.36rem;gap:.32rem;border-radius:.84rem;
+}
+#cab-hud .handle {display:grid;justify-items:center;gap:.3rem;--color:var(--cyan)}
+#cab-hud .brake {--color:var(--amber)}
+#cab-hud .handles button {background:#d5efff14;min-height:2.42rem;width:100%;font-size:.8rem;backdrop-filter:none}
+#cab-hud .handles [data-control=KeyS] {grid-column:span 2}
+#cab-hud .handle button,#cab-hud .handle output {color:var(--color)}
+#cab-hud .handle output {font-weight:700;font-size:.94rem}
+.handle input {
+  appearance:none;writing-mode:vertical-lr;direction:rtl;touch-action:none;
+  cursor:ns-resize;display:block;height:var(--travel);width:100%;margin:0;
+  background:repeating-linear-gradient(0deg,#ffffff95 0 1px,transparent 1px calc(100% / 5)) center / 32px calc(100% - 16px) no-repeat;
+}
+.brake input {background-image:repeating-linear-gradient(0deg,#ffffff95 0 1px,transparent 1px calc(100% / 8))}
+.handle input::-webkit-slider-runnable-track {width:6px;border-radius:4px;background:linear-gradient(to top,var(--color) var(--fill),#05182c var(--fill));border:1px solid #fff4}
+.handle input::-webkit-slider-thumb {
+  appearance:none;width:2.75rem;height:1.06rem;margin-left:calc(2px - 1.375rem);border:1px solid #fffa;border-radius:.31rem;
+  background:linear-gradient(180deg,#f8fcff 0%,#bad4df 38%,#455c73 43%,#102237 64%,var(--color) 70%,var(--color) 90%,#273e53 100%);
+  box-shadow:0 2px 6px #00101c80;
+}
+.handle input::-moz-range-thumb {background:var(--color);width:2.75rem;height:1rem;border-radius:4px}
+.handle input:disabled {opacity:.57;cursor:default}
+@media(max-width:1080px),(pointer:coarse) {
+  #cab-hud .cab-buttons kbd,#cab-hud .handles kbd {display:none}
+  #cab-hud .handles {right:max(.69rem,env(safe-area-inset-right));grid-template-columns:repeat(2,3.58rem)}
+  #cab-hud .speed strong {font-size:2rem}
+}
+@media(max-width:960px) {
+  #cab-hud .cab-buttons {width:min(33rem,calc(100vw - 20.7rem))}
+  #cab-hud .cab-buttons button {font-size:.63rem}
+}
+@media(max-width:748px) {
+  #cab-hud .cab-buttons {width:96vw;bottom:max(1.42rem,env(safe-area-inset-bottom))}
+  #cab-hud .handles,#cab-hud #route-map {bottom:max(5.7rem,calc(env(safe-area-inset-bottom) + 4.4rem))}
+}
+@media(max-width:520px) {
+  #cab-hud .cab-buttons {grid-template-columns:repeat(5,1fr);gap:3px}
+  #cab-hud .cab-buttons button {min-height:2.93rem;font-size:.68rem;padding:.25rem}
+  #cab-hud .cab-buttons button[data-control=Space] {grid-column:span 2}
+  #cab-hud .handles,#cab-hud #route-map {bottom:max(8.15rem,calc(env(safe-area-inset-bottom) + 6.81rem))}
+  #cab-hud .handles {--travel:clamp(4.4rem,15dvh,8.4rem)}
+  #cab-hud .speed strong {font-size:1.78rem}
+  #cab-hud .readout {gap:.41rem;padding:.42rem}
+}
+@media(orientation:landscape) and (max-height:560px) {
+  #cab-hud .handles {--travel:clamp(3.9rem,24dvh,7rem);grid-template-columns:repeat(2,3.24rem);padding:.28rem;gap:.2rem}
+  #cab-hud .handles button {min-height:2.18rem;font-size:.71rem}
+  #cab-hud .cab-buttons button {min-height:2.81rem;padding:.18rem 0}
+  #cab-hud .handle output {font-size:.72rem}
+  #cab-hud .cab-buttons {bottom:max(1.36rem,env(safe-area-inset-bottom))}
+  #cab-hud .handles,#cab-hud #route-map {bottom:4.72rem}
+  #cab-hud .cab-buttons {width:min(32rem,94vw)}
+  #cab-hud .readout {top:.55rem;padding:.35rem .63rem}
+  #cab-hud .service-strip {top:4.79rem}
+  #cab-hud #pedal-alert:not([hidden]) {top:7.1rem}
 }

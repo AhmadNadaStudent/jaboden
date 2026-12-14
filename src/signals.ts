@@ -71,7 +71,7 @@ function mast(limit:number){
   return m.finish();
 }
 export function signalSystem(){
-  const root=new T.Group(),templates=new Map([0,70,80].map(v=>[v,mast(v)]));
+  const root=new T.Group(),templates=new Map([0,50,60,70,80,90].map(v=>[v,mast(v)]));
   const lenses=[0xff2416,0xffb313,0x37ff8e].map(color=>new T.MeshBasicMaterial({color:new T.Color(color).multiplyScalar(3),toneMapped:false}));
   const lens=new T.SphereGeometry(.129,14,9);
   const pool:{node:T.Group;lamp:T.Mesh;board:number}[]=[];

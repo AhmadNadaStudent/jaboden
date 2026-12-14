@@ -1,14 +1,16 @@
-import { isNambo, stops, trainLength } from './line';
+import data from './cikarang.json';
+import { isLoop, loopStart, isNambo, stops, trainLength } from './line';
 import { ease } from './layout';
 
 // Metres from Jakarta Kota along OSM relations 16877210 / 16877211.
 // Only full barriers (crossing:barrier=full), not informal footpaths.
 const shared=[34637,35755,36181,37740];
-const sites=(metres:number[])=>metres.map((d,i)=>({
-  z:stops[0].z+d, sample:(['crossingTetot','crossingBell','crossingPulse'] as const)[i%3],
+const sites=(metres:number[],origin=stops[0].z)=>metres.map((d,i)=>({
+  z:origin+d, sample:(['crossingTetot','crossingBell','crossingPulse'] as const)[i%3],
 }));
 const main=sites([...shared,40266,50887]),branch=sites([...shared,41423]);
-export const crossings=()=>isNambo?branch:main;
+const loop=sites(data.crossings,loopStart);
+export const crossings=()=>isLoop?loop:isNambo?branch:main;
 export const byCrossing=(z:number,radius:number)=>crossings().some(site=>Math.abs(site.z-z)<radius);
 export type Movement={front:number;dir:number};
 

@@ -2,7 +2,8 @@ import * as T from 'three';
 import { Model, paint, random } from './model';
 import { catenary, foliage } from './details';
 import { rooftop, airUnit, panes } from './urban';
-import { stops, onLineChange, isNambo, terminus, type Stop, gambir, northJoin, noseZ, trainX } from './line';
+import {loopScenery} from './loopScene';
+import { isLoop,stops, onLineChange, isNambo, terminus, type Stop, gambir, northJoin, noseZ, trainX } from './line';
 import { centre, joint, trackSpan, secondX, track, viaduct, limitsAt } from './track';
 
 import {byCrossing} from './crossings';
@@ -41,7 +42,7 @@ function alongLine(m: Model, z: number, rand: () => number, station:boolean, gro
   for(const side of [-1,1]) {
     if(otherLead){
       if(side!==(isNambo?-1:1))continue;
-    }else if(world>branchStart-40&&world<branchStart+578&&side===(isNambo?-1:1))continue;
+    }else if(!isLoop&&world>branchStart-40&&world<branchStart+578&&side===(isNambo?-1:1))continue;
     if (side<0 && z>-366 && z<220) continue;
     const nominal = (side < 0 ? -9.25-rand()*7 : 21+rand()*6) + side*margin + (station ? side*4.3 : 0);
     const width = 6+rand()*5;
@@ -131,7 +132,8 @@ export function createRun(env?:Environment,compact=false) {
     const hall=all.find(s=>s.z+43>=at && s.z-164<=at+span && s.z<0);
     const end=stops[terminus].z+66;
     const junction=at+span>=branchStart-46&&at<branchStart+602;
-    const special=junction||byCrossing(at+span/2,span/2+20)||at+span>end||isNambo&&Math.abs(at-stops[22].z)<445||yard||hall||station||local||all.some(s=>s.z-200<=at+span&&s.z+97>=at)||at<stops[0].z+652;
+    const wideIsland=!isNambo&&[stops[21],stops[22]].some(s=>Math.abs(s.z-at)<510);
+    const special=wideIsland||junction||byCrossing(at+span/2,span/2+20)||at+span>end||isNambo&&Math.abs(at-stops[22].z)<445||yard||hall||station||local||all.some(s=>s.z-200<=at+span&&s.z+97>=at)||at<stops[0].z+652;
     const isPark=yard===gambir;
     const kota=yard===stops[0];
     const ground=at>=stops[8].z-540||at<=stops[0].z+345;
@@ -153,7 +155,7 @@ export function createRun(env?:Environment,compact=false) {
       track(m,trainX,first,last);
       for(const [low,high] of pairedRanges){
         const a=Math.max(first,low-at+z0),b=Math.min(last,high-at+z0);
-        if(b>a)track(m,secondX,a,b,yard||isNambo&&special?parallelX:undefined);
+        if(b>a)track(m,secondX,a,b,yard||isNambo&&special||wideIsland?parallelX:undefined);
       }
       if(local)for(const x of [-22.25,-11.15,-5.55])track(m,x,z0,z0+span);
       for(let z=z0;z<z0+span;z+=18) {
@@ -175,9 +177,10 @@ export function createRun(env?:Environment,compact=false) {
               m.box(steel,[x,3.08,z],[.162,8.56,.182]);
             }
           }else if(yard){
-            const last=yard.name==='Bogor'?56:yard===stops[20]||yard.name==='Nambo'?26:yard===stops[19]?30:yard===stops[18]?28:21;
+            const last=yard.name==='Bogor'?56:yard.name==='Nambo'?38:yard===stops[20]?18:yard===stops[19]?30:yard===stops[18]?28:21;
             catenary(m,z,yard===gambir?-5.5:yard===stops[12]?-11.6:yard===stops[18]||yard===stops[20]||yard===stops[23]?-2.33:1.2,last);
-          }else if(station&&z>station.z-167&&z<station.z+63)catenary(m,z,-2.13,17.48);
+          }else if(wideIsland)catenary(m,z,limitsAt(world)[0],limitsAt(world)[1]);
+          else if(station&&z>station.z-167&&z<station.z+63)catenary(m,z,-2.13,17.48);
           else catenary(m,z,trainX-2.34,Math.max(trainX+2.34,parallelX(world)+2.34));
         }
         if(local)catenary(m,z,centre(-22.25,z)-2.4,centre(-5.55,z)+2.4,
@@ -239,7 +242,7 @@ export function createRun(env?:Environment,compact=false) {
         }
         if(ground&&!yard) for(const s of [-1,1]) {
           if(inFork(world)&&s===(isNambo?-1:1))continue;
-          const px=7.675+s*(station?10.6:6.3);
+          const px=wideIsland?limitsAt(world)[s>0?1:0]+s*.34:7.675+s*(station?10.6:6.3);
           if(!station) {
             m.box(steel,[px,.221,z],[.065,2.72,.065],2);
             for(const y of [.61,.97,1.29]) m.box(beam,[px,y,z+4.5],[.05,.057,9.03],2);
@@ -311,9 +314,10 @@ export function createRun(env?:Environment,compact=false) {
     leads.set(branch,group);
     return group;
   }
+  const loop=loopScenery(alongLine);
   let current=NaN;
   onLineChange(()=>{
-    all=[...stops.filter(s=>s.z!==noseZ),gambir];
+    all=isLoop?stops:[...stops.filter(s=>s.z!==noseZ),gambir];
     current=NaN;
   });
   function update(z:number) {
@@ -328,14 +332,17 @@ export function createRun(env?:Environment,compact=false) {
       active.add(group);
       root.add(group);
     }
-    for(let at=joint;at<=focus+486;at+=span){
-      if(at+span>=focus-486)show(section(at));
+    if(isLoop)loop(root,focus);
+    else {
+      for(let at=joint;at<=focus+486;at+=span){
+        if(at+span>=focus-486)show(section(at));
+      }
+      for(let at=northJoin-span;at>=focus-486-span;at-=span){
+        if(at<=focus+486)show(section(at));
+      }
+      if(focus>branchStart-520&&focus<branchStart+814)show(otherLead());
+      if(focus>=-760&&focus<=720)show(mriPoints);
     }
-    for(let at=northJoin-span;at>=focus-486-span;at-=span){
-      if(at<=focus+486)show(section(at));
-    }
-    if(focus>branchStart-520&&focus<branchStart+814)show(otherLead());
-    if(focus>=-760&&focus<=720)show(mriPoints);
     for(const stop of all) {
       if(stop.z<focus-748||stop.z>focus+824)continue;
       let station=stops3D.get(stop);

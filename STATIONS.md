@@ -1,4 +1,4 @@
-# Catatan visual Jakarta Kota–Bogor dan Nambo
+# Catatan visual Lin Bogor dan Lin Cikarang
 
 Foto berfungsi sebagai pembanding saat pembuatan model. Game hanya memuat geometri lokal, tekstur dan rekaman audio. Tanggal 2025–2026 mengacu pada waktu unggah. Tanggal pengambilan gambar bisa lebih lama.
 
@@ -34,7 +34,7 @@ Dua cabang berbagi lintasan hingga Citayam. Model menggunakan [lintasan Bogor](h
 
 | Stasiun | Detail model |
 |---|---|
-| Citayam | Papan transit, jalur tambahan dan gedung di tepi peron |
+| Citayam | Dua jalur dan dua peron sisi. Percabangan berada di luar peron. [Foto](https://www.168railway.com/galeri/foto/station/76) |
 | Bojong Gede | Jembatan penghubung ke terminal dengan rangka diagonal |
 | Cilebut | Kanopi rendah, genteng merah dan rumpun pohon |
 | Bogor | Delapan jalur, area tunggu di ujung rel, lengkung dan kolom. [KAI Commuter mengoperasikan peron barat pada Juli 2026](https://www.kaicommuter.com/informasi-publik/berita/layanan-pengguna-commuter-line-di-sisi-barat-stasiun-bogor-mulai-beroperasi-kai-commuter-tegaskan-komitmen-maksimalkan-layanan.html). |
@@ -64,3 +64,46 @@ Jalankan `node work/critic.mjs final26 survey` setelah server Vite aktif. Lihat 
 Peron lain memakai material ubin, jalur pemandu bertekstur, garis antre, bangku, papan petunjuk, peta, petugas, penumpang dan perlengkapan kanopi. Penumpang merupakan figur statis. Kios, papan usaha, rumah dan vegetasi merupakan interpretasi visual kawasan. Di Manggarai, peron tambahan di sisi jalur balik membantu menunjukkan posisi berhenti di model jalur ganda ini. Susunan jalur dan weselnya disederhanakan.
 
 [Buka perbandingan lokal](http://127.0.0.1:5173/work/peron.html) ketika server pengembangan berjalan. Gambar acuan sebelum perubahan ada di `work/detail-before-*.png`. Untuk membuat ulang pembanding versi sekarang jalankan `node work/critic.mjs detail-final`. Halaman ini terpisah dari antarmuka pemain.
+
+## Perbandingan Lin Cikarang
+
+Nama stasiun menautkan profil prasarana untuk pengecekan jumlah jalur dan peron. Kolom terakhir menautkan contoh dokumentasi 168Railway yang diunggah pada 2025–2026. Tanda — berarti tidak ada foto yang cocok dalam penelusuran itu. Sejumlah foto hanya memperlihatkan sebagian stasiun. Bentuk dan warna bangunan, posisi wesel dan nomor jalur masih berupa interpretasi.
+
+| Stasiun | Representasi di simulator | Foto 168Railway |
+|---|---|---|
+| [Cikarang](https://id.wikipedia.org/wiki/Stasiun_Cikarang) | 8 jalur, 4 peron pulau, aula melintang dan rangkaian antarkota | [1172](https://www.168railway.com/galeri/foto/station/1172) |
+| [Metland Telagamurni](https://id.wikipedia.org/wiki/Stasiun_Metland_Telagamurni) | 2 jalur, 2 peron sisi | — |
+| [Cibitung](https://id.wikipedia.org/wiki/Stasiun_Cibitung) | 2 jalur, 1 peron pulau, kanopi lengkung dan jembatan | [7577](https://www.168railway.com/galeri/foto/station/7577) |
+| [Tambun](https://id.wikipedia.org/wiki/Stasiun_Tambun) | 4 jalur, 2 peron pulau, akses beratap biru | [7370](https://www.168railway.com/galeri/foto/station/7370) |
+| [Bekasi Timur](https://id.wikipedia.org/wiki/Stasiun_Bekasi_Timur) | 2 jalur dengan 1 peron pulau, akses timur dan JPL 85 | — |
+| [Bekasi](https://id.wikipedia.org/wiki/Stasiun_Bekasi) | 8 jalur, 4 peron pulau dan aula kaca | [8002](https://www.168railway.com/galeri/foto/station/8002) |
+| [Kranji](https://id.wikipedia.org/wiki/Stasiun_Kranji) | 4 jalur, 1 peron pulau untuk KRL | [7831](https://www.168railway.com/galeri/foto/station/7831) |
+| [Cakung](https://id.wikipedia.org/wiki/Stasiun_Cakung) | 6 jalur dan 2 peron pulau | [3740](https://www.168railway.com/galeri/foto/station/3740) |
+| [Klender Baru](https://id.wikipedia.org/wiki/Stasiun_Klender_Baru) | 4 jalur, 1 peron pulau dan jalur langsung | [6390](https://www.168railway.com/galeri/foto/station/6390) |
+| [Buaran](https://id.wikipedia.org/wiki/Stasiun_Buaran) | 4 jalur, 1 peron pulau dengan aula atas | [6272](https://www.168railway.com/galeri/foto/station/6272) |
+| [Klender](https://id.wikipedia.org/wiki/Stasiun_Klender) | 4 jalur dan 1 peron pulau. Depo berada di antara Klender dan Jatinegara | [6159](https://www.168railway.com/galeri/foto/station/6159) |
+| [Jatinegara](https://id.wikipedia.org/wiki/Stasiun_Jatinegara) | 8 jalur dan 4 peron pulau. Dua kunjungan mengikuti dua lintasan | [6108](https://www.168railway.com/galeri/foto/station/6108) |
+| [Matraman](https://id.wikipedia.org/wiki/Stasiun_Matraman) | 2 jalur layang, 1 peron pulau 250 × 5 m, tiang putih dan pot tanaman | [5395](https://www.168railway.com/galeri/foto/station/5395) |
+| [Manggarai](https://id.wikipedia.org/wiki/Stasiun_Manggarai) | 8 jalur bawah termasuk jalur nonlayanan, peron 3–4 dan dek atas. Lin Bogor memakai model peron layang tersendiri | [6670](https://www.168railway.com/galeri/foto/station/6670) |
+| [Sudirman](https://id.wikipedia.org/wiki/Stasiun_Sudirman) | 2 peron sisi, atap melengkung, koridor kanal | [6635](https://www.168railway.com/galeri/foto/station/6635) |
+| [BNI City](https://id.wikipedia.org/wiki/Stasiun_BNI_City) | 2 peron di tepi kanal dan penunjuk Bandara | — |
+| [Tanah Abang](https://id.wikipedia.org/wiki/Stasiun_Tanah_Abang) | 6 jalur, 1 peron sisi dan 3 pulau, aula tinggi dengan kisi fasad | [6393](https://www.168railway.com/galeri/foto/station/6393) |
+| [Duri](https://id.wikipedia.org/wiki/Stasiun_Duri) | 5 jalur, akses atas dan penunjuk Lin Tangerang | [3467](https://www.168railway.com/galeri/foto/station/3467) |
+| [Angke](https://id.wikipedia.org/wiki/Stasiun_Angke) | 3 jalur, 1 peron pulau dan 1 sisi, rangka penopang baja | [384](https://www.168railway.com/galeri/foto/station/384) |
+| [Kampung Bandan](https://id.wikipedia.org/wiki/Stasiun_Kampung_Bandan) | 6 jalur bawah dan dek silang. Layanan di tingkat atas belum disimulasikan | [7865](https://www.168railway.com/galeri/foto/station/7865) |
+| [Rajawali](https://id.wikipedia.org/wiki/Stasiun_Rajawali) | 4 jalur, 1 peron sisi dan 1 pulau | [3788](https://www.168railway.com/galeri/foto/station/3788) |
+| [Kemayoran](https://id.wikipedia.org/wiki/Stasiun_Kemayoran) | 4 jalur dan 4 peron dengan tiang terang | [4448](https://www.168railway.com/galeri/foto/station/4448) |
+| [Pasar Senen](https://id.wikipedia.org/wiki/Stasiun_Pasar_Senen) | 6 jalur, 4 peron. Melintas langsung dari Kemayoran menuju Gang Sentiong | [4230](https://www.168railway.com/galeri/foto/station/4230) |
+| [Gang Sentiong](https://id.wikipedia.org/wiki/Stasiun_Gang_Sentiong) | 2 jalur dan 2 peron sisi, palang di luar ujung peron | [2369](https://www.168railway.com/galeri/foto/station/2369) |
+| [Kramat](https://id.wikipedia.org/wiki/Stasiun_Kramat) | 2 jalur, 2 peron sisi | [2135](https://www.168railway.com/galeri/foto/station/2135) |
+| [Pondok Jati](https://id.wikipedia.org/wiki/Stasiun_Pondok_Jati) | 2 jalur, 2 peron sisi di tikungan menuju Jatinegara | [7686](https://www.168railway.com/galeri/foto/station/7686) |
+
+- [Gambar teknis Matraman](https://digilib.ptdisttd.ac.id/2481/1/KKW%20-%20MTP%203.1%20-%20RADYA%20RIZKY%20ANANDA%20%28pRINT%29.pdf#page=32) memberi ukuran peron. [Foto 7035](https://www.168railway.com/galeri/foto/station/7035) membantu pengecekan struktur kanopi. Ukuran teknis berasal dari dokumen pembangunan.
+- [Kemenhub, Tanah Abang Baru](https://www.kemenhub.go.id/index.php/post/read/presiden-prabowo-subianto-resmikan-stasiun-tanah-abang-baru) menjelaskan empat peron dan enam jalur sejak penataan 2025.
+- [Manggarai](https://kumparan.com/jendela-dunia/jumlah-peron-di-stasiun-manggarai-dan-tujuan-kereta-yang-dilayaninya-253Q4DExsaE) dimodelkan per lintas. Peron atas memiliki lantai dan kanopi yang diperpanjang. Di bawah, struktur melintang memakai dek, balok dan pilar. Kedua model belum dihubungkan dengan area berjalan kaki.
+- [Lokasi depo](https://alurail.web.id/prasarana/depo-lokomotif-kereta-cipinang) diproyeksikan ke kedua bagian lintasan. [Riwayat Cipinang](https://stasiun.kereta.id/directory-stasiun/stasiun/stasiun-cipinang/) menyebut posisi di sisi utara. Susunan bengkel, enam sepur servis dan lokomotif parkir adalah pendekatan visual.
+- [Karet](https://news.detik.com/berita/d-8642745/stasiun-karet-pensiun-anker-naik-turun-krl-di-stasiun-bni-mulai-hari-ini) tidak menjadi titik naik turun. Di Bekasi Timur simulator menggambarkan [palang sementara](https://www.liputan6.com/news/read/6326736/perlintasan-kereta-di-stasiun-bekasi-timur-kini-dipasangi-palang-pintu).
+
+### Pemeriksaan ulang Lin Bogor
+
+Pada bagian utara, enam stasiun layang antara Jakarta Kota dan Manggarai tetap memakai dua peron sisi. Di selatan, [Bojonggede](https://id.wikipedia.org/wiki/Stasiun_Bojonggede) dan [Cilebut](https://id.wikipedia.org/wiki/Stasiun_Cilebut) mendapat peron tengah selain kedua sisi. Profil [Nambo](https://id.wikipedia.org/wiki/Stasiun_Nambo) memakai delapan jalur dan satu peron untuk penumpang. Di [Cibinong](https://www.168railway.com/galeri/foto/station/1818) model masih menyederhanakan operasi persilangan dengan akses peron pada kedua jalur. Foto [Cilebut](https://www.168railway.com/galeri/foto/station/5428), [Bogor](https://www.168railway.com/galeri/foto/station/7483) dan [Nambo](https://www.168railway.com/galeri/foto/station/2843) dipakai untuk pengecekan visual tambahan.

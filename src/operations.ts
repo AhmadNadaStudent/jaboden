@@ -2,7 +2,8 @@ import {stops, marker, gambir} from './line';
 import data from './timetable.json';
 import namboData from './timetable-nambo.json';
 import {branchStart} from './layout';
-import {isNambo} from './line';
+import loopData from './timetable-cikarang.json';
+import {isLoop,currentLine,isNambo} from './line';
 type Trip={id:string;start:number;end:string;dir:number;times:number[];dwell:Record<number,number|undefined>;pass?:number};
 
 
@@ -11,9 +12,9 @@ export function clockLabel(seconds:number){
   const time=Math.floor(seconds/60)%1440;
   return String(Math.floor(time/60)).padStart(2,'0')+':'+String(time%60).padStart(2,'0');
 }
-export function departures(from:number,to:number,branch=isNambo){
+export function departures(from:number,to:number,branch=currentLine()){
   const dir=Math.sign(to-from);
-  return (branch?namboData:data).flatMap(t=>{
+  return (branch==='cikarang'?loopData:branch?namboData:data).flatMap(t=>{
     const i=(from-t.start)*dir,j=(to-t.start)*dir;
     if(dir!==t.dir||i<0||j>=t.times.length)return [];
     return [{id:t.id,time:t.times[i]*60,end:t.end}];
@@ -34,7 +35,15 @@ export function servicePosition(t:Trip,seconds:number){
     if(clock>end)continue;
     const start=times[i-1]*60, interval=end-start;
     const metres=Math.abs(at(i)-at(i-1));
-    const minimum=metres*3.6/lineLimit;
+    const minimum=metres*3.6/(isLoop?90:lineLimit);
+    // 55xx services run through Pasar Senen. Use its published pass time
+    // without a stop or a braking ramp at the platform.
+    if(isLoop&&t.dir===1){
+      const pass=t.times[22-t.start]*60;
+      const mid=marker(stops[22],1);
+      if(t.start+i===22)return at(i-1)+(mid-at(i-1))*(clock-start)/(pass-start);
+      if(t.start+i===23)return mid+(at(i)-mid)*(clock-pass)/(end-pass);
+    }
     const passTime=(t.pass??0)*60;
     const freeTime=passTime>start&&passTime<end?
       end-passTime-Math.abs(at(i)-marker(gambir,t.dir))*3.6/lineLimit:interval-minimum;
@@ -68,13 +77,13 @@ export function servicePosition(t:Trip,seconds:number){
 
 export function approaching(seconds:number,dir:number,viewZ:number){
   const traffic=[];
-  for(const trip of isNambo?namboData:data){
+  for(const trip of isLoop?loopData:isNambo?namboData:data){
     if(trip.dir===dir)continue;
     const front=servicePosition(trip,seconds);
     if(front===undefined)continue;
     const center=front-79*trip.dir;
     // Avoid head-on encounters when the player runs off timetable.
-    if(isNambo&&center>branchStart-210&&!stops.slice(22).some(s=>center>s.z-93&&center<s.z-5))continue;
+    if(isNambo&&center>branchStart-210&&!(center>stops[22].z-93&&center<stops[22].z-5))continue;
     if(Math.abs(center-viewZ)<530)traffic.push({id:trip.id,end:trip.end,front,dir:trip.dir});
   }
   return traffic;
@@ -83,4 +92,8 @@ export function approaching(seconds:number,dir:number,viewZ:number){
 // GAPEKA Jawa 2026, Commuter Line Bogor. 0 at a terminus is the
 // end of service, not a speed restriction on the preceding section.
 export const lineLimit=80;
-export const speedLimit=(z:number)=>isNambo&&z>=stops[20].z+175?70:lineLimit;
+// Section maxima from DJKA 5505/5506, before local operating restrictions.
+export const speedLimit=(z:number)=>isLoop?
+  z<stops[11].z||z>=stops[26].z?90:z<stops[13].z?60:z<stops[16].z?70:
+  z<stops[17].z?80:z<stops[19].z?50:70
+  :isNambo&&z>=stops[20].z+175?70:lineLimit;

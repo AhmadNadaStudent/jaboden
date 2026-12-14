@@ -99,3 +99,19 @@ https://djka.kemenhub.go.id/uploads/202611/KP%20DJKA%20116%20TAHUN%202026%20GAPE
 Salinan PDF yang diperiksa
 https://alurail.web.id/download/gapeka-2026/KP-DJKA-116-TAHUN-2026-GAPEKA-JAWA.pdf
 Posisi antarstasiun dan sinyal adalah perkiraan untuk permainan.
+
+Lin Cikarang Loop Line
+© OpenStreetMap contributors, ODbL 1.0
+https://www.openstreetmap.org/copyright
+https://opendatacommons.org/licenses/odbl/1-0/
+https://www.openstreetmap.org/relation/15094545
+https://www.openstreetmap.org/relation/2922163
+Data turunan lin-cikarang.json tersedia dengan lisensi ODbL 1.0.
+Geometri dasar, posisi stasiun dan perlintasan diolah dengan scripts/import-loop.mjs.
+Kedua arah memakai geometri 15094545, dengan posisi Pasar Senen dari 2922163.
+
+DJKA, KP-DJKA 116 Tahun 2026, GAPEKA Jawa 2026, tabel Commuter Line Cikarang
+https://djka.kemenhub.go.id/uploads/202611/KP%20DJKA%20116%20TAHUN%202026%20GAPEKA%20JAWA.pdf
+https://www.168railway.com/gapeka-2026/krl/stasiun/cikarang
+Jadwal pemberhentian tanpa angka menit diinterpolasi. Operasi, elevasi dan
+penataan bangunan disederhanakan untuk simulator. Catatan visual di STATIONS.md.

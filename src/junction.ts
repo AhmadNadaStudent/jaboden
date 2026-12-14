@@ -45,7 +45,7 @@ export function yardTracks(m:Model,stop:Stop){
   const z=stop.z;
   if(stop.name==='Bogor'||stop.name==='Nambo'||stop.name==='Citayam'){
     const terminal=stop.name!=='Citayam';
-    for(let i=2;i<rails.length;i++){
+    for(let i=stop.name==='Nambo'?1:2;i<rails.length;i++){
       const a=-294-(i-2)*21,x=rails[i];
       track(m,x,z+a,z+(terminal?66:218),v=>{
         const f=ease(v-z,a,-171)*(terminal?1:1-ease(v-z,74,218));

@@ -4,7 +4,9 @@ import { loadEnvironment } from './surfaces';
 import { stationFilm, sunDir, updateDaylight } from './optics';
 import { createCab } from './cab';
 import { Driving } from './driving';
-import { stops, marker, terminus, manggarai, noseZ, trainX, isNambo, itinerary, selectLine } from './line';
+import {stationPicker} from './picker';
+import {routeMap} from './minimap';
+import { stops, marker, manggarai, noseZ, trainX, isNambo, itinerary, selectLine, isLoop, currentLine, passes, type LineChoice } from './line';
 import {crossingScene} from './crossingScene';
 import {nightLighting} from './night';
 import { serviceBoard, setDestination } from './series205';
@@ -82,100 +84,154 @@ const limitText=document.querySelector<HTMLElement>('#taspat')!;
 const pedalAlert=document.querySelector<HTMLElement>('#pedal-alert')!;
 const pedalTime=document.querySelector<HTMLElement>('#pedal-time')!;
 const signalText=document.querySelector<HTMLElement>('#signal')!;
+const power=document.querySelector<HTMLInputElement>('#power')!;
+const brake=document.querySelector<HTMLInputElement>('#brake')!;
+const forward=document.querySelector<HTMLButtonElement>('[data-control="KeyF"]')!;
+const backward=document.querySelector<HTMLButtonElement>('[data-control="KeyR"]')!;
+function syncHandles(run:Driving){
+  for(const input of [power,brake]){
+    const traction=input===power;
+    const value=Math.max(0,run.notch*(traction?1:-1));
+    const display=(traction?'P':'B')+value;
+    if(input.getAttribute('aria-valuetext')!==display){
+      input.setAttribute('aria-valuetext',display);
+      input.nextElementSibling!.textContent=display;
+      input.style.setProperty('--fill',100*value/Number(input.max)+'%');
+    }
+    input.value=String(value);
+    input.disabled=run.emergency||run.arrived;
+  }
+  forward.setAttribute('aria-pressed',String(run.gear===1));
+  backward.setAttribute('aria-pressed',String(run.gear===-1));
+}
 const gearText=document.querySelector<HTMLElement>('#gear')!;
 const params=new URLSearchParams(location.search);
 const branchSelect=document.querySelector<HTMLSelectElement>('#branch')!;
-const visitors=document.querySelector<HTMLSelectElement>('#visit')!;
+const visitors=document.querySelector<HTMLButtonElement>('#visit')!;
+const picker=stationPicker();
+const map=routeMap(document.querySelector<HTMLCanvasElement>('#route-map')!);
+const lineKey=(branch:LineChoice)=>branch==='cikarang'?'cikarang':branch?'nambo':'bogor';
+const choice=(value:string|null):LineChoice=>value==='cikarang'?'cikarang':value==='nambo';
+const requested=choice(params.get('line'));
+const initial=itinerary(requested);
 const stationAt=(key:string,fallback:number)=>{
   const n=Number(params.get(key)??fallback);
-  return Number.isInteger(n)&&stops[n]?n:fallback;
+  return Number.isInteger(n)&&initial[n]?n:fallback;
 };
-let visit=stationAt('station',manggarai);
+let visit=stationAt('station',requested==='cikarang'?0:manggarai);
 let from=stationAt('from',visit);
-let to=stationAt('to',params.get('start')==='manggarai'?manggarai+1:terminus);
-if(to===from)to=from===terminus?0:terminus;
-const selectedTime=(a:number,b:number,t:number,branch=isNambo)=>{
+let to=stationAt('to',params.get('start')==='manggarai'?manggarai+1:initial.length-1);
+function validEnd(branch:LineChoice,a:number,b:number){
+  const list=itinerary(branch);
+  if(list[b]&&b!==a&&!passes(list[a],b-a)&&!passes(list[b],b-a))return b;
+  return a===list.length-1||passes(list[a],1)?0:list.length-1;
+}
+to=validEnd(requested,from,to);
+const selectedTime=(a:number,b:number,t:number,branch:LineChoice)=>{
   const entries=departures(a,b,branch);
   return entries.reduce((v,w)=>Math.abs(v.time-t)<=Math.abs(w.time-t)?v:w).time;
 };
-let startTime=selectedTime(from,to,Number(params.get('time'))||17*3600);
-function routeOptions(branch:boolean){
-  branchSelect.value=branch?'nambo':'bogor';
+let startTime=selectedTime(from,to,Number(params.get('time'))||17*3600,requested);
+const branchChoice=()=>choice(branchSelect.value);
+const lastIndex=()=>itinerary(branchChoice()).length-1;
+const originButton=document.querySelector<HTMLButtonElement>('#choose-origin')!;
+const endButton=document.querySelector<HTMLButtonElement>('#choose-end')!;
+function routeOptions(branch:LineChoice){
+  const loop=branch==='cikarang';
+  branchSelect.value=lineKey(branch);
+  routeDialog.classList.toggle('loop',loop);
+  document.querySelector('#whole-line')!.textContent=loop?'Via Manggarai':'Dari Jakarta Kota';
+  document.querySelector('#reverse')!.textContent=loop?'Via Pasar Senen':'Ke Jakarta Kota';
+  document.querySelector('#practice')!.textContent=loop?'Bekasi → Kranji':'Manggarai → Tebet';
   for(const select of [originSelect,endSelect]){
     select.replaceChildren(...itinerary(branch).map((s,i)=>new Option(s.code+'  '+s.name,String(i))));
   }
 }
-function travelUrl(branch:boolean,a:number,b:number,t:number,platform:number){
+function travelUrl(branch:LineChoice,a:number,b:number,t:number,platform:number){
   const url=new URL(location.href);
-  url.search=new URLSearchParams({line:branch?'nambo':'bogor',from:String(a),to:String(b),time:String(t),station:String(platform)}).toString();
+  url.search=new URLSearchParams({line:lineKey(branch),from:String(a),to:String(b),time:String(t),station:String(platform)}).toString();
   return url;
 }
-for(const branch of [false,true]){
-  for(const [i,s] of itinerary(branch).entries()){
-    if(branch&&i<=20)continue;
-    visitors.add(new Option(s.name,(branch?'n':'b')+i));
-  }
-}
 function stationLabel(){
-  visitors.value=(isNambo&&visit>20?'n':'b')+visit;
-  document.querySelector('.line-mark span')!.textContent=stops[visit].code.slice(1);
-  document.querySelector('.location')!.setAttribute('aria-label','Lokasi peron');
-  const tracks=layout(stops[visit]).numbers;
-  document.querySelector('.track-mark')!.textContent=visit===manggarai?'11 · 12':tracks.length===1?String(tracks[0]):tracks.at(-1)+' – '+tracks[0];
-  viewport.setAttribute('aria-label','Peron '+stops[visit].name);
+  const stop=stops[visit];
+  const key=isLoop?'c'+stops.findIndex(s=>s.name===stop.name):(isNambo&&visit>20?'n':'b')+visit;
+  visitors.value=key;
+  visitors.classList.toggle('loop',isLoop);
+  visitors.querySelector('.line-mark b')!.textContent=stop.code[0];
+  visitors.querySelector('.line-mark span')!.textContent=stop.code.slice(1);
+  visitors.querySelector('strong')!.textContent=stop.name;
+  const tracks=layout(stop).numbers;
+  document.querySelector('.track-mark')!.textContent=!isLoop&&visit===manggarai?'11 · 12':tracks.length===1?String(tracks[0]):Math.min(...tracks)+' – '+Math.max(...tracks);
+  const footer=document.querySelector('.place')!;
+  footer.lastElementChild!.textContent=(isLoop?'Lin Cikarang':'Lin Bogor')+' · JR 205-46';
+  footer.removeAttribute('aria-label');
+  viewport.setAttribute('aria-label','Peron '+stop.name);
 }
-routeOptions(isNambo);
-stationLabel();
 function summary(){
-  routeLabel.textContent=stops[from].name+' → '+stops[to].name+' · '+clockLabel(startTime);
+  const loop=isLoop&&stops[from].name===stops[to].name;
+  const label=loop?stops[from].name+' ↻ '+(from<to?'via Manggarai':'via Pasar Senen'):stops[from].name+' → '+stops[to].name;
+  routeLabel.textContent=label+' · '+clockLabel(startTime);
 }
 function refreshTrip(){
-  const branch=branchSelect.value==='nambo',stops=itinerary(branch);
+  const branch=branchChoice(),list=itinerary(branch);
   const i=Number(originSelect.value);
-  for(const option of endSelect.options)option.disabled=Number(option.value)===i;
-  if(Number(endSelect.value)===i)endSelect.value=String(i===terminus?0:terminus);
-  const j=Number(endSelect.value);
-  const distance=Math.abs(stops[j].z-stops[i].z)/1000;
+  for(const option of endSelect.options)option.disabled=validEnd(branch,i,Number(option.value))!==Number(option.value);
+  const j=validEnd(branch,i,Number(endSelect.value));
+  endSelect.value=String(j);
+  originButton.textContent=list[i].name;
+  endButton.textContent=list[j].name;
+  const distance=Math.abs(list[j].z-list[i].z)/1000;
   const options=departures(i,j,branch);
   const previous=Number(departureSelect.value)||startTime;
   departureSelect.replaceChildren(...options.map(t=>new Option(clockLabel(t.time)+' WIB   ·   KA '+t.id+'   ·   '+t.end,String(t.time))));
   departureSelect.value=String(options.reduce((a,b)=>Math.abs(a.time-previous)<=Math.abs(b.time-previous)?a:b).time);
-  const calls=stops.slice(Math.min(i,j),Math.max(i,j)+1);
+  const calls=list.slice(Math.min(i,j),Math.max(i,j)+1);
   if(i>j)calls.reverse();
-  routeHint.textContent=(Math.abs(j-i)+1)+' stasiun · '+distance.toLocaleString('id-ID',{maximumFractionDigits:2})+' km simulasi';
+  const served=calls.filter(s=>!passes(s,j-i));
+  routeHint.textContent=served.length+' pemberhentian · '+distance.toLocaleString('id-ID',{maximumFractionDigits:2})+' km'+(branch==='cikarang'&&i!==j&&list[i].name===list[j].name?' · via '+(i<j?'Manggarai':'Pasar Senen'):'');
   document.querySelector('#stops')!.replaceChildren(...calls.map(s=>{
     const element=document.createElement('li');
     const badge=document.createElement('b');
     badge.textContent=s.code;
-    element.append(badge,s.name);
+    element.append(badge,s.name+(passes(s,j-i)?' · lewat langsung':''));
     return element;
   }));
+}
+for(const [button,field] of [[originButton,originSelect],[endButton,endSelect]] as const){
+  button.onclick=()=>{
+    const branch=branchChoice();
+    const rows=itinerary(branch).map((stop,i)=>({
+      stop,id:String(i),disabled:field.options[i].disabled,
+      note:branch!=='cikarang'?'':i<=11?'Sisi Manggarai':i>=26?'Sisi Pasar Senen':stop.code==='C04'?'Ke Kemayoran':'',
+    }));
+    picker.open(field===originSelect?'Berangkat dari':'Pilih tujuan',field.value,id=>{field.value=id;refreshTrip()},rows);
+  };
 }
 function preset(start:number,finish:number){
   originSelect.value=String(start);
   endSelect.value=String(finish);
   refreshTrip();
 }
-summary();
 originSelect.onchange=endSelect.onchange=refreshTrip;
 branchSelect.onchange=()=>{
   const a=Number(originSelect.value),b=Number(endSelect.value);
-  routeOptions(branchSelect.value==='nambo');
-  preset(a,b);
+  const reset=(originSelect.options.length!==itinerary(branchChoice()).length);
+  routeOptions(branchChoice());
+  if(reset)preset(0,lastIndex());else preset(a,b);
 };
-document.querySelector('#whole-line')!.addEventListener('click',()=>preset(0,terminus));
-document.querySelector('#reverse')!.addEventListener('click',()=>preset(terminus,0));
-document.querySelector('#practice')!.addEventListener('click',()=>preset(manggarai,manggarai+1));
+document.querySelector('#whole-line')!.addEventListener('click',()=>preset(0,lastIndex()));
+document.querySelector('#reverse')!.addEventListener('click',()=>preset(lastIndex(),0));
+document.querySelector('#practice')!.addEventListener('click',()=>branchChoice()==='cikarang'?preset(5,6):preset(manggarai,manggarai+1));
 document.querySelector('#route-choice')!.addEventListener('click',()=>{
   departureSelect.replaceChildren();
-  routeOptions(isNambo);
+  routeOptions(currentLine());
   preset(from,to);
   routeDialog.showModal();
 });
 document.querySelector('#select-route')!.addEventListener('click',()=>{
   startTime=Number(departureSelect.value);
   from=Number(originSelect.value);to=Number(endSelect.value);
-  const branch=branchSelect.value==='nambo';
+  const branch=branchChoice();
   const url=travelUrl(branch,from,to,startTime,from);
   selectLine(branch);
   history.replaceState(null,'',url);
@@ -304,7 +360,7 @@ async function start() {
   const walkPos=new T.Vector2();
   const walkFrame=new T.Matrix4();
   const facing=new T.Quaternion();
-  const platformX=()=>trainX+platformSide(stops[visit],1)*4.35;
+  const platformX=()=>trainX+platformSide(stops[visit],1)*(stops[visit].code==='C14'?4.175:4.35);
   function goToSpawn() {
     zoom(0);
     walkElapsed=0;
@@ -313,7 +369,7 @@ async function start() {
     step = 0;
     keys.clear();
     camera.position.set(spawn.x, eyeHeight, spawn.z);
-    if(visit!==manggarai){
+    if(isLoop||visit!==manggarai){
       const stop=stops[visit],sign=platformSide(stop,1);
       const front=marker(stop,1);
       walkPos.set(platformX()-sign*1.18,front+6.36);
@@ -342,6 +398,7 @@ async function start() {
       line.update(focus);
       const traffic=approaching(run.clock,dir,focus);
       liveTraffic=traffic;
+      map(run,traffic);
       nearby=traffic.length>0;
       traffic.forEach((t,i)=>{
         if(!fleet[i]){
@@ -361,6 +418,7 @@ async function start() {
       clockText.textContent=clockLabel(run.clock);
       limitText.textContent=String(run.limit);
       limitText.classList.toggle('excess',run.speed*3.6>run.limit+.5);
+      syncHandles(run);
       gearText.textContent=run.gear===1?'F':'R';
       for(const button of document.querySelectorAll<HTMLButtonElement>('[data-control^="Digit"]')){
         button.setAttribute('aria-pressed',String(button.dataset.control==='Digit'+run.camera));
@@ -410,24 +468,25 @@ async function start() {
         if(pedalTime.textContent!==text)pedalTime.textContent=text;
       }
       stationName.textContent=run.target.name;
-      segment.textContent=run.last.name+' · '+Math.abs(run.next-run.origin)+'/'+Math.abs(run.end-run.origin);
+      const legs=(index:number)=>Math.abs(index-run!.origin)-(isLoop&&run!.direction>0&&run!.origin<22&&index>22?1:0);
+      segment.textContent=run.last.name+' · '+legs(run.next)+'/'+legs(run.end);
       progress.style.width = run.fraction * 100 + '%';
     } else {
       camera.rotation.set(pitch, yaw, 0);
-      precinct.visible=visit===manggarai;
+      precinct.visible=(!isLoop&&visit===manggarai);
       line.update(focus);
-      if(visit!==manggarai){
+      if(isLoop||visit!==manggarai){
         pose(walkPos.y,walkFrame);
         camera.position.set(walkPos.x-trainX,eyeHeight,0).applyMatrix4(walkFrame);
         camera.quaternion.premultiply(facing.setFromRotationMatrix(walkFrame));
       }
     }
-    const lightZ = run ? focus + 14*run.direction : visit===manggarai?camera.position.z:walkPos.y;
+    const lightZ = run ? focus + 14*run.direction : (!isLoop&&visit===manggarai)?camera.position.z:walkPos.y;
     updateGates(focus,run?.clock??startTime+walkElapsed,run?.position??marker(stops[visit],1),run?.direction??1,run?liveTraffic:[]);
-    night(sunDir.y,run,run?focus:lightZ,visit===manggarai?noseZ:marker(stops[visit],1));
+    night(sunDir.y,run,run?focus:lightZ,(!isLoop&&visit===manggarai)?noseZ:marker(stops[visit],1));
     if (previousSun.distanceToSquared(sunDir)>1e-12 || Math.abs(lightZ - shadowZ) > 30 || (run && run.distance !== 0 && shadowZ !== lightZ)) {
       shadowZ = lightZ;
-      if(run||visit!==manggarai)locationAt(shadowZ,sun.target.position);
+      if(run||isLoop||visit!==manggarai)locationAt(shadowZ,sun.target.position);
       else sun.target.position.set(0,0,shadowZ);
       sun.position.copy(sunDir).setY(Math.abs(sunDir.y)).multiplyScalar(130).add(sun.target.position);
       renderer.shadowMap.needsUpdate = true;
@@ -469,18 +528,17 @@ async function start() {
     setMode('intro');
     draw();
   };
-  visitors.onchange=()=>{
-    const index=Number(visitors.value.slice(1));
-    const branch=index<=20?isNambo:visitors.value[0]==='n';
-    const dest=index===terminus?0:terminus;
+  visitors.onclick=()=>picker.open('Pindah stasiun',visitors.value,id=>{
+    const index=Number(id.slice(1));
+    const branch=id[0]==='c'?'cikarang':index<=20?isNambo:id[0]==='n';
+    const dest=validEnd(branch,index,itinerary(branch).length-1);
     const time=selectedTime(index,dest,startTime,branch);
-    const url=travelUrl(branch,index,dest,time,index);
     selectLine(branch);
-    history.replaceState(null,'',url);
+    history.replaceState(null,'',travelUrl(branch,index,dest,time,index));
     visit=from=index;to=dest;startTime=time;
     summary();stationLabel();relocate();
     visitors.blur();
-  };
+  });
 
   function startDrive(restart = false) {
     if (run && restart) {
@@ -522,6 +580,15 @@ async function start() {
     updated = true;
   }
 
+  for(const input of [power,brake]){
+    input.addEventListener('input',()=>{
+      if(!run||mode!=='driving')return;
+      run.setHandle(input===power?input.valueAsNumber:-input.valueAsNumber);
+      syncHandles(run);
+      sound.mix(run,liveTraffic,yaw);
+      updated=true;
+    });
+  }
   drive.addEventListener('click', () => startDrive());
   document.querySelector<HTMLButtonElement>('#board')!.onclick=()=>startDrive();
   pauseButton.addEventListener('click', () => pause());
@@ -605,7 +672,7 @@ async function start() {
     ()=>mode==='driving'||usesDrag,look,zoom);
 
   document.addEventListener('keydown', (event) => {
-    if (routeDialog.open || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (routeDialog.open || picker.dialog.open || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.code==='Escape'||event.key==='Escape') {
       // Native dialogs and the mixer consume Escape first. Resuming must
       // preserve the existing trip and never restart a completed service.
@@ -697,7 +764,7 @@ async function start() {
         const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 4.2 : 2.65;
         direction.set(across, -forward).clampLength(0,1).rotateAround(origin, -yaw).multiplyScalar(speed * delta);
         const pos = camera.position;
-        if(visit===manggarai){
+        if(!isLoop&&visit===manggarai){
           if(canWalk(pos.x+direction.x,pos.z))pos.x+=direction.x;
           if(canWalk(pos.x,pos.z+direction.y))pos.z+=direction.y;
         }else{
@@ -709,7 +776,7 @@ async function start() {
         pos.y = eyeHeight + (reduceMotion.matches ? 0 : Math.sin(step) * .022);
         updated = true;
       }
-    } else if (!run && visit===manggarai && camera.position.y !== eyeHeight) {
+    } else if (!run && (!isLoop&&visit===manggarai) && camera.position.y !== eyeHeight) {
       camera.position.y = eyeHeight;
       updated = true;
     }
@@ -717,6 +784,10 @@ async function start() {
     else film.settle?.();
   }
 
+  // Build the hand-modelled Bogor precinct in its native coordinate frame
+  // before activating a different alignment from a deep link.
+  selectLine(requested);
+  stationLabel();summary();
   goToSpawn();
   resize();
   draw();

@@ -1,6 +1,11 @@
 import bogor from './alignment.json';
 import nambo from './nambo.json';
 
+import cikarang from './cikarang.json';
+
+export type LineChoice=boolean|'cikarang';
+export let isLoop=false;
+export const currentLine=():LineChoice=>isLoop?'cikarang':isNambo;
 export let isNambo=new URLSearchParams(location.search).get('line')==='nambo';
 export const alignmentFor=(branch:boolean)=>branch?nambo:bogor;
 const data=bogor;
@@ -41,7 +46,22 @@ const common:Stop[] = [
   {code:'B22', name:'Citayam', z:at(20), color:0x538e93},
 ];
 
-export function itinerary(branch:boolean):Stop[]{
+// One continuous chainage around the racket. The common eastern section
+// occurs twice, once on each running line. The two visits have distinct IDs.
+const loopCodes=[26,25,24,23,22,21,20,19,18,17,16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1,15,16,17,18,19,20,21,22,23,24,25,26];
+export const loopStart=2000;
+// Projection of the Cipinang depot onto the outbound and returning tracks.
+export const depotSites=[{z:loopStart+30464,side:-1},{z:loopStart+61718,side:1}];
+export const loopStops:Stop[]=cikarang.names.map((name,i)=>({
+  name, code:'C'+String(loopCodes[i]).padStart(2,'0'),
+  // OSM stop positions at Kemayoran, Gang Sentiong and eastbound Bekasi
+  // are close to the level crossings. Keep the platform on the near side.
+  z:loopStart+cikarang.chainage[i]-([21,23].includes(i)?72:i===32?32:0),
+  color:[0x237299,0x346483,0x466d72,0x315d8a,0xaa4737][loopCodes[i]%5],
+}));
+export const passes=(stop:Stop,dir:number)=>stop.code==='C04'&&dir>0;
+export function itinerary(branch:LineChoice):Stop[]{
+  if(branch==='cikarang')return loopStops;
   const km=(i:number)=>(branch?nambo:bogor).chainage[i]-data.chainage[manggarai]+noseZ;
   return common.concat(branch?[
     {code:'B23',name:'Pondok Rajeg',z:km(21),color:0x496d72},
@@ -57,16 +77,18 @@ const mainLine=itinerary(false),spurLine=itinerary(true);
 export let stops=isNambo?spurLine:mainLine;
 const subscribers=new Set<()=>void>();
 export function onLineChange(refresh:()=>void){subscribers.add(refresh)}
-export function selectLine(branch:boolean){
-  if(branch===isNambo)return;
-  isNambo=branch;
-  stops=branch?spurLine:mainLine;
+export function selectLine(branch:LineChoice){
+  if(branch===currentLine())return;
+  isLoop=branch==='cikarang';
+  isNambo=branch===true;
+  stops=isLoop?loopStops:isNambo?spurLine:mainLine;
+  terminus=stops.length-1;
   subscribers.forEach(refresh=>refresh());
 }
 
 export const gambir = {code:'B06',name:'Gambir',z:data.gambir-data.chainage[manggarai]+noseZ,color:0x397956};
 export type Stop = {code:string;name:string;z:number;color:number};
-export const terminus = stops.length-1;
+export let terminus = stops.length-1;
 export const stopDistance = stops[manggarai+1].z - noseZ;
 
 // Stop markers refer to the driving end. Both directions must keep all

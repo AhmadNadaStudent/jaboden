@@ -4,22 +4,22 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#141916" />
-    <meta name="description" content="Jaboden — Simulator 3D KRL Commuter Line Jabodetabek (Lin Bogor: Jakarta Kota–Bogor dan Nambo) berbasis WebGL 2 & Three.js. Jelajahi peron layang Stasiun Manggarai dan kemudikan JR East seri 205 lengkap dengan jadwal GAPEKA 2026, sinyal blok, announcer KRL asli, dan SFX kabin realistis." />
+    <meta name="description" content="Jaboden — Simulator 3D KRL Commuter Line Jabodetabek (Lin Bogor dan Cikarang Loop Line) berbasis WebGL 2 & Three.js. Jelajahi peron layang Stasiun Manggarai dan kemudikan JR East seri 205 lengkap dengan jadwal GAPEKA 2026, sinyal blok, announcer KRL asli, dan SFX kabin realistis." />
     <meta name="keywords" content="Jaboden, KRL Jabodetabek, Commuter Line Bogor, Simulator Kereta 3D, WebGL Train Simulator, JR 205, Stasiun Manggarai, GAPEKA 2026, Three.js, Kereta Api Indonesia" />
     <meta name="robots" content="index, follow" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Jaboden" />
     <meta property="og:locale" content="id_ID" />
-    <meta property="og:title" content="Jaboden — Simulator KRL Jabodetabek 3D (Lin Bogor · JR 205)" />
-    <meta property="og:description" content="Jelajahi peron layang Stasiun Manggarai dan kemudikan KRL JR East seri 205 rute Jakarta Kota–Bogor dan Nambo dari pagi sampai malam dengan jadwal GAPEKA 2026, pintu otomatis, announcer KRL asli, dan audio kabin realistis." />
+    <meta property="og:title" content="Jaboden — Simulator KRL Jabodetabek 3D (Lin Bogor dan Cikarang · JR 205)" />
+    <meta property="og:description" content="Jelajahi peron layang Stasiun Manggarai dan kemudikan KRL JR East seri 205 rute Jakarta Kota–Bogor, Nambo dan Cikarang Loop Line dari pagi sampai malam dengan jadwal GAPEKA 2026, pintu otomatis, announcer KRL asli, dan audio kabin realistis." />
     <meta property="og:url" content="https://github.com/AhmadNadaStudent/jaboden" />
     <meta property="og:image" content="https://raw.githubusercontent.com/AhmadNadaStudent/jaboden/main/docs/media/hero-manggarai.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Jaboden — Simulator KRL Jabodetabek 3D" />
-    <meta name="twitter:description" content="Simulator 3D KRL Commuter Line Lin Bogor (Jakarta Kota–Bogor dan Nambo) berbasis Three.js & WebGL 2 dengan JR 205-46, GAPEKA 2026, dan audio announcer asli." />
+    <meta name="twitter:description" content="Simulator 3D KRL Commuter Line Lin Bogor (Jakarta Kota–Bogor, Nambo dan Cikarang Loop Line) berbasis Three.js & WebGL 2 dengan JR 205-46, GAPEKA 2026, dan audio announcer asli." />
     <meta name="twitter:image" content="https://raw.githubusercontent.com/AhmadNadaStudent/jaboden/main/docs/media/hero-manggarai.jpg" />
     <link rel="icon" href="data:," />
-    <title>Jaboden — Simulator KRL Jabodetabek 3D · Lin Bogor (Jakarta Kota–Bogor dan Nambo)</title>
+    <title>Jaboden — Simulator KRL Jabodetabek 3D · Lin Bogor (Jakarta Kota–Bogor, Nambo dan Cikarang Loop Line)</title>
     <link rel="license" href="/CREDITS.txt">
     <script type="application/ld+json">
       {
@@ -27,7 +27,7 @@
         "@type": "VideoGame",
         "name": "Jaboden",
         "alternateName": "Jaboden KRL Jabodetabek 3D Simulator",
-        "description": "Simulator 3D berbasis browser (WebGL 2 & Three.js) untuk menjelajahi peron layang Stasiun Manggarai dan mengemudikan KRL JR East seri 205 di Lin Bogor rute Jakarta Kota–Bogor dan Nambo lengkap dengan jadwal GAPEKA 2026 dan audio kabin realistis.",
+        "description": "Simulator 3D berbasis browser (WebGL 2 & Three.js) untuk menjelajahi peron layang Stasiun Manggarai dan mengemudikan KRL JR East seri 205 di Lin Bogor rute Jakarta Kota–Bogor, Nambo dan Cikarang Loop Line lengkap dengan jadwal GAPEKA 2026 dan audio kabin realistis.",
         "genre": ["Simulation", "Train Simulator"],
         "applicationCategory": "Game",
         "operatingSystem": "Web Browser",
@@ -42,10 +42,11 @@
       <div class="vignette" aria-hidden="true"></div>
 
       <header class="hud-top">
-        <div class="location" aria-label="Lin Bogor, Stasiun Manggarai, Jakarta Selatan">
-          <span class="line-mark" aria-hidden="true">B<span>09</span></span>
-          <label for="visit"><span>Pindah stasiun</span><select id="visit" aria-label="Pindah stasiun"></select></label>
-        </div>
+        <button type="button" class="location" id="visit" aria-haspopup="dialog" aria-controls="stations">
+          <span class="line-mark" aria-hidden="true"><b>B</b><span>09</span></span>
+          <span class="visit-copy"><small>Pindah stasiun</small><strong>Manggarai</strong></span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
         <div class="hud-actions">
           <div class="settings-menu">
             <button class="hud-button" id="settings-toggle" type="button" aria-label="Pengaturan simulator" aria-pressed="true" aria-haspopup="true" aria-expanded="false" title="Pengaturan Audio, Announcer PA, Goyangan & Kemiringan Belok">
@@ -104,6 +105,7 @@
       </section>
 
       <section id="cab-hud" hidden aria-label="Panel perjalanan">
+        <canvas id="route-map" width="396" height="296" role="img" aria-label="Peta perjalanan"></canvas>
         <div class="readout">
           <div class="speed"><strong id="speed">0</strong> km/jam</div>
           <div class="traction"><span id="gear">F</span><strong id="notch">N</strong></div>
@@ -113,19 +115,29 @@
         <div class="service-strip"><time id="clock"></time><span class="limit">Taspat <b id="taspat">80</b></span><span id="signal"></span></div>
         <div class="route-progress"><div id="progress"></div></div>
         <a class="osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
-        <div class="cab-buttons">
-          <button data-control="KeyW"><kbd>W</kbd> Tenaga</button>
+        <div class="cab-buttons" role="group" aria-label="Kontrol masinis">
+          <button data-control="KeyF"><svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11l6-6 6 6M12 6v14"/></svg><kbd>F</kbd> Maju</button>
+          <button data-control="KeyR"><svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 13l6 6 6-6M12 18V4"/></svg><kbd>R</kbd> Mundur</button>
+          <button data-control="KeyQ"><svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8l6 6v8l-6 6H8l-6-6V8z M12 7v6m0 4v.1"/></svg><kbd>Q</kbd> Darurat</button>
+          <button data-control="Space"><svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 5h10l2 14H5zM9 10h6m-6 4h6"/></svg><kbd>Spasi</kbd> Pedal</button>
+          <button data-control="KeyH"><svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10h5l8-5v14l-8-5H3zM19 9q3 3 0 6M9 15v5H6v-6"/></svg><kbd>H</kbd> Klakson</button>
+          <button data-control="KeyP" title="Putar pengumuman (Shift+P ganti gaya)"><svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6a4 4 0 0 1 8 0v6a4 4 0 0 1-8 0zM5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8"/></svg><kbd>P</kbd> PA</button>
+          <button data-control="Digit1"><svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14V6Q19 3 12 3T5 6zM5 12h14M8 17l-3 4m11-4 3 4M8 14.4h1m6 0h1M12 4v8"/></svg><kbd>1</kbd> Kabin</button>
+          <button data-control="Digit2" title="Orbit kereta · tekan lagi untuk ujung lainnya"><svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h10v11H5zM15 11l6-3v9l-6-3zM8 10h1"/></svg><kbd>2</kbd> Luar</button>
+          <button data-control="Digit3" title="Stasiun berikutnya"><svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V6h16v10H4m8 0v5M7 9h6m-6 3h10"/></svg><kbd>3</kbd> Peron</button>
+        </div>
+        <div class="handles" role="group" aria-label="Tuas masinis">
+          <div class="handle power">
+            <button data-control="KeyW"><kbd>W</kbd> Tenaga</button>
+            <input aria-label="Tuas tenaga" type="range" id="power" min="0" max="5" step="1" value="0">
+            <output for="power">P0</output>
+          </div>
+          <div class="handle brake">
+            <button data-control="KeyX"><kbd>X</kbd> Rem</button>
+            <input aria-label="Tuas rem" type="range" id="brake" min="0" max="8" step="1" value="0">
+            <output for="brake">B0</output>
+          </div>
           <button data-control="KeyS"><kbd>S</kbd> Netral</button>
-          <button data-control="KeyX"><kbd>X</kbd> Rem</button>
-          <button data-control="KeyQ"><kbd>Q</kbd> Darurat</button>
-          <button data-control="Space"><kbd>Spasi</kbd> Pedal</button>
-          <button data-control="KeyF"><kbd>F</kbd> Maju</button>
-          <button data-control="KeyR"><kbd>R</kbd> Mundur</button>
-          <button data-control="KeyH"><kbd>H</kbd> Klakson</button>
-          <button data-control="KeyP" title="Putar pengumuman (Shift+P ganti gaya)"><kbd>P</kbd> PA</button>
-          <button data-control="Digit1"><kbd>1</kbd> Kabin</button>
-          <button data-control="Digit2" title="Orbit kereta · tekan lagi untuk ujung lainnya"><kbd>2</kbd> Luar</button>
-          <button data-control="Digit3" title="Stasiun berikutnya"><kbd>3</kbd> Peron</button>
         </div>
       </section>
       <div class="crosshair" aria-hidden="true" hidden></div>
@@ -145,18 +157,34 @@
         </div>
       </footer>
 
+      <dialog id="stations" aria-labelledby="station-title">
+        <div class="picker-head">
+          <h2 id="station-title">Pindah stasiun</h2>
+          <button type="button" aria-label="Tutup">×</button>
+        </div>
+        <label class="station-search">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+          <input id="station-query" type="search" placeholder="Cari nama atau kode stasiun" aria-label="Cari nama atau kode stasiun" autocomplete="off" enterkeyhint="search"/>
+        </label>
+        <div id="line-filters" aria-label="Filter lintas">
+          <button type="button" data-filter="all">Semua</button>
+          <button type="button" data-filter="B">Lin Bogor</button>
+          <button type="button" data-filter="C">Lin Cikarang</button>
+        </div>
+        <div id="station-list"></div>
+      </dialog>
       <dialog id="routes" aria-labelledby="trip-title">
         <form method="dialog" class="route-close"><button class="hud-button" aria-label="Tutup pilihan rute">Tutup</button></form>
-        <h2 id="trip-title">Lin Bogor</h2>
-        <label class="branch">Cabang setelah Citayam<select id="branch"><option value="bogor">Bogor</option><option value="nambo">Nambo</option></select></label>
+        <h2 id="trip-title">Pilih perjalanan</h2>
+        <label class="branch">Lintas<select id="branch"><option value="bogor">Lin Bogor · Bogor</option><option value="nambo">Lin Bogor · Nambo</option><option value="cikarang">Lin Cikarang · Loop Line</option></select></label>
         <div class="presets">
           <button id="whole-line" type="button">Dari Jakarta Kota</button>
           <button id="reverse" type="button">Ke Jakarta Kota</button>
           <button id="practice" type="button">Manggarai → Tebet</button>
         </div>
         <div class="station-picker">
-          <label>Berangkat dari<select id="origin"></select></label>
-          <label>Tujuan<select id="end"></select></label>
+          <label>Berangkat dari<button type="button" id="choose-origin" aria-haspopup="dialog"></button></label><select id="origin" hidden></select>
+          <label>Tujuan<button type="button" id="choose-end" aria-haspopup="dialog"></button></label><select id="end" hidden></select>
         </div>
         <div class="station-picker service-picker"><label>Keberangkatan · GAPEKA 2026<select id="departure"></select></label></div>
         <p id="route-hint" aria-live="polite"></p>

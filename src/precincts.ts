@@ -151,7 +151,7 @@ function bogor(m:Model,z:number){
 function freight(m:Model,z:number){
   // A rake of bulk cement wagons on the outer siding.
   for(let i=0;i<12;i++){
-    const p=z+28-i*12.19,x=18.5;
+    const p=z+28-i*12.19,x=18.3;
     m.box(iron,[x,.113,p],[2.74,.31,11.96]);
     m.cylinder(sand,[x,1.53,p],2.41,10.61,[pi/2,0,0]);
     for(const d of [-4.56,-2.32,0,2.32,4.56])m.cylinder(zinc,[x,1.53,p+d],2.493,.109,[pi/2,0,0]);
@@ -163,10 +163,10 @@ function freight(m:Model,z:number){
   }
   for(let i=0;i<5;i++){
     const p=z-37-i*8;
-    m.cylinder(ivory,[29,6.2,p],7.24,16.4);
-    m.cylinder(zinc,[29,14.39,p],7.45,.259);
-    m.cylinder(trim,[29,11.46,p],7.26,1.1);
-    m.box(iron,[29,15.18,p],[1.46,.178,8.1]);
+    m.cylinder(ivory,[44,6.2,p],7.24,16.4);
+    m.cylinder(zinc,[44,14.39,p],7.45,.259);
+    m.cylinder(trim,[44,11.46,p],7.26,1.1);
+    m.box(iron,[44,15.18,p],[1.46,.178,8.1]);
   }
-  m.box(iron,[29,13.12,z-48],[1.94,2.19,41.66]);
+  m.box(iron,[44,13.12,z-48],[1.94,2.19,41.66]);
 }

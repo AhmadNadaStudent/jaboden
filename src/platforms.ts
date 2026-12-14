@@ -1,11 +1,12 @@
 import * as T from 'three';
 import {canvasTexture,Model,paint} from './model';
-import {gambir,stops,trainX,marker as stopMarker,type Stop} from './line';
+import {loopArchitecture} from './loopScene';
+import {isLoop,gambir,stops,trainX,marker as stopMarker,type Stop} from './line';
 import {parallelX,platforms,layout,platformSide} from './layout';
 import {precinct} from './precincts';
 import {yardTracks} from './junction';
 import {stationDistrict,bridgeDetails} from './district';
-import {concourse, destination, sheeting, stationFinishes, stoneFloor, tactile, terracotta} from './concourse';
+import {loopDestination,concourse, destination, sheeting, stationFinishes, stoneFloor, tactile, terracotta} from './concourse';
 import {weatherSurface,type Environment} from './surfaces';
 
 const cement=paint(0x908d85), bone=paint(0xe3e1d3), navy=paint(0x132944), yellow=paint(0xf0bb35);
@@ -27,11 +28,11 @@ function plaque(text:string,background='#102747',fg='#ffcf53'){
   });
 }
 function stationBoard(stop:Stop){
-  const i=stops.findIndex(s=>s.code===stop.code);
+  const i=stops.indexOf(stop);
   return canvasTexture(896,202,c=>{
     c.fillStyle='#efefea';c.fillRect(0,0,896,202);
     c.fillStyle='#203558';c.fillRect(0,143,896,59);
-    c.fillStyle='#b22c37';c.beginPath();c.arc(78,71,51,0,Math.PI*2);c.fill();
+    c.fillStyle=isLoop?'#126ebc':'#b22c37';c.beginPath();c.arc(78,71,51,0,Math.PI*2);c.fill();
     c.fillStyle='#fff';c.font='bold 42px Arial';c.textAlign='center';c.fillText(stop.code,78,86);
     c.fillStyle='#162f56';c.font='bold 84px Arial';
     c.fillText(stop.name.replace('Universitas','Univ.'),472,100,640);
@@ -40,7 +41,7 @@ function stationBoard(stop:Stop){
       c.lineTo(894,60+29*k);c.lineTo(815+29*k,138);c.closePath();c.fill();
     }
     c.fillStyle='#fff';c.font='32px Arial';c.textAlign='left';
-    c.fillText(stop.code===gambir.code?'KAI   •   Gambir':i>0?'← '+stops[i-1].name:'Lin Bogor',22,184,398);
+    c.fillText(stop.code===gambir.code?'KAI   •   Gambir':i>0?'← '+stops[i-1].name:isLoop?'Lin Cikarang':'Lin Bogor',22,184,398);
     c.textAlign='right';c.fillText(stop.code===gambir.code?'Kereta antarkota':stop.name==='Citayam'?'Bojong Gede / Pondok Rajeg →':stops[i+1]?stops[i+1].name+' →':'Stasiun akhir',874,184,399);
   });
 }
@@ -122,7 +123,7 @@ export function finishPlatforms(env:Environment){
 }
 export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:Environment){
   const facilities=concourse(props,stop,compact);
-  const end=stop.z,code=stop.code,n=Number(code.slice(1));
+  const end=stop.z,code=stop.code,n=isLoop?0:Number(code.slice(1));
   const kota=n===1,gmr=n===6, elevated=n>=2&&n<=8;
   const accent=paint(colors[code]??stop.color);
   if(env)weatherSurface(accent,env.aggregate);
@@ -145,15 +146,16 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
     c.font='bold 51px Arial';c.textAlign='center';
     for(let i=0;i<s.length;i++)c.fillText(s[i],50,(i+.93)*571/s.length,86);
   });
-  const post=kota||n===12||n===16||n===18?bone:elevated?accent:[11,15,17,20,21].includes(n)?steel:rail;
-  const lo=kota?-179:-166, hi=kota?47:stop.name==='Citayam'?51:62;
+  const post=['C14','C13','C10','C09','C05','C04','C26','C12','C11'].includes(code)?bone:isLoop?accent:kota||n===12||n===16||n===18?bone:elevated?accent:[11,15,17,20,21].includes(n)?steel:rail;
+  const lo=code==='C14'?-187:kota?-179:-166, hi=code==='C14'?63:kota?47:stop.name==='Citayam'?51:62;
   // Long architectural elements are segmented to follow the platform curve.
   function run(mat:T.Material,x:number,y:number,w:number,h:number,a=lo,b=hi,tilt=0){
     const total=Math.ceil((b-a)/3),step=(b-a)/total;
     for(let j=0;j<total;j++)m.box(mat,[x,y,end+a+(j+.5)*step],[w,h,step+.006],tilt?3:2,[0,0,tilt]);
   }
-  yardTracks(m,stop);
+  if(!isLoop)yardTracks(m,stop);
   const {rails}=layout(stop);
+  if(isLoop&&rails.length>=6)standingCars(m,rails.at(-1)!,end+22,7,['C21','C15','C04','C26'].includes(code));
   if(gmr)standingCars(m,rails[3],end+18,8,true);
   if(kota)standingCars(m,rails[5],end+42,9,true);
   if(n===14)standingCars(m,rails[3],end+4,8,false);
@@ -167,8 +169,8 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
   const information=(north:boolean)=>canvasTexture(512,164,c=>{
     c.fillStyle='#151b20';c.fillRect(0,0,512,164);
     c.font='bold 36px monospace';
-    c.fillStyle='#ffc650';c.fillText(gmr?'KEBERANGKATAN':'LIN BOGOR',18,53);
-    c.fillStyle='#ec9654';c.fillText(gmr?'KA ANTARKOTA':north||stop===stops.at(-1)?'JAKARTA KOTA':n<=22?'BOGOR  •  NAMBO':stops.at(-1)!.name.toUpperCase(),18,119);
+    c.fillStyle='#ffc650';c.fillText(isLoop?'LIN CIKARANG':gmr?'KEBERANGKATAN':'LIN BOGOR',18,53);
+    c.fillStyle='#ec9654';c.fillText(isLoop?loopDestination(stop,!north).toUpperCase():gmr?'KA ANTARKOTA':north||stop===stops.at(-1)?'JAKARTA KOTA':n<=22?'BOGOR  •  NAMBO':stops.at(-1)!.name.toUpperCase(),18,119,474);
     c.fillStyle='#85e2a6';c.fillText(gmr?'KAI':'KRL',418,56);
   });
   const southBoard=information(false),northBoard=information(true);
@@ -176,11 +178,12 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
     const side=island?Math.sign(trainX-x):outerSide;
     const num=destination(stop,side,label);
     const reverseNum=island?destination(stop,side,label.split(/\s*\|\s*/).reverse().join('   |   ')):num;
-    const y=stop.name==='Bogor'?5.17:stop.name==='Citayam'?4.68:kota?4.32:elevated?6.32:n===15?5.38:n===13?3.77:n===20?4.67:n===12?4.42:4.16;
-    const wing=kota?3.58:n===13?2.626:n===17?2.856:n===15?3.476:3.13;
+    const y=code==='C14'?4.39:isLoop?(rails.length>=6?5.24:rails.length>=4?4.71:4.14):stop.name==='Bogor'?5.17:stop.name==='Citayam'?4.68:kota?4.32:elevated?6.32:n===15?5.38:n===13?3.77:n===20?4.67:n===12?4.42:4.16;
+    const wing=code==='C14'?3.24:kota?3.58:n===13?2.626:n===17?2.856:n===15?3.476:3.13;
     const edges=island?[-1,1]:[side];
-    run(cement,x,-.672,5.31,1.203);
-    run(deck,x,-.052,5.35,.101);
+    const inset=code==='C14'?.175:0;
+    run(cement,x,-.672,5.31-2*inset,1.203);
+    run(deck,x,-.052,5.35-2*inset,.101);
     // A short stair and a waist-high rail close the outer end of each platform.
     const endSteps=kota||n===20||n===21||gmr;
     if(endSteps){
@@ -198,10 +201,10 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
     }
 
     for(const s of edges){
-      run(bone,x+s*2.615,-.081,.152,.189);
-      run(tactile,x+s*2.273,.012,.247,.026);
-      facilities.details(x,s,lo,hi,island);
-      run(sill,x+s*1.99,.004,.042,.016);
+      run(bone,x+s*(2.615-inset),-.081,.152,.189);
+      run(tactile,x+s*(2.273-inset),.012,.247,.026);
+      facilities.details(x-s*inset,s,lo,hi,island);
+      run(sill,x+s*(1.99-inset),.004,.042,.016);
       for(let a=lo;a<hi;a+=3){
         if(n===10||n===16||n>=21){
           for(const h of [.36,.53])m.box(steel,[x+s*2.577,-h,end+a+1.5],[.244,.057,3.01],2);
@@ -210,16 +213,16 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
         if(kota||n===10)m.box(red,[x+s*2.675,-.234,end+a+1.5],[.061,.093,2.96],2);
       }
     }
-    const roofStart=lo+3, roofEnd=kota?33:elevated?45:n===13?6:n===18?21:n===11?49:39;
+    const roofStart=lo+3, roofEnd=code==='C14'?59:kota?33:elevated?45:n===13?6:n===18?21:n===11?49:39;
     // Leave an open bay beneath the concourse for the stair flights.
     const stairway=n===15||n===19;
     const sections=stairway?[[roofStart,-117],[-74,roofEnd]]:[[roofStart,roofEnd]];
     if(!elevated)for(const [roofStart,roofEnd] of sections){
       for(const s of [-1,1]){
-        const pitch=stop.name==='Bogor'?-.141:stop.name==='Cibinong'?-.13:stop.name==='Citayam' ? .17:kota ? 0.186:n===21 ? 0.115:n===12?-.117:n===13?-.161:.065;
+        const pitch=code==='C14'?.058:isLoop?(rails.length>=6?-.145:rails.length>=4?.162:.08):stop.name==='Bogor'?-.141:stop.name==='Cibinong'?-.13:stop.name==='Citayam' ? .17:kota ? 0.186:n===21 ? 0.115:n===12?-.117:n===13?-.161:.065;
         run(sheeting,x+s*wing/2,y+pitch*wing/2,wing+.068,.105,roofStart,roofEnd,pitch*s);
         for(let k=1;k<5;k++)run(kota?sill:steel,x+s*wing*k/4,y+pitch*wing*k/4-.108,.085,.137,roofStart,roofEnd);
-        run(n===16||n===10?red:rail,x+s*wing,y+pitch*wing,.123,.184,roofStart,roofEnd);
+        run(isLoop?accent:n===16||n===10?red:rail,x+s*wing,y+pitch*wing,.123,.184,roofStart,roofEnd);
         if(n===10||n===16)run(red,x+s*1.277,y-.191,.162,.182,roofStart,roofEnd);
 
         if(n>=20)run(steel,x+s*.397,y-.289,.179,.263,roofStart,roofEnd);
@@ -243,6 +246,14 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
           run(steel,wx,2.104,.041,.044);
         }
       }
+    }
+    if(isLoop){
+      // Headboard on a separate post at the driving end. Keep both
+      // the stopping mark and the tactile edge unobstructed.
+      const px=x-side*.68,pz=end+43.4;
+      m.box(steel,[px,1.58,pz],[.1,3.14,.113],2);
+      m.box(navy,[px,2.89,pz],[3.59,.84,.11],2);
+      for(const d of [-1,1])m.sign(name,[px,2.89,pz+d*.062],[3.55,.804],d<0?Math.PI:0,true);
     }
     const pitch=kota?6.25:elevated?8:7.25;
     let index=0;
@@ -268,8 +279,8 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
             const [px,py]=pt((j+.5)*Math.PI/16);
             m.cylinder(steel,[px,py,z-.096],.034,.049,[Math.PI/2,0,0],0);
           }
-        }else m.beam(post,[x,y-1.221,z],[x+s*2.728,y-.162,z],.111);
-        if(!elevated)m.beam(post,[x,y-.194,z],[x+s*wing,y+(kota ? 0.51:n===12?-.48:n===13?-.52:.08),z],.143,.172);
+        }else m.beam(post,[x,y-1.221,z],[x+s*2.728,y-(isLoop&&rails.length>=6?.57:.162),z],.111);
+        if(!elevated)m.beam(post,[x,y-.194,z],[x+s*wing,y+(isLoop?(rails.length>=6?-.58:.06):kota ? 0.51:n===12?-.48:n===13?-.52:.08),z],.143,.172);
         if(elevated)m.beam(post,[x,y-1.61,z],[x+s*2.377,y+.25,z],.125);
       }
       m.box(steel,[x,y-.162,z],[.56,.135,.36],2);
@@ -329,8 +340,11 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
     }
   }
   facilities.finish();
-  stationDistrict(props,stop,accent,compact);
-  precinct(props,stop,accent,compact);
+  if(isLoop)loopArchitecture(m,props,stop,accent);
+  else {
+    stationDistrict(props,stop,accent,compact);
+    precinct(props,stop,accent,compact);
+  }
   const mid=trainX+2.125;
   if(elevated){
     // Open trussed shed over the elevated line with roof lights along the ridge.

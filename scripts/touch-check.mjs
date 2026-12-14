@@ -51,6 +51,17 @@ try{
  await p.waitForFunction(()=>window.state().axis[0]===0);
  await p.locator('#board').tap();
  await snap('portrait');
+ for(const [id,notch] of [['power','P5'],['brake','B8']]){
+   const box=await p.locator('#'+id).boundingBox();
+   const x=box.x+box.width/2;
+   await touch('touchStart',[x,box.y+box.height-8]);
+   await touch('touchMove',[x,box.y+box.height*.5]);await touch('touchMove',[x,box.y+6]);
+   await touch('touchEnd');
+   await p.waitForFunction(n=>document.querySelector('#notch').textContent===n,notch);
+ }
+ await p.locator('[data-control=KeyS]').tap();
+ await p.waitForFunction(()=>document.querySelector('#notch').textContent==='N');
+ console.log('Touch P5, B8, neutral OK');
  await p.locator('[data-control=Digit2]').tap();
  await p.waitForFunction(()=>window.state().cam===2);
  await touch('touchStart',[133,311],[219,311]);
@@ -81,16 +92,20 @@ try{
  await p.locator('#pause').tap();
  await p.locator('#enter').tap();
  await p.locator('#pause').tap();
- await p.locator('#visit').selectOption('n21');
+ await p.locator('#visit').tap();
+ await p.locator('#station-list [data-value="n21"]').tap();
  await p.waitForFunction(()=>window.state().end==='Nambo');
  assert.equal(await p.evaluate(()=>window.stamp),stamp);
- await p.locator('#visit').selectOption('b21');
+ await p.locator('#visit').tap();
+ await p.locator('#station-list [data-value="b21"]').tap();
  await p.waitForFunction(()=>window.state().end==='Bogor');
  assert.equal(await p.evaluate(()=>window.stamp),stamp);
  await p.locator('#route-choice').tap();
  await p.locator('#branch').selectOption('nambo');
- await p.locator('#origin').selectOption('20');
- await p.locator('#end').selectOption('23');
+ await p.locator('#choose-origin').tap();
+ await p.locator('#station-list [data-value="20"]').tap();
+ await p.locator('#choose-end').tap();
+ await p.locator('#station-list [data-value="23"]').tap();
  await p.locator('#select-route').tap();
  assert.equal(await p.evaluate(()=>window.stamp),stamp);
  await p.locator('#drive').tap();

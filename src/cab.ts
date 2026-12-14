@@ -2,7 +2,7 @@ import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Model, canvasTexture, paint } from './model';
 import type { Driving } from './driving';
-import {stops} from './line';
+import {stops,isLoop,passes} from './line';
 
 const black=paint(0x121719,.55,.07), graphite=paint(0x242e2f,.62,.13);
 const metal=paint(0x9ba5a0,.37,.57), ivory=paint(0xd6d4c0), trim=paint(0x708880,.66,.2);
@@ -321,7 +321,7 @@ export function createCab(){
       lastTrip=key;
       const c=card.image.getContext('2d')!;
       c.fillStyle='#e4ded0';c.fillRect(0,0,420,620);
-      c.fillStyle='#932536';c.font='bold 27px Arial';c.fillText('LIN BOGOR   /   205-46',24,72);
+      c.fillStyle='#932536';c.font='bold 27px Arial';c.fillText(isLoop?'LIN CIKARANG  /  205-46':'LIN BOGOR   /   205-46',24,72);
       c.fillStyle='#20282b';c.font='bold 23px Arial';c.fillText('STASIUN',93,115);c.fillText('KM',341,115);
       const first=Math.max(0,Math.min(stops.length-11,run.next-(run.direction>0?4:6)));
       const rows=stops.slice(first,first+11);
@@ -330,7 +330,7 @@ export function createCab(){
         const y=157+i*40;
         if(s===run.target){c.fillStyle='#ffc76c';c.fillRect(12,y-30,396,38)}
         c.fillStyle='#6a655c';c.fillRect(12,y-32,396,2);
-        c.fillStyle=stops.indexOf(s)<Math.min(run.origin,run.end) || stops.indexOf(s)>Math.max(run.origin,run.end)?'#868579':'#192625';c.font='bold 22px Arial';c.fillText(s.code,22,y);c.fillText(s.name,93,y,215);
+        c.fillStyle=stops.indexOf(s)<Math.min(run.origin,run.end) || stops.indexOf(s)>Math.max(run.origin,run.end)?'#868579':'#192625';c.font='bold 22px Arial';c.fillText(s.code,22,y);c.fillText(s.name+(passes(s,run.direction)?' (Ls)':''),93,y,215);
         c.fillText(((s.z-stops[0].z)/1000).toFixed(2),326,y);
       });
       card.needsUpdate=true;

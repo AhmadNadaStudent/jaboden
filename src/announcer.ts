@@ -1,4 +1,4 @@
-import { isNambo } from './line';
+import { isLoop,isNambo } from './line';
 import type { Driving } from './driving';
 
 export type AnnouncerMode = 'mixed' | 'kondektur' | 'template' | 'off';
@@ -44,6 +44,12 @@ function buildSteps(
     mode === 'kondektur' ||
     (mode === 'mixed' && (kind === 'doorOpen' || kind === 'doorClose'));
 
+  // Only use recorded clips. Never splice a Bogor station into a loop PA.
+  if(code.startsWith('C')){
+    if(kind==='doorClose')return [{clip:useKondektur?doorClosePool[variant%doorClosePool.length]:'chime-station'}];
+    if(kind==='doorOpen'&&useKondektur)return [{clip:opts.side==='left'?'kon-door-open-left':'kon-door-open-right'}];
+    return kind==='approach'?[{clip:opts.isTerminus?'chime-terminus':'chime-station'}]:[];
+  }
   // The branch names use their own recordings because they share codes.
   if(code.startsWith('ext-')){
     if(kind==='doorOpen')return useKondektur
@@ -250,7 +256,7 @@ export function createAnnouncer() {
       void playSequence([{clip:'kon-transit-citayam'}]);
       return;
     }
-    const id=run.next>=20?'ext-'+run.target.name.toLowerCase().replaceAll(' ','-'):run.target.code;
+    const id=isLoop?(run.target.code==='C13'?'B09':run.target.code):run.next>=20?'ext-'+run.target.name.toLowerCase().replaceAll(' ','-'):run.target.code;
     const steps = buildSteps(kind, mode, id, {
       isTerminus: run.next === run.end,
       side: run.doorSide > 0 ? 'left' : 'right',

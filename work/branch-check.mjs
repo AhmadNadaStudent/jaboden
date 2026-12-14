@@ -9,6 +9,10 @@ p.setDefaultTimeout(85000);
 const errors=[];
 p.on('pageerror',e=>{errors.push(e.message);console.log(e.message)});
 p.on('console',e=>{if(e.type()==='error'||e.text().includes('gagal')){errors.push(e.text());console.log(e.text().slice(0,500))}});
+const visit=async id=>{
+  await p.locator('#visit').click();
+  await p.locator('#station-list [data-value="'+id+'"]').click();
+};
 const shot=async name=>p.screenshot({path:'work/jab-'+name+'.png'});
 try{
   await p.route('**/work/check-empty.html*',r=>r.fulfill({contentType:'text/html',body:'<link rel="icon" href="data:,">'}));
@@ -202,12 +206,15 @@ try{
     });
     await p.goto(base+'/');
     await p.locator('#drive:enabled').waitFor();
-    assert.equal(await p.locator('#visit').inputValue(),'b7');
+    assert.equal(await p.locator('#visit').getAttribute('value'),'b7');
     await shot('start');
     if(process.argv.includes('--all-stations')){
-      const options=await p.locator('#visit option').evaluateAll(items=>items.map(e=>[e.value,e.textContent]));
+      await p.locator('#visit').click();
+      const options=await p.locator('#station-list button').evaluateAll(items=>items.map(e=>[e.dataset.value,e.querySelector('span').textContent]));
+      assert.equal(options.length,53);
+      await p.keyboard.press('Escape');
       for(const [value,label] of options){
-        await p.locator('#visit').selectOption(value);
+        await visit(value);
         if(value==='n21')await p.waitForURL(/line=nambo/);
         await p.locator('#drive:enabled').waitFor();
         await p.waitForFunction(s=>document.querySelector('#viewport').getAttribute('aria-label')==='Peron '+s,label);
@@ -219,7 +226,7 @@ try{
     }
     await p.locator('#route-choice').click();await shot('route');
     await p.locator('.route-close button').click();
-    await p.locator('#visit').selectOption('b23');await shot('bogor');
+    await visit('b23');await shot('bogor');
     await p.locator('#drive').click();
     const mode=()=>p.locator('#experience').getAttribute('data-mode');
     await p.locator('#settings-toggle').click();
@@ -245,7 +252,7 @@ try{
     await p.locator('#drive:enabled').waitFor();await shot('nambo');
     await p.setViewportSize({width:385,height:800});await shot('mobile');
     await p.locator('#route-choice').click();await shot('mobileroute');
-    assert.equal(await p.locator('#visit option').count(),27);
+    assert.equal(await p.locator('#origin option').count(),24);
     await p.locator('#whole-line').click();assert.equal(await p.locator('#stops li').count(),24);
     await p.locator('#select-route').click();await p.locator('#drive').click();
     await p.waitForFunction(()=>window.rig().origin===0&&window.rig().end===23);

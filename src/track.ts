@@ -1,8 +1,8 @@
 import * as T from 'three';
 import { Model, paint } from './model';
-import { isNambo, trainX, span, southJoin, stops, gambir } from './line';
+import { depotSites,isLoop,isNambo, trainX, span, southJoin, stops, gambir } from './line';
 import {byCrossing} from './crossings';
-import {doubleTrack,parallelX,ease,inFork,branchStart} from './layout';
+import {loopSection,doubleTrack,parallelX,ease,inFork,branchStart} from './layout';
 import type { Environment } from './surfaces';
 
 export const joint = southJoin;
@@ -49,7 +49,7 @@ function strip(m:Model, mat:T.Material, ax:number, bx:number, a:number, b:number
   m.box(mat,[(ax+bx)/2,y,(a+b)/2],[w,h,Math.hypot(b-a,bx-ax)+.008],shadow,[0,tilt,0]);
 }
 
-export function track(m:Model,x:number,from:number,to:number,alignment?:(z:number)=>number, spur=false) {
+export function track(m:Model,x:number,from:number,to:number,alignment?:(z:number)=>number, spur=false,electrified=true) {
   const distant=x < 0 || spur;
   const pos=alignment??((v:number)=>centre(x,v));
   const step=3;
@@ -64,7 +64,7 @@ export function track(m:Model,x:number,from:number,to:number,alignment?:(z:numbe
       strip(m,steel,ax+dx,bx+dx,a,b,spur?-.590:-.593,.096,.047);
       strip(m,web,ax+dx,bx+dx,a,b,-.712,.152,.024);
     }
-    for (const y of [6.13,6.67]) strip(m,wire,ax,bx,a,b,y,.024,.024,0);
+    if(electrified)for (const y of [6.13,6.67]) strip(m,wire,ax,bx,a,b,y,.024,.024,0);
   }
   // Global sleeper spacing avoids a pair of ties or a missing sleeper at a join.
   for(let i=Math.ceil(from/.63);i<to/.63;i++){
@@ -77,7 +77,7 @@ export function track(m:Model,x:number,from:number,to:number,alignment?:(z:numbe
         m.box(web,[dx+s*.535+d,-.692,z-s*.535*angle],[.048,.06,.093],2,[0,angle,0]);
     }
   }
-  for(let z=from;z<to;z+=4.5) {
+  if(electrified)for(let z=from;z<to;z+=4.5) {
     const dx=pos(z);
     m.beam(wire,[dx,6.13,z],[dx,6.67,z+.28],.022,.022,0);
   }
@@ -86,6 +86,10 @@ export function track(m:Model,x:number,from:number,to:number,alignment?:(z:numbe
 // Boundaries depend on the world chainage, never on whether a 108 m
 // chunk merely touches a platform. Widen *before* each turnout or ramp.
 export function limitsAt(z:number,branch=isNambo) {
+  if(isLoop){
+    const {left,right}=loopSection(z);
+    return [left,right];
+  }
   let left=trainX-2.34, right=secondX+2.34;
   if(branch&&z>branchStart)right-=4.25*ease(z,branchStart+35,branchStart+148);
   const widen=(l:number,r:number,d:number,a:number,b:number,t:number)=>{
@@ -101,7 +105,8 @@ export function limitsAt(z:number,branch=isNambo) {
     else if(s===stops[18])widen(-2.21,25.64,d,-310,217,82);
     else if(s===stops[19])widen(1.9,29.81,d,-343,231,80);
     else if(s.name==='Bogor')widen(-1.62,56.22,d,-406,102,60);
-    else if(s.name==='Nambo'||s.name==='Citayam')widen(-1.62,25.64,d,-304,222,87);
+    else if(s.name==='Nambo')widen(-1.62,38.12,d,-414,104,72);
+    else if(s.name==='Bojong Gede'||s.name==='Cilebut')widen(-1.62,21.54,d,-178,78,84);
     else widen(-1.62,16.97,d,-168,65,32);
   }
   widen(trainX-2.34,secondX+7.35,z,-244,116,44);
@@ -124,6 +129,7 @@ export function viaduct(m:Model,from:number,to:number,inside:boolean,ground=fals
     if(inside||ground&&byCrossing(z+1.5,5.3))continue;
     for(const [ax,bx] of [[x0,x1],[x2,x3]]){
       // Leave the inside of the Y free of fences on both approaches.
+      if(isLoop&&depotSites.some(site=>Math.abs(site.z-z)<384&&(site.side<0?ax===x0:ax===x2)))continue;
       if(inFork(z)&&(branch?ax===x0:ax===x2))continue;
       strip(m,slab,ax,bx,a,b,ground?-.45:-.44,.24,ground?2.93:1.46);
       strip(m,trim,ax,bx,a,b,ground?1.055:.305,.292,.079);

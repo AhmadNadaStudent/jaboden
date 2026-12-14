@@ -1,20 +1,23 @@
 import * as T from 'three';
 import {parallelX,branchStart,branchClear,crossingOffset,ease} from './layout';
-import {alignmentFor,itinerary,isNambo} from './line';
-import { stops, gambir, trainX, noseZ, manggarai } from './line';
+import cikarang from './cikarang.json';
+import {isLoop,loopStart,alignmentFor,itinerary,isNambo} from './line';
+import { gambir, trainX, noseZ, manggarai } from './line';
 
 // Source chainage and coordinates are in metres along relation 16877210.
 // Altitude is a separate estimate. The public 13 m figure is for Manggarai
 // station, so allow another 9 m here for the elevated Bogor platforms.
-const start=Math.floor(stops[0].z/2)*2-900;
-function buildAlignment(branch:boolean){
-  const data=alignmentFor(branch);
+const start=Math.floor(itinerary(false)[0].z/2)*2-900;
+function buildAlignment(branch:boolean|'cikarang',bearing=0){
+  const loop=branch==='cikarang';
+  const data=loop?cikarang:alignmentFor(branch);
   const stations=itinerary(branch);
-  const stationLevels=[4,13,14,15,15,17,20,22,17,13,26,37,36,44,57,57,74,74,93,93,120,...(branch?[121,155,138]:[143,169,246])];
+  // Representative heights above sea level, not a survey of the rail head.
+  const stationLevels=loop?[18,18,19,19,19,19,18,18,11,11,10,16,26,13,6,6,9,9,3,3,5,4,4.7,7,10,14,16,10,11,11,18,18,19,19,19,19,18,18]:[4,13,14,15,15,17,20,22,17,13,26,37,36,44,57,57,74,74,93,93,120,...(branch?[121,155,220]:[140,171,246])];
   const heights=stations.map((s,i)=>({at:s.z,h:stationLevels[i]}));
-  heights.splice(5,0,{at:gambir.z,h:16});
+  if(!loop)heights.splice(5,0,{at:gambir.z,h:16});
   // Both leads lie on the same formation at the crossover.
-  heights.splice(22,0,{at:stations[20].z+550,h:120});
+  if(!loop)heights.splice(22,0,{at:stations[20].z+550,h:120});
   function elevation(z:number) {
     let last=heights[0];
     for(let i=1;i<heights.length;i++){
@@ -30,7 +33,7 @@ function buildAlignment(branch:boolean){
 
   const points=data.geometry;
   function measured(z:number) {
-    const d=z+data.chainage[manggarai]-noseZ;
+    const d=loop?z-loopStart:z+data.chainage[manggarai]-noseZ;
     let a=0,b=points.length-1;
     while(b-a>1) {
       const mid=(a+b)>>1;
@@ -41,7 +44,7 @@ function buildAlignment(branch:boolean){
       T.MathUtils.lerp(points[a][2],points[b][2],t));
   }
   const initial=measured(70).sub(measured(-130));
-  const azimuth=Math.atan2(initial.x,initial.y);
+  const azimuth=loop?bearing:Math.atan2(initial.x,initial.y);
 
   const end=stations[stations.length-1].z+1000;
   const samples:T.Vector3[]=[];
@@ -49,7 +52,7 @@ function buildAlignment(branch:boolean){
   for(let z=start;z<=end;z+=2) {
     const direction=measured(z+19).sub(measured(z-19)).normalize().rotateAround(new T.Vector2(),azimuth);
     // The hand-built platform and its joins are straight; ease into the survey line.
-    direction.lerp(new T.Vector2(0,1),1-T.MathUtils.smoothstep(Math.abs(z+64),184,298)).normalize();
+    if(!loop)direction.lerp(new T.Vector2(0,1),1-T.MathUtils.smoothstep(Math.abs(z+64),184,298)).normalize();
     east.addScaledVector(direction,2);
     samples.push(new T.Vector3(east.x,elevation(z)-22,east.y));
   }
@@ -59,7 +62,7 @@ function buildAlignment(branch:boolean){
 }
 // Both survey polylines are ready on first load. Selecting a service just
 // changes which frame drives the camera, the train and the streaming scenery.
-const main=buildAlignment(false),spur=buildAlignment(true);
+const main=buildAlignment(false),spur=buildAlignment(true),loop=buildAlignment('cikarang',main.azimuth);
 // Smooth the surveyed crossover against the other track. This avoids
 // zig-zags between closely spaced switch nodes and keeps the toe coincident.
 for(let i=0;i<spur.samples.length;i++){
@@ -75,9 +78,9 @@ for(let i=0;i<spur.samples.length;i++){
   spur.samples[i].lerp(crossover,1-ease(z,branchClear,branchClear+158));
 }
 export const azimuth=main.azimuth;
-export const elevation=(z:number)=>(isNambo?spur:main).elevation(z);
+export const elevation=(z:number)=>(isLoop?loop:isNambo?spur:main).elevation(z);
 export function locationAt(z:number,out=new T.Vector3(),branch=isNambo){
-  const samples=(branch?spur:main).samples;
+  const samples=(isLoop?loop:branch?spur:main).samples;
   const k=T.MathUtils.clamp((z-start)/2,0,samples.length-1.001),i=Math.floor(k);
   return out.lerpVectors(samples[i],samples[i+1],k-i);
 }

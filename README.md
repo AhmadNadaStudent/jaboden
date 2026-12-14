@@ -3,7 +3,7 @@
 # 🚆 Jaboden
 
 **Simulator KRL Jabodetabek 3D Berbasis Web (WebGL 2 · Three.js)**
-*Lin Bogor: Jakarta Kota ↔ Bogor / Nambo · JR East Seri 205-46 · Peron Layang Manggarai · GAPEKA 2026*
+*Lin Bogor · Lin Cikarang Loop Line · JR East Seri 205-46 · Peron Layang Manggarai · GAPEKA 2026*
 
 [![Three.js](https://img.shields.io/badge/Three.js-0.182-000000?logo=threedotjs&logoColor=white)](https://threejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -20,9 +20,9 @@
 
 ---
 
-**Jaboden** adalah simulasi 3D berbasis browser untuk menjelajahi peron layang 11–12 **Stasiun Manggarai** dan mengemudikan rangkaian delapan kereta **KRL Commuter Line JR East Seri 205 (205-46)** di **Lin Bogor** koridor **Jakarta Kota – Bogor dan Nambo** dalam dua arah dengan pencahayaan yang mengikuti waktu perjalanan. Dibangun menggunakan **Three.js**, **TypeScript**, dan **Vite** tanpa perlu instalasi engine tambahan.
+**Jaboden** adalah simulasi 3D berbasis browser untuk menjelajahi peron layang 11–12 **Stasiun Manggarai** dan mengemudikan rangkaian delapan kereta **KRL Commuter Line JR East Seri 205 (205-46)** di **Lin Bogor** dan **Lin Cikarang** dalam dua arah dengan pencahayaan yang mengikuti waktu perjalanan. Dibangun menggunakan **Three.js**, **TypeScript**, dan **Vite** tanpa perlu instalasi engine tambahan.
 
-> **English Summary:** *Jaboden* is an interactive 3D WebGL 2 KRL Jabodetabek (Jakarta Commuter Line — Bogor Line) train simulator and Manggarai elevated station walkthrough built with Three.js, TypeScript, and Vite. Drive an 8-car JR East Series 205 EMU across 27 selectable stations (Jakarta Kota ↔ Bogor / Nambo) with GAPEKA 2026 timetables, live opposing traffic, three-aspect block signaling, automatic platform-side doors, authentic bilingual PA/conductor announcements, and realistic cab & traction audio.
+> **English Summary:** *Jaboden* is an interactive 3D WebGL 2 KRL Jabodetabek (Jakarta Commuter Line) train simulator and Manggarai elevated station walkthrough built with Three.js, TypeScript, and Vite. Drive an 8-car JR East Series 205 EMU across 53 selectable platform scenes on the Bogor and Cikarang lines with GAPEKA 2026 timetables, live opposing traffic, three-aspect block signaling, automatic platform-side doors, authentic bilingual PA/conductor announcements, and realistic cab & traction audio.
 
 ---
 
@@ -56,7 +56,7 @@ Kedua rekaman menampilkan perjalanan menuju Jayakarta dari kamera luar dan kabin
 ## ✨ Fitur Utama
 
 - **Dua cabang Lin Bogor** mengikuti geometri horizontal OpenStreetMap hingga Bogor (54,62 km) dan Nambo (50,77 km). Masing-masing memiliki 24 pemberhentian dari Jakarta Kota. KRL melintasi Gambir tanpa berhenti. [Catatan visual](STATIONS.md) menjelaskan penyederhanaan model.
-- Pilih **Pindah stasiun** di kiri atas untuk langsung mengunjungi peron. Manggarai menjadi titik awal saat membuka alamat utama. Klik nama rute untuk memilih cabang, arah, dan jadwal. Berganti cabang memuat ulang pemandangan dengan pilihan baru.
+- Pilih **Pindah stasiun** di kiri atas. Cari nama atau kode stasiun dan gunakan filter lintas. Manggarai menjadi titik awal saat membuka alamat utama. Klik nama rute untuk memilih cabang, arah, dan jadwal. Lintas bisa diganti tanpa memuat ulang halaman.
 - **Kabin 3D & Rangkaian JR East Seri 205-46 (8 Kereta)** — Speedometer dan manometer rem analog (`MR / BC`), tuas *master controller* (`P1–P5`, `N`, `B1–B8`, `EB`), lampu indikator, *duty card* dinamis, radio KA, serta **animasi pintu geser otomatis sesuai sisi peron (kiri/kanan)**.
 - **Jadwal GAPEKA 2026 & Lalu Lintas KRL Dinamis** — 354 perjalanan KRL lokal di sepur sebelah mengikuti jam simulasi WIB, sistem sinyal blok 3 aspek (Merah / Kuning / Hijau), batas kecepatan (*taspat*) 80 km/jam, dan mode langsir mundur 10 km/jam.
 - **Dinamika Gerak Realistis (Goyangan & Kemiringan Belok)** — Simulasi goyangan suspensi bogie (*train sway*), sentakan wesel, anggukan rem/akselerasi, serta kemiringan rel otomatis ke dalam tikungan (*curve banking / cant*) pada kabin dan seluruh rangkaian 8 kereta, yang intensitasnya bisa diatur bebas (`0%–150%`) lewat menu **Pengaturan**.
@@ -127,6 +127,18 @@ Rute Bogor dan Nambo dapat dipilih tanpa memuat ulang halaman. Percabangan selat
 
 ## 🗺️ Koridor & Stasiun
 
+### Lin Cikarang Loop Line
+
+Buka pemilih perjalanan lalu pilih **Lin Cikarang · Loop Line**. Gunakan **Via Manggarai** atau **Via Pasar Senen** untuk satu putaran Cikarang–Cikarang. Pada ruas timur yang dilalui dua kali, keterangan sisi di pemilih membedakan posisi dalam putaran.
+
+- Satu putaran mengikuti sekitar **92,18 km** geometri [OSM](https://www.openstreetmap.org/relation/15094545). Ada 26 stasiun berbeda. Pasar Senen hanya melayani arah Kemayoran dalam pola ini.
+- Ada 79 pasangan perjalanan dari [GAPEKA Jawa 2026](https://djka.kemenhub.go.id/uploads/202611/KP%20DJKA%20116%20TAHUN%202026%20GAPEKA%20JAWA.pdf), termasuk 11 putaran penuh dari Cikarang. Waktu perhentian tanpa angka menit diestimasi berdasarkan jarak. Ini bukan jadwal langsung. Lihat juga [jadwal Cikarang di 168Railway](https://www.168railway.com/gapeka-2026/krl/stasiun/cikarang).
+- Palang muncul di 26 titik sepanjang putaran, termasuk kunjungan ulang ke perlintasan ruas timur. Posisi sinyal, wesel, tinggi rel, lingkungan, waktu palang dan tata bangunan merupakan pendekatan. [Catatan per stasiun](STATIONS.md#perbandingan-lin-cikarang) merinci sumber dan perbedaan.
+- Peta masinis mengikuti arah jalan kereta. Panah kuning menunjukkan utara, garis kuning melintang menunjukkan perlintasan. Geser tuas tenaga dan rem atau gunakan tombol dan pintasan yang tersedia.
+- Lintas ini masih memakai rangkaian delapan kereta yang sama. Pengumuman di stasiun tanpa rekaman nama memakai bunyi tanda serta rekaman pintu.
+
+### Lin Bogor
+
 Hentikan rangkaian dalam jarak **±8 meter** dari penanda 8 kereta di setiap peron. Pintu di sisi peron akan membuka dan menutup otomatis selama waktu berhenti (*dwell*) 25 detik di stasiun antara, lalu berhenti penuh di stasiun tujuan akhir.
 
 <details>
@@ -171,6 +183,7 @@ Jalankan `npm run dev` dan buka terminal kedua di direktori proyek. Tes mengguna
 
 - `npm run build` memeriksa TypeScript dan membuat bundel produksi.
 - `npm test -- --logic` memeriksa kedua arah, jadwal, penanda berhenti, pintu, posisi matahari, batas dinding, dan Web Audio.
+- `node scripts/loop-check.mjs` memeriksa geometri, kompas, palang, pintu, kendali, dan pemberhentian kedua arah Cikarang.
 - `npm test` juga menguji antarmuka di desktop dan ponsel.
 - `node scripts/touch-check.mjs` menguji analog, zoom, kamera ekor, perpindahan rute tanpa muat ulang, dan tampilan simpang lewat emulasi sentuh Chrome.
 - `npm test -- --all-stations` menambahkan kunjungan ke setiap peron dan menyimpan screenshot di `work/`.
@@ -183,7 +196,7 @@ Jalankan `npm run dev` dan buka terminal kedua di direktori proyek. Tes mengguna
 | **Bahasa & Bundler** | TypeScript 5.9 + Vite 7 |
 | **Audio Engine** | Web Audio API (`src/audio.ts`, `src/announcer.ts`, `src/sfx.ts`) |
 | **Geometri & Elevasi Lintasan** | OpenStreetMap (`relation/16877210` dan `relation/16877211`, ODbL 1.0) dan estimasi elevasi |
-| **Jadwal Operasional** | GAPEKA Jawa 2026 (`src/timetable.json`, 354 perjalanan Lin Bogor) |
+| **Jadwal Operasional** | GAPEKA Jawa 2026 (`src/timetable.json`, 354 perjalanan Lin Bogor) dan `src/timetable-cikarang.json` |
 
 ---
 
