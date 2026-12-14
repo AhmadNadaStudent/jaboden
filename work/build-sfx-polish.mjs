@@ -99,120 +99,38 @@ function filterSeamlessLoop(rawSamples, af, destPath, isMp3 = false) {
 }
 
 // =========================================================================
-// 1) POLISHED KAI WESTMINSTER CHIME + SEAMLESS STATION AMBIENCE (station.mp3)
+// 1) POLISHED ORIGINAL KAI WESTMINSTER STATION LOOP (SFX/station.mp3)
+// Keeps 100% of the real Duren Kalibata recording, trimming only the cut-off
+// fragment (0.0-2.75s) and crossfading the quiet ambience edges for seamless loop.
 // =========================================================================
 function buildStationWestminster() {
-  // Keep a backup of the original station.mp3 in tmp so re-running never degrades
   const stationPath = path.join(sfxDir, 'station.mp3');
-  const origRaw = readMonoWav(stationPath);
-
-  // Build a clean 22.0s seamless twilight platform ambience bed:
-  // Use low-passed/gentle station air bed from station.mp3 (removing the chopped mid-high chime notes)
-  // so we preserve authentic Duren Kalibata open-air platform texture with ZERO abrupt seam!
-  const ambIn = path.join(tmpDir, 'amb_in.wav');
-  writeMonoWav(ambIn, origRaw);
-  const ambClean = path.join(tmpDir, 'amb_clean.wav');
-  // Gentle lowpass below 420Hz removes all old chopped chime harmonics while keeping warm outdoor platform air
+  const src = readMonoWav(stationPath);
+  if (src.length < Math.floor(15.5 * sr)) {
+    console.log('SFX/station.mp3 already trimmed/polished; skipping re-trim.');
+    return;
+  }
+  const a = Math.floor(2.75 * sr);
+  const b = Math.floor(15.55 * sr);
+  const xfade = Math.floor(1.0 * sr);
+  const outLen = (b - a) - xfade;
+  const out = new Float32Array(outLen);
+  for (let i = 0; i < outLen; i++) out[i] = src[a + xfade + i];
+  for (let i = 0; i < xfade; i++) {
+    const g = 0.5 - 0.5 * Math.cos((Math.PI * i) / xfade);
+    const idx = outLen - xfade + i;
+    out[idx] = out[idx] * (1 - g) + src[a + i] * g;
+  }
+  const tmpWav = path.join(tmpDir, 'station_polished.wav');
+  const tmpMp3 = path.join(tmpDir, 'station_polished.mp3');
+  writeMonoWav(tmpWav, out);
   ffmpeg([
-    '-i', ambIn,
-    '-af', 'highpass=f=65,lowpass=f=420:poles=2,volume=1.15',
-    '-ar', String(sr), '-ac', '1', '-sample_fmt', 's16', ambClean,
+    '-i', tmpWav,
+    '-af', 'highpass=f=55,equalizer=f=1400:t=q:w=1.2:g=1.5',
+    '-ar', '44100', '-ac', '1', '-b:a', '128k', tmpMp3,
   ]);
-  const ambSrc = readMonoWav(ambClean);
-
-  const loopSec = 22.0;
-  const total = Math.floor(loopSec * sr);
-  const bed = new Float32Array(total);
-  const xfade = Math.floor(2.2 * sr);
-  const chunkLen = Math.min(ambSrc.length - xfade, Math.floor(11.0 * sr));
-  // Tile seamlessly with equal-power crossfade across the entire 22s buffer (including wraparound!)
-  for (let i = 0; i < total; i++) {
-    const a = ambSrc[i % chunkLen];
-    const b = ambSrc[(i + Math.floor(chunkLen / 2)) % chunkLen];
-    const phase = (i % chunkLen) / chunkLen;
-    const w = 0.5 - 0.5 * Math.cos(2 * Math.PI * phase);
-    bed[i] = a * (1 - w * 0.45) + b * (w * 0.45);
-  }
-  // Wrap-smooth boundary (0.8s circular crossfade)
-  const wrapLen = Math.floor(0.8 * sr);
-  for (let i = 0; i < wrapLen; i++) {
-    const t = i / wrapLen;
-    const g = 0.5 - 0.5 * Math.cos(Math.PI * t);
-    const tail = bed[total - wrapLen + i];
-    bed[i] = bed[i] * g + tail * (1 - g);
-  }
-
-  // Synthesize COMPLETE, UN-CHOPPED KAI Commuter Station Westminster Quarters Chime (F Major)
-  // Iconic Indonesian KAI / KRL station arrival/platform melody:
-  // Bar 1: A5 - G5 - F5 - C5 (hold)
-  // Bar 2: F5 - G5 - A5 - F5 (hold)
-  // Bar 3: A5 - F5 - G5 - C5 (hold)
-  // Bar 4: C5 - G5 - A5 - F5 (long final cadence)
-  const C5 = 523.25, F5 = 698.46, G5 = 783.99, A5 = 880.00;
-  const step = 0.64;
-  const barGap = 0.72;
-  const phrases = [
-    [A5, G5, F5, C5],
-    [F5, G5, A5, F5],
-    [A5, F5, G5, C5],
-    [C5, G5, A5, F5],
-  ];
-
-  const chime = new Float32Array(total);
-  let cursor = 1.35; // starts cleanly after 1.35s of platform air
-  for (let p = 0; p < phrases.length; p++) {
-    const notes = phrases[p];
-    for (let k = 0; k < notes.length; k++) {
-      const freq = notes[k];
-      const isLastInBar = k === 3;
-      const isFinalNote = p === 3 && k === 3;
-      const dur = isFinalNote ? 3.2 : isLastInBar ? 1.85 : 1.15;
-      const gain = isFinalNote ? 0.34 : isLastInBar ? 0.31 : 0.28;
-      const i0 = Math.floor(cursor * sr);
-      const len = Math.floor(dur * sr);
-      for (let i = 0; i < len && i0 + i < total; i++) {
-        const t = i / sr;
-        // Warm electric chime / celesta bell struck softly through PA horn
-        const attack = Math.min(1, t / 0.016);
-        const strike = Math.sin(2 * Math.PI * freq * 3.98 * t) * Math.exp(-t * 36) * 0.07;
-        const body =
-          Math.sin(2 * Math.PI * freq * t) * Math.exp(-t * (isFinalNote ? 1.45 : 2.15)) * 0.76 +
-          Math.sin(2 * Math.PI * freq * 2.0 * t) * Math.exp(-t * 4.2) * 0.19 +
-          Math.sin(2 * Math.PI * freq * 3.0 * t) * Math.exp(-t * 7.8) * 0.06 +
-          Math.sin(2 * Math.PI * freq * 0.5 * t) * Math.exp(-t * 3.2) * 0.04;
-        const tail = i > len - Math.floor(0.1 * sr) ? (len - i) / Math.floor(0.1 * sr) : 1;
-        chime[i0 + i] += (body + strike) * attack * tail * gain;
-      }
-      cursor += isLastInBar ? step + barGap : step;
-    }
-  }
-
-  // Filter chime through authentic elevated-platform PA horn speaker + open-air canopy reverb
-  const chimeRaw = path.join(tmpDir, 'chime_raw.wav');
-  const chimePa = path.join(tmpDir, 'chime_pa.wav');
-  writeMonoWav(chimeRaw, chime);
-  ffmpeg([
-    '-i', chimeRaw,
-    '-af', 'highpass=f=320:poles=2,lowpass=f=4800:poles=2,equalizer=f=1450:t=q:w=1.3:g=2.8,aecho=0.82:0.78:72|154|265|395:0.32|0.22|0.14|0.08,volume=0.88',
-    '-ar', String(sr), '-ac', '1', '-sample_fmt', 's16', chimePa,
-  ]);
-  const chimeProcessed = readMonoWav(chimePa);
-
-  const mixed = new Float32Array(total);
-  for (let i = 0; i < total; i++) {
-    const c = i < chimeProcessed.length ? chimeProcessed[i] : 0;
-    mixed[i] = Math.tanh((bed[i] * 0.58 + c * 0.92) * 0.94);
-  }
-  filterSeamlessLoop(mixed, 'loudnorm=I=-19:TP=-2.0:LRA=8', stationPath, true);
-
-  // Also smooth the edges of departure.mp3 (50ms fade-in + 350ms natural fade-out so it never clips)
-  const depPath = path.join(sfxDir, 'departure.mp3');
-  const depDur = Number(execFileSync('ffprobe', ['-hide_banner', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', depPath]).toString().trim());
-  const depOut = path.join(tmpDir, 'departure_out.mp3');
-  const fadeOutStart = Math.max(0.5, depDur - 0.38).toFixed(3);
-  ffmpeg(['-i', depPath, '-af', `afade=t=in:st=0:d=0.05,afade=t=out:st=${fadeOutStart}:d=0.35`, '-ar', '44100', '-ac', '1', '-b:a', '128k', depOut]);
-  writeOut(depOut, depPath);
-  console.log(`Polished SFX/station.mp3 (${loopSec}s complete KAI Westminster loop) & smoothed SFX/departure.mp3`);
+  writeOut(tmpMp3, stationPath);
+  console.log(`Polished original SFX/station.mp3 (${(outLen / sr).toFixed(2)}s seamless real loop)`);
 }
 
 // =========================================================================

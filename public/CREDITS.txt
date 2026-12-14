@@ -25,7 +25,7 @@ https://commons.wikimedia.org/wiki/File:KA_Commuter_Jabodetabek_Train,_Duren_Kal
 Lisensi asli dan adaptasi CC BY-SA 4.0
 https://creativecommons.org/licenses/by-sa/4.0/
 Klip dipotong, disesuaikan volumenya dan dikonversi ke MP3.
-station.mp3 (dipoles dengan melodi Westminster KAI lengkap tanpa terpotong + suasana peron mulus) dan departure.mp3 (59,35–71,55 dtk, diperhalus fade-in/out).
+station.mp3 (rekaman asli Duren Kalibata, dipangkas bagian terpotong di awal dan disambung crossfade 1 dtk agar loop mulus) dan departure.mp3 (59,35–71,55 dtk).
 Nomor kereta pada rekaman tidak dipastikan.
 
 SFX tambahan (berpapasan & palang pintu JPL)
