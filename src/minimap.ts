@@ -72,7 +72,7 @@ export function routeMap(canvas:HTMLCanvasElement){
     }
     for(const train of traffic){
       const [x,y]=project(train.front);
-      dot(x-6,y,3.6,gold,ink);
+      dot(x+(train.right?7:-7),y,train.stock?4.5:3.6,train.stock?'#ff8d51':gold,ink);
     }
     dot(ox,oy,13,'#2e94ff88','#9cdbff60');
     c.beginPath();c.moveTo(ox,oy-11);c.lineTo(ox+7,oy+7);c.lineTo(ox,oy+4);c.lineTo(ox-7,oy+7);c.closePath();

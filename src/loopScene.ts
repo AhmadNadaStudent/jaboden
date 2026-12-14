@@ -8,6 +8,7 @@ import {waysideLamp} from './night';
 import {catenary,foliage} from './details';
 import {byCrossing} from './crossings';
 import {bend} from './geometry';
+import {intercityX} from './intercity';
 
 const concrete=paint(0xb2b2a8),frame=paint(0x495766),ceramic=paint(0xe4e2d5);
 const glass=paint(0x375c70,.23,.26),roof=paint(0x8995a0,.47,.36),red=paint(0xab3832);
@@ -178,6 +179,12 @@ export function loopScenery(alongLine:Neighborhood){
           start=a+3;
         }
       }
+    }
+    // Connect the inner express track to the far running line at each throat.
+    for(const i of [5,11,26,32]){
+      const z=stops[i].z,enter=i===5||i===26,dir=i<=11?-1:1;
+      const a=Math.max(at,z+(enter?-379:164)),b=Math.min(end,z+(enter?-269:269));
+      if(b>a)track(m,intercityX(a,dir),a,b,t=>intercityX(t,dir),true);
     }
     for(let z=at;z<end;z+=18){
       if(!byCrossing(z,5)){

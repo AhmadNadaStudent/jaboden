@@ -14,7 +14,7 @@ const bands=[15,35,60,80];
 const envClips=new Set<Clip>(['crossingBell','crossingTetot','crossingPulse','station','envStation','envCity','ambCabin','ambPlatform']);
 const storageKey='jaboden.audio.v2';
 
-export type OpposingTrain={id?:string;front:number;dir:number};
+export type OpposingTrain=import('./crossings').Movement & {id?:string};
 export type AudioChannel='master'|'sfx'|'env'|'announcer'|'ads';
 export type AudioMix=Record<AudioChannel,number>;
 export const defaultMix: AudioMix={master:1,sfx:1,env:1,announcer:1,ads:1};
@@ -410,12 +410,14 @@ export function trainAudio(
     // of a cab reverses the stereo field continuously.
     const sidePan=run.camera===1 ? -.72*Math.cos(yaw)
       :run.camera===2 ? (run.rear?-.62:.62)*Math.cos(yaw-.36) : run.doorSide>0 ? -.32 : .58;
-    let bodyLevel=0,bodyRate=1;
+    let bodyLevel=0,bodyRate=1,bodyPan=sidePan;
     const seen=new Set<string>();
     if(traffic?.length){
       for(let i=0;i<traffic.length;i++){
         const other=traffic[i];
         if(other.dir===run.direction)continue;
+        const pan=other.right?-sidePan:sidePan;
+        const length=other.length??trainLength;
         const key=other.id??('t'+i);
         seen.add(key);
         const ahead=run.direction*(other.front-listenerZ);
@@ -424,7 +426,7 @@ export function trainAudio(
         if(prev){
           const dt=run.clock-prev.clock;
           if(dt>.0005){
-            const inst=Math.min(26,Math.abs(other.front-prev.front)/dt);
+            const inst=Math.min(34,Math.abs(other.front-prev.front)/dt);
             oppSpeed=inst<.15?oppSpeed*.45:oppSpeed*.55+inst*.45;
           }else if(Math.abs(other.front-prev.front)<.05){
             oppSpeed=0;
@@ -443,25 +445,25 @@ export function trainAudio(
           if(now-(lastWhoosh.get(key)??-99)>8){
             lastWhoosh.set(key,now);
             const whooshStrength=ease(relSpeed,9.5,32);
-            void play('passbyWhoosh',(run.outside ? .78:.56)*(.35+.75*whooshStrength),speedScale,sidePan);
+            void play('passbyWhoosh',(run.outside ? .78:.56)*(.35+.75*whooshStrength),speedScale,pan);
           }
         }
-        // Envelope across the 159m passing body, scaled strictly by real relative speed
+        // Envelope across the passing consist, scaled strictly by real relative speed
         const env=ahead>0
           ? ease(46-ahead,0,46)
-          : ahead>=-trainLength
+          : ahead>=-length
             ? 1
-            : ease(48-(-trainLength-ahead),0,48);
+            : ease(48-(-length-ahead),0,48);
         const level=env*speedFactor;
         if(level>bodyLevel){
-          bodyLevel=level;
-          const doppler=ahead>0 ? 1+.11*(ahead/46) : ahead>=-trainLength ? 1-.06*(-ahead/trainLength) : .94-.08*Math.min(1,(-trainLength-ahead)/48);
+          bodyLevel=level;bodyPan=pan;
+          const doppler=ahead>0 ? 1+.11*(ahead/46) : ahead>=-length ? 1-.06*(-ahead/length) : .94-.08*Math.min(1,(-length-ahead)/48);
           bodyRate=doppler*speedScale;
         }
       }
     }
     for(const k of opposingState.keys())if(!seen.has(k))opposingState.delete(k);
-    layer('passbyBody',bodyLevel*(run.outside ? .58:.36),bodyRate,sidePan);
+    layer('passbyBody',bodyLevel*(run.outside ? .58:.36),bodyRate,bodyPan);
   }
 
   function setActive(playing:boolean,run?:Driving){

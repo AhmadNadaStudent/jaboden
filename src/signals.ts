@@ -6,7 +6,7 @@ import {speedLimit} from './operations';
 import type {Driving} from './driving';
 
 type Block={z:number;dir:number;exit?:number};
-type Movement={front:number;dir:number};
+import type {Movement} from './crossings';
 export const blocks:Block[]=[];
 let ordered:Block[][];
 function buildBlocks(){
@@ -30,13 +30,13 @@ onLineChange(buildBlocks);
 // Occupancy follows the entire consist, so a block clears only when
 // the trailing cab has left it. The other track operates independently.
 export function aspects(run:Driving,others:Movement[]){
-  const trains=[...others,{front:run.position,dir:run.direction}];
+  const trains:Movement[]=[...others.filter(t=>!t.independent),{front:run.position,dir:run.direction}];
   const state=new Map<Block,number>();
   for(const line of ordered){
     for(let i=line.length-1;i>=0;i--){
       const b=line[i],dir=b.dir;
       const span=line[i+1]?dir*(line[i+1].z-b.z):750;
-      const occupied=trains.some(t=>t.dir===dir&&(t.front-b.z)*dir>0&&(t.front-b.z)*dir<span+159);
+      const occupied=trains.some(t=>t.dir===dir&&(t.front-b.z)*dir>0&&(t.front-b.z)*dir<span+(t.length??159));
       const held=dir===run.direction&&b.exit===run.end;
       const warn=state.get(line[i+1])===0||!line[i+1];
       state.set(b,occupied||held?0:warn?1:2);

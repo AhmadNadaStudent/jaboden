@@ -127,6 +127,12 @@ Rute Bogor dan Nambo dapat dipilih tanpa memuat ulang halaman. Percabangan selat
 
 ## 🗺️ Koridor & Stasiun
 
+### Berpapasan dengan kereta jarak jauh
+
+Mode masinis menampilkan KA dari arah berlawanan mengikuti 144 perjalanan reguler pada [GAPEKA Jawa 2026](https://djka.kemenhub.go.id/uploads/202611/KP%20DJKA%20116%20TAHUN%202026%20GAPEKA%20JAWA.pdf). KA Gambir melintasi Manggarai dan Matraman, sedangkan KA Pasar Senen melintasi Kramat dan Pondok Jati. Keduanya melewati Jatinegara, Bekasi, Tambun dan Cikarang. Pada petak empat jalur, lihat juga sisi kanan. Titik jingga di peta menandai KA jarak jauh.
+
+Untuk mencoba, pilih Lin Cikarang dari Buaran menuju Klender pukul 08.32 atau Pondok Jati menuju Kramat pukul 10.07 WIB. Masuk ke mode masinis dan lihat kereta yang mendekat. Waktu di antara stasiun diinterpolasi. Penempatan wesel, model Mild Steel dan NGSS2 serta susunan sembilan atau sebelas kereta di belakang lokomotif merupakan pendekatan untuk simulasi. Perpindahan antarlintas di Manggarai dan Jatinegara dimodelkan per petak.
+
 ### Lin Cikarang Loop Line
 
 Buka pemilih perjalanan lalu pilih **Lin Cikarang · Loop Line**. Gunakan **Via Manggarai** atau **Via Pasar Senen** untuk satu putaran Cikarang–Cikarang. Pada ruas timur yang dilalui dua kali, keterangan sisi di pemilih membedakan posisi dalam putaran.
@@ -183,6 +189,7 @@ Jalankan `npm run dev` dan buka terminal kedua di direktori proyek. Tes mengguna
 
 - `npm run build` memeriksa TypeScript dan membuat bundel produksi.
 - `npm test -- --logic` memeriksa kedua arah, jadwal, penanda berhenti, pintu, posisi matahari, batas dinding, dan Web Audio.
+- `node scripts/intercity-check.mjs` memeriksa waktu lintas Bekasi, sambungan jalur KA jarak jauh, waktu bebas palang dan dua pertemuan dari menu perjalanan.
 - `node scripts/loop-check.mjs` memeriksa geometri, kompas, palang, pintu, kendali, dan pemberhentian kedua arah Cikarang.
 - `npm test` juga menguji antarmuka di desktop dan ponsel.
 - `node scripts/touch-check.mjs` menguji analog, zoom, kamera ekor, perpindahan rute tanpa muat ulang, dan tampilan simpang lewat emulasi sentuh Chrome.
@@ -196,7 +203,7 @@ Jalankan `npm run dev` dan buka terminal kedua di direktori proyek. Tes mengguna
 | **Bahasa & Bundler** | TypeScript 5.9 + Vite 7 |
 | **Audio Engine** | Web Audio API (`src/audio.ts`, `src/announcer.ts`, `src/sfx.ts`) |
 | **Geometri & Elevasi Lintasan** | OpenStreetMap (`relation/16877210` dan `relation/16877211`, ODbL 1.0) dan estimasi elevasi |
-| **Jadwal Operasional** | GAPEKA Jawa 2026 (`src/timetable.json`, 354 perjalanan Lin Bogor) dan `src/timetable-cikarang.json` |
+| **Jadwal Operasional** | GAPEKA Jawa 2026 (`src/timetable.json`, 354 perjalanan Lin Bogor), `src/timetable-cikarang.json` dan `src/timetable-intercity.json` |
 
 ---
 

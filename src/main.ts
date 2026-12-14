@@ -12,6 +12,8 @@ import {nightLighting} from './night';
 import { serviceBoard, setDestination } from './series205';
 import { createRun, lightWindows } from './route';
 import { approaching, clockLabel, departures } from './operations';
+import {intercityFleet} from './intercityModel';
+import {intercityTraffic} from './intercity';
 import { signalSystem } from './signals';
 import {layout,platformSide} from './layout';
 import { trainPose, trackPoint, locationAt, pose } from './geometry';
@@ -330,6 +332,7 @@ async function start() {
   const line = createRun(environment,coarse.matches);
   const signals=signalSystem();
   const fleet:T.Group[]=[];
+  const showExpress=intercityFleet(scene);
   scene.add(signals.root);
   const cab = createCab();
   scene.add(line.root, cab.root);
@@ -400,7 +403,7 @@ async function start() {
       liveTraffic=traffic;
       map(run,traffic);
       nearby=traffic.length>0;
-      traffic.forEach((t,i)=>{
+      traffic.filter(t=>!t.stock).forEach((t,i)=>{
         if(!fleet[i]){
           setDoors(0,0);
           fleet[i]=train.clone();
@@ -481,8 +484,10 @@ async function start() {
         camera.quaternion.premultiply(facing.setFromRotationMatrix(walkFrame));
       }
     }
+    if(!run)liveTraffic=intercityTraffic(startTime+walkElapsed,1,focus);
+    showExpress(liveTraffic);
     const lightZ = run ? focus + 14*run.direction : (!isLoop&&visit===manggarai)?camera.position.z:walkPos.y;
-    updateGates(focus,run?.clock??startTime+walkElapsed,run?.position??marker(stops[visit],1),run?.direction??1,run?liveTraffic:[]);
+    updateGates(focus,run?.clock??startTime+walkElapsed,run?.position??marker(stops[visit],1),run?.direction??1,liveTraffic);
     night(sunDir.y,run,run?focus:lightZ,(!isLoop&&visit===manggarai)?noseZ:marker(stops[visit],1));
     if (previousSun.distanceToSquared(sunDir)>1e-12 || Math.abs(lightZ - shadowZ) > 30 || (run && run.distance !== 0 && shadowZ !== lightZ)) {
       shadowZ = lightZ;
@@ -742,7 +747,7 @@ async function start() {
     if(mode==='walking'){
       const prev=Math.floor(walkElapsed);
       walkElapsed+=delta;
-      updated ||= Math.floor(walkElapsed)!==prev;
+      updated ||= liveTraffic.length>0||Math.floor(walkElapsed)!==prev;
     }
     if (mode === 'driving' && run) {
       if(!run.finished){

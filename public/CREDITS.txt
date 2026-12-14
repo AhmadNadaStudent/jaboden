@@ -115,3 +115,14 @@ https://djka.kemenhub.go.id/uploads/202611/KP%20DJKA%20116%20TAHUN%202026%20GAPE
 https://www.168railway.com/gapeka-2026/krl/stasiun/cikarang
 Jadwal pemberhentian tanpa angka menit diinterpolasi. Operasi, elevasi dan
 penataan bangunan disederhanakan untuk simulator. Catatan visual di STATIONS.md.
+
+KA penumpang antarkota
+DJKA KP 116 Tahun 2026, Lampiran II, Daftar Waktu KA Penumpang Intercity Jawa.
+https://djka.kemenhub.go.id/uploads/202611/KP%20DJKA%20116%20TAHUN%202026%20GAPEKA%20JAWA.pdf
+scripts/import-intercity.mjs membaca waktu Gambir, Manggarai, Pasarsenen,
+Jatinegara, Bekasi, Tambun dan Cikarang. KA fakultatif tidak disertakan.
+Acuan ukuran dan tampilan kereta penumpang stainless steel
+https://www.inka.co.id/produk/kereta-kelas-eksekutif-stainless-steel-new-generation
+https://www.kai.id/publikasi/siaran-pers/6763-kai-akan-hadirkan-rangkaian-new-generation-di-ka-gumarang-dan-tegal-bahari
+Model dan tekstur dibuat secara prosedural. Varian sarana dan jumlah kereta
+disederhanakan untuk simulasi dan dapat berbeda dari dinasan aktual.

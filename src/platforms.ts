@@ -155,8 +155,10 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
   }
   if(!isLoop)yardTracks(m,stop);
   const {rails}=layout(stop);
-  if(isLoop&&rails.length>=6)standingCars(m,rails.at(-1)!,end+22,7,['C21','C15','C04','C26'].includes(code));
-  if(gmr)standingCars(m,rails[3],end+18,8,true);
+  if(isLoop&&rails.length>=6){
+    const siding=(code==='C21'||code==='C15')&&stops.indexOf(stop)>25?rails[0]:rails.at(-1)!;
+    standingCars(m,siding,end+22,7,['C21','C15','C04','C26'].includes(code));
+  }
   if(kota)standingCars(m,rails[5],end+42,9,true);
   if(n===14)standingCars(m,rails[3],end+4,8,false);
   if(stop.name==='Bogor'){

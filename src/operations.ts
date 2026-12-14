@@ -1,3 +1,4 @@
+import {intercityTraffic,type Service} from './intercity';
 import {stops, marker, gambir} from './line';
 import data from './timetable.json';
 import namboData from './timetable-nambo.json';
@@ -76,7 +77,7 @@ export function servicePosition(t:Trip,seconds:number){
 }
 
 export function approaching(seconds:number,dir:number,viewZ:number){
-  const traffic=[];
+  const traffic:Service[]=[];
   for(const trip of isLoop?loopData:isNambo?namboData:data){
     if(trip.dir===dir)continue;
     const front=servicePosition(trip,seconds);
@@ -86,6 +87,7 @@ export function approaching(seconds:number,dir:number,viewZ:number){
     if(isNambo&&center>branchStart-210&&!(center>stops[22].z-93&&center<stops[22].z-5))continue;
     if(Math.abs(center-viewZ)<530)traffic.push({id:trip.id,end:trip.end,front,dir:trip.dir});
   }
+  traffic.push(...intercityTraffic(seconds,dir,viewZ,traffic));
   return traffic;
 }
 

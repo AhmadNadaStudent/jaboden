@@ -20,7 +20,25 @@ const logo=canvasTexture(256,112,c=>{
   c.fillStyle='#ee7127';c.beginPath();c.moveTo(107,87);c.lineTo(214,37);c.lineTo(122,59);c.fill();
 });
 
-function locomotive(m:Model,x:number,z:number){
+export function locomotive(m:Model,x:number,z:number,moving=false){
+  if(moving){
+    m.box(black,[x,2.82,z+7.87],[.64,.32,.18]);
+    for(const side of [-1,1]){
+      m.cylinder(lamp,[x+side*.135,2.82,z+7.97],.187,.062,[Math.PI/2,0,0]);
+      m.cylinder(lamp,[x+side*1.075,.86,z+7.856],.175,.083,[Math.PI/2,0,0]);
+      m.box(black,[x+side*.648,2.1,z+7.721],[1.234,.906,.053]);
+      m.box(windowGlass,[x+side*.648,2.1,z+7.752],[1.137,.797,.037]);
+      m.box(roof,[x+side*.65,2.575,z+7.862],[1.27,.057,.324],2,[.15,0,0]);
+      m.box(black,[x+side*1.405,2.063,z+7.932],[.18,.32,.07]);
+      m.box(trim,[x+side*1.343,2.2,z+7.83],[.036,.035,.28]);
+      m.box(cream,[x+side*.864,1.413,z+7.781],[.384,.039,.034]);
+      m.box(black,[x+side*.66,.17,z+7.93],[.075,.51,.086],2,[0,0,side*.33]);
+      m.beam(black,[x+side*.48,1.72,z+7.79],[x+side*.93,2.27,z+7.79],.033);
+      m.box(black,[x+side*1.288,1.43,z+7.76],[.041,1.47,.063]);
+      for(let i=0;i<3;i++)m.box(trim,[x+side*1.29,-.24+i*.157,z+7.91],[.43,.05,.27]);
+    }
+    for(const at of [-3.8,-1.4,1.4,3.8])m.cylinder(trim,[x,3.05,z+at],1.62,.11);
+  }
   m.box(black,[x,.09,z],[2.71,.64,15.47]);
   m.box(wall,[x,1.57,z],[2.35,2.53,10.69]);
   m.box(trim,[x,2.89,z],[2.43,.23,10.9]);
