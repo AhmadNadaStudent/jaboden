@@ -1,16 +1,19 @@
 import {stops, marker, gambir} from './line';
 import data from './timetable.json';
+import namboData from './timetable-nambo.json';
+import {branchStart} from './layout';
+import {isNambo} from './line';
 type Trip={id:string;start:number;end:string;dir:number;times:number[];dwell:Record<number,number|undefined>;pass?:number};
-const schedule:Trip[]=data;
+const schedule:Trip[]=isNambo?namboData:data;
 
 
 export function clockLabel(seconds:number){
   const time=Math.floor(seconds/60)%1440;
   return String(Math.floor(time/60)).padStart(2,'0')+':'+String(time%60).padStart(2,'0');
 }
-export function departures(from:number,to:number){
+export function departures(from:number,to:number,branch=isNambo){
   const dir=Math.sign(to-from);
-  return schedule.flatMap(t=>{
+  return (branch?namboData:data).flatMap(t=>{
     const i=(from-t.start)*dir,j=(to-t.start)*dir;
     if(dir!==t.dir||i<0||j>=t.times.length)return [];
     return [{id:t.id,time:t.times[i]*60,end:t.end}];
@@ -70,6 +73,8 @@ export function approaching(seconds:number,dir:number,viewZ:number){
     const front=servicePosition(trip,seconds);
     if(front===undefined)continue;
     const center=front-79*trip.dir;
+    // Avoid head-on encounters when the player runs off timetable.
+    if(isNambo&&center>branchStart-210&&!stops.slice(22).some(s=>center>s.z-93&&center<s.z-5))continue;
     if(Math.abs(center-viewZ)<530)traffic.push({id:trip.id,end:trip.end,front,dir:trip.dir});
   }
   return traffic;
@@ -78,3 +83,4 @@ export function approaching(seconds:number,dir:number,viewZ:number){
 // GAPEKA Jawa 2026, Commuter Line Bogor. 0 at a terminus is the
 // end of service, not a speed restriction on the preceding section.
 export const lineLimit=80;
+export const speedLimit=(z:number)=>isNambo&&z>=stops[20].z+175?70:lineLimit;

@@ -3,7 +3,39 @@
 import * as T from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
-export const sunDir = new T.Vector3(.55, .245, -.8).normalize();
+import {azimuth} from './geometry';
+export const sunDir = new T.Vector3(-1,.24,.18).normalize();
+const horizonTint=new T.Color();
+const latitude=-6.35*Math.PI/180;
+const now=new Date();
+const day=Math.floor((now.getTime()-Date.UTC(now.getUTCFullYear(),0,0))/86400000);
+const declination=.4091*Math.sin((day-81)*Math.PI/182.625);
+const b=(day-81)*Math.PI/182;
+const correction=(4*(106.82-105)+9.87*Math.sin(2*b)-7.53*Math.cos(b)-1.5*Math.sin(b))/60;
+const tint=(r:number,g:number,b:number)=>new T.Color(r,g,b);
+const warm=tint(.66,.49,.36),dayFog=tint(.53,.7,.87),nightFog=tint(.029,.049,.099);
+const sunset=tint(14.9,8.4,4.3),noon=tint(10.4,10.2,9.65),night=tint(.29,.41,.78);
+
+// East and south in the projected OSM frame, rotated to the Manggarai scene.
+export function positionSun(clock:number){
+  const angle=(clock/3600+correction-12)*Math.PI/12;
+  const east=-Math.cos(declination)*Math.sin(angle);
+  const south=Math.sin(latitude)*Math.cos(declination)*Math.cos(angle)-Math.cos(latitude)*Math.sin(declination);
+  const up=Math.sin(latitude)*Math.sin(declination)+Math.cos(latitude)*Math.cos(declination)*Math.cos(angle);
+  return sunDir.set(east*Math.cos(azimuth)-south*Math.sin(azimuth),up,east*Math.sin(azimuth)+south*Math.cos(azimuth)).normalize();
+}
+
+export function updateDaylight(clock:number,scene:T.Scene,sun:T.DirectionalLight,hemi:T.HemisphereLight){
+  const y=positionSun(clock).y;
+  const day=T.MathUtils.smoothstep(y,-.13,.19),high=T.MathUtils.smoothstep(y,.1,.57);
+  horizonTint.copy(warm).lerp(dayFog,high).lerp(nightFog,1-day);
+  scene.fog!.color.copy(horizonTint);
+  scene.environmentIntensity=.052+.108*day;
+  hemi.intensity=.56+.48*day;
+  hemi.color.setHex(0x789ad6).lerp(new T.Color(0xd7e5ff),day);
+  hemi.groundColor.setHex(0x52658a).lerp(new T.Color(0xbe9572),day);
+  sun.color.copy(sunset).lerp(noon,high).lerp(night,1-T.MathUtils.smoothstep(y,0,.2));
+}
 export const solarPower = new T.Color(15.8, 9.18, 4.77);
 const skyGLSL=/*glsl*/`
   uniform sampler2D panorama;
@@ -11,7 +43,7 @@ const skyGLSL=/*glsl*/`
   vec3 skyRadiance(vec3 ray) {
     float elev = asin(clamp(ray.y,-1.,1.));
     float azi = atan(ray.z,ray.x)-atan(sunDir.z,sunDir.x);
-    float sunHeight = asin(sunDir.y);
+    float sunHeight = asin(clamp(sunDir.y,0.,.99));
     float tilt = (sunHeight-.0399)*(1.-smoothstep(sunHeight,1.55,elev));
     vec2 uv = vec2(.60034+azi*.15915494,.5+(elev-tilt)*.31830989);
     return textureLod(panorama,uv,0.).rgb;
@@ -23,7 +55,7 @@ export function skyDome(panorama: T.Texture) {
   const sky = new T.Mesh(new T.SphereGeometry(1,48,24),new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,
 
-    uniforms: { sunDir: { value: sunDir }, panorama: { value: panorama } },
+    uniforms: { horizonTint:{value:horizonTint},sunDir: { value: sunDir }, panorama: { value: panorama } },
     vertexShader:`
       varying vec3 dir;
       void main(){
@@ -37,6 +69,7 @@ export function skyDome(panorama: T.Texture) {
       }`,
     fragmentShader:/*glsl*/`
       varying vec3 dir;
+      uniform vec3 horizonTint;
       ${skyGLSL}
 
       void main() {
@@ -45,13 +78,15 @@ export function skyDome(panorama: T.Texture) {
         vec3 hdr=max(skyRadiance(ray),vec3(0.));
         vec3 zenith=vec3(.19,.40,.78);
         vec3 high=mix(zenith,hdr*vec3(.38,.46,.65),.71);
-        vec3 horizon=mix(vec3(.89,.485,.232),vec3(.27,.51,.85),smoothstep(.015,.52,ray.y));
+        float day=smoothstep(-.13,.19,sunDir.y);
+        vec3 horizon=mix(horizonTint,vec3(.27,.51,.85),smoothstep(.015,.52,ray.y));
         vec3 sky=mix(horizon,high,smoothstep(.23,.57,ray.y));
-        sky+=vec3(1.,.465,.091)*(.047/(.014+d*d)+38.*(1.-smoothstep(.007,.009,d)));
-        sky+=vec3(1.,.53,.19)*min(vec3(.53),hdr*.049)*exp(-2.9*d);
+        sky=mix(mix(horizonTint,vec3(.005,.013,.047),smoothstep(.03,.47,ray.y)),sky,day);
+        sky+=smoothstep(-.04,.04,sunDir.y)*vec3(1.,.465,.091)*(.047/(.014+d*d)+38.*(1.-smoothstep(.007,.009,d)));
+        sky+=day*vec3(1.,.53,.19)*min(vec3(.53),hdr*.049)*exp(-2.9*d);
         // Blend openings beyond the last gantry into the station's distance fog.
         float mist=(1.-smoothstep(.01,.12,ray.y))*smoothstep(.45,1.42,d);
-        sky=mix(sky,vec3(.65,.556,.46),mist);
+        sky=mix(sky,horizonTint,mist);
         gl_FragColor=vec4(sky,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -133,7 +168,7 @@ const shafts=/*glsl*/`
       uv+=stepSun;
     }
     float phase=1./(.056+max(0.,1.-dot(view,sunDir)));
-    float fog=(lit/32.)*d*(.00052+.00040*phase);
+    float fog=smoothstep(0.,.18,sunDir.y)*(lit/32.)*d*(.00052+.00040*phase);
     gl_FragColor=vec4(fog*vec3(1.,.557,.187),1.);
   }
 `
@@ -332,7 +367,7 @@ export function stationFilm(renderer: T.WebGLRenderer, camera: T.PerspectiveCame
       screenSun.copy(sunDir).transformDirection(camera.matrixWorldInverse);
       const depth = -screenSun.z;
       screenSun.applyMatrix4(camera.projectionMatrix).multiplyScalar(.5).addScalar(.5);
-      screenSun.z = depth;
+      screenSun.z = sunDir.y>0?depth:-1;
       renderer.setRenderTarget(null);
       film.render(renderer);
       previous.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);

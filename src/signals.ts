@@ -2,7 +2,7 @@ import * as T from 'three';
 import {Model,paint,canvasTexture} from './model';
 import {marker,stops,terminus} from './line';
 import {trainPose} from './geometry';
-import {lineLimit} from './operations';
+import {speedLimit} from './operations';
 import type {Driving} from './driving';
 
 type Block={z:number;dir:number;exit?:number};
@@ -12,10 +12,9 @@ for(const dir of [1,-1]){
   for(const [i,stop] of stops.entries()){
     const end=marker(stop,dir);
     const next=stops[i+dir];
-    if(!next&&dir<0)continue; // buffer lamps in the Jakarta Kota hall
+    if(!next)continue; // Terminal buffer stops have no departure signal.
     const exit=end+dir*69;
     blocks.push({dir,z:exit,exit:i});
-    if(!next)continue;
     const approach=marker(next,dir)-dir*361;
     const count=Math.max(1,Math.ceil(Math.abs(approach-exit)/820));
     for(let k=1;k<=count;k++)blocks.push({dir,z:exit+(approach-exit)*k/count});
@@ -33,19 +32,19 @@ export function aspects(run:Driving,others:Movement[]){
       const span=line[i+1]?dir*(line[i+1].z-b.z):750;
       const occupied=trains.some(t=>t.dir===dir&&(t.front-b.z)*dir>0&&(t.front-b.z)*dir<span+159);
       const held=dir===run.direction&&b.exit===run.end;
-      const warn=state.get(line[i+1])===0||(!line[i+1]&&dir<0);
+      const warn=state.get(line[i+1])===0||!line[i+1];
       state.set(b,occupied||held?0:warn?1:2);
     }
   }
   return state;
 }
 const black=paint(0x171d21),steel=paint(0x717677),yellow=paint(0xf5bd3b),base=paint(0x928f83);
-const disc=canvasTexture(256,256,c=>{
+const disc=(limit:number)=>canvasTexture(256,256,c=>{
   c.fillStyle='#17191b';c.fillRect(0,0,256,256);
   c.fillStyle='#faf6db';c.fillRect(9,9,238,238);
-  c.fillStyle='#16191c';c.textAlign='center';c.font='bold 154px Arial';c.fillText(String(lineLimit),128,184);
+  c.fillStyle='#16191c';c.textAlign='center';c.font='bold 154px Arial';c.fillText(String(limit),128,184);
 });
-function mast(withBoard:boolean){
+function mast(limit:number){
   const m=new Model();
   m.box(base,[0,-.513,0],[.464,.941,.479],2);
   m.cylinder(black,[0,1.26,0],.126,2.98);
@@ -59,17 +58,17 @@ function mast(withBoard:boolean){
   }
   for(const s of [-1,1])m.box(steel,[s*.159,1.841,.246],[.027,3.64,.034],2);
   for(let j=0;j<11;j++)m.box(steel,[0,.181+j*.318,.246],[.321,.026,.036],2);
-  if(withBoard){
+  if(limit){
     m.box(black,[0,1.793,-.14],[.491,.491,.046],2);
-    m.sign(disc,[0,1.793,-.173],[.472,.472],Math.PI,true);
+    m.sign(disc(limit),[0,1.793,-.173],[.472,.472],Math.PI,true);
   }
   return m.finish();
 }
 export function signalSystem(){
-  const root=new T.Group(),templates=[mast(false),mast(true)];
+  const root=new T.Group(),templates=new Map([0,70,80].map(v=>[v,mast(v)]));
   const lenses=[0xff2416,0xffb313,0x37ff8e].map(color=>new T.MeshBasicMaterial({color:new T.Color(color).multiplyScalar(3),toneMapped:false}));
   const lens=new T.SphereGeometry(.129,14,9);
-  const pool:{node:T.Group;lamp:T.Mesh;board:boolean}[]=[];
+  const pool:{node:T.Group;lamp:T.Mesh;board:number}[]=[];
   function update(run:Driving,traffic:Movement[],focus:number){
     const state=aspects(run,traffic);
     root.clear();
@@ -80,10 +79,10 @@ export function signalSystem(){
       const value=state.get(b)!;
       if(b.dir===run.direction&&distance>=0&&distance<nearest){nearest=distance;aspect=value}
       if(Math.abs(b.z-focus)>448)continue;
-      const board=b.exit!==undefined&&b.exit!==terminus;
+      const board=b.exit!==undefined&&b.exit!==terminus?speedLimit(b.z+120*b.dir):0;
       let rig=pool.find(p=>!used.has(p)&&p.board===board);
       if(!rig){
-        const node=templates[Number(board)].clone(),lamp=new T.Mesh(lens,lenses[value]);
+        const node=templates.get(board)!.clone(),lamp=new T.Mesh(lens,lenses[value]);
         node.add(lamp);node.matrixAutoUpdate=false;
         rig={node,lamp,board};pool.push(rig);
       }
@@ -95,7 +94,7 @@ export function signalSystem(){
       rig.lamp.position.set(0,2.806+.411*value,-.217);
       root.add(rig.node);
     }
-    return {nearest,aspect};
+    return {nearest,aspect:Number.isFinite(nearest)?aspect:0};
   }
   return {root,update};
 }

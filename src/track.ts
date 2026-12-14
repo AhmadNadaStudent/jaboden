@@ -98,9 +98,11 @@ export function limitsAt(z:number) {
     else if(s===stops[12])widen(-10.55,21.24,d,-285,187,58);
     else if(s===stops[18])widen(-2.21,25.64,d,-310,217,82);
     else if(s===stops[19])widen(1.9,29.81,d,-343,231,80);
+    else if(s.name==='Bogor')widen(-1.62,56.22,d,-406,102,60);
+    else if(s.name==='Nambo'||s.name==='Citayam')widen(-1.62,25.64,d,-304,222,87);
     else widen(-1.62,16.97,d,-168,65,32);
   }
-  widen(trainX-2.34,secondX+7.35,0,-244,116,44);
+  widen(trainX-2.34,secondX+7.35,z,-244,116,44);
   widen(-6.52,21.87,z-gambir.z,-290,195,56);
   return [left,Math.max(right,parallelX(z)+2.34)];
 }
@@ -121,9 +123,12 @@ export function viaduct(m:Model,from:number,to:number,inside:boolean,ground=fals
     for(const [ax,bx] of [[x0,x1],[x2,x3]]){
       strip(m,slab,ax,bx,a,b,ground?-.45:-.44,.24,ground?2.93:1.46);
       strip(m,trim,ax,bx,a,b,ground?1.055:.305,.292,.079);
+      // Cover angled panel joints with an expansion pier and cope.
+      m.box(trim,[ax,ground?1.057:.307,a],[.324,.086,.164],2);
       if(ground){
         m.box(slab,[ax,-.374,a],[.33,2.91,.192],2);
       }else{
+        m.box(slab,[ax,-.441,a],[.258,1.463,.144],2);
         strip(m,trim,ax,bx,a,b,.71,.063,.054);
         m.box(trim,[ax,.49,a],[.07,.49,.078]);
       }

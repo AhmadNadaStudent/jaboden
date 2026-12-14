@@ -4,6 +4,7 @@ import { canvasTexture, Model, paint } from './model';
 import { weatherSurface, type Environment } from './surfaces';
 import { trainX as x, noseZ } from './driving';
 import { trackPoint } from './geometry';
+import { stops } from './line';
 import { trainGlass } from './glazing';
 
 // KAI Commuter, JR East 205-46. Eight-car consist used in the simulation.
@@ -94,6 +95,31 @@ function roof(m:Model,z:number,car:number) {
   m.box(shade,[x,5.989,mid],[1.66,.14,.47]);
 }
 
+// Alpha-tested metal reveals with a real aperture. The independent glass
+// stays transparent from both sides, including on the sliding leaves.
+function surround(width:number,height:number,radius:number,lip:number,body:string){
+  const w=Math.round(width*340),h=Math.round(height*340);
+  const map=canvasTexture(w,h,c=>{
+    function layer(d:number,ink:string){
+      c.beginPath();
+      c.roundRect(d,d,w-2*d,h-2*d,Math.max(3,radius*340-d));
+      c.fillStyle=ink;c.fill();
+    }
+    c.fillStyle=body;c.fillRect(0,0,w,h);
+    layer(2,'#383b38');layer(5,'#bbbdb5');layer(9,'#555955');
+    layer(11,'#151e20');
+    c.globalCompositeOperation='destination-out';
+    layer(lip*340,'#000');
+  });
+  return new T.MeshStandardMaterial({map,side:T.DoubleSide,roughness:.48,alphaTest:.48});
+}
+const frontRim=surround(1.231,.971,.138,.061,'#141c1f');
+const pairRim=surround(2.87,.987,.115,.059,'#c5c6c0');
+const singleRim=surround(1.24,.987,.109,.059,'#c5c6c0');
+const doorRim=surround(.48,.77,.091,.047,'#c5c6c0');
+const cabRim=surround(.604,.87,.089,.05,'#c5c6c0');
+const windowBays=[-8.84,-4.78,0,4.78,8.84];
+
 function face(m:Model,glass:T.Material,front:number,dir:number){
   const forward=dir===1, at=(d:number)=>front+dir*d;
   const yaw=forward?0:pi;
@@ -109,8 +135,8 @@ function face(m:Model,glass:T.Material,front:number,dir:number){
     m.box(steel,[x+s*1.361,1.966,at(-.075)],[.083,1.122,.207]);
   }
   m.box(black,[x,1.968,at(.054)],[.135,1.048,.188]);
-  m.box(red,[x,.901,at(.109)],[2.719,.444,.06]);
-  m.box(trim,[x,.657,at(.118)],[2.689,.067,.058]);
+  rounded(red,.901,2.742,.444,.168,.055,.079);
+  rounded(trim,.657,2.703,.067,.104,.094,.032);
   m.box(shade,[x,.49,at(.094)],[2.65,.24,.11]);
   m.sign(badge,[x,.908,at(.144)],[1.03,.24],yaw);
   m.sign(destination,[x,2.565,at(.154)],[1.025,.214],yaw,true);
@@ -119,17 +145,9 @@ function face(m:Model,glass:T.Material,front:number,dir:number){
   m.sign(roster,[x-dir*1.044,2.561,at(.155)],[.266,.146],yaw,true);
   for(const s of [-1,1]) {
     const dx=x+s*.617;
-    for(const t of [-1,1]){
-      m.box(edge,[dx+t*.585,1.98,at(.17)],[.045,.917,.026],2);
-      m.box(seal,[dx+t*.562,1.98,at(.179)],[.024,.878,.027],2);
-      m.box(edge,[dx,1.98+t*.444,at(.17)],[1.158,.047,.026],2);
-      m.box(seal,[dx,1.98+t*.418,at(.179)],[1.124,.024,.027],2);
-    }
-    m.plane(glass,[dx,1.98,at(.19)],[1.132,.849],[0,yaw,0]);
-    // The fine steel screen is offset from the glass and the wipers.
-    for(let i=-5;i<=5;i++)m.box(shade,[dx,1.985+i*.075,at(.236)],[1.144,.005,.006],0);
-    for(let i=-7;i<=7;i++)m.box(shade,[dx+i*.078,1.985,at(.237)],[.005,.79,.005],0);
-    for(const t of [-1,1]) m.box(edge,[dx+t*.57,1.98,at(.23)],[.019,.852,.022],2);
+    m.plane(glass,[dx,1.98,at(.187)],[1.205,.948],[0,yaw,0]);
+    m.plane(frontRim,[dx,1.98,at(.198)],[1.231,.971],[0,yaw,0]);
+    m.cylinder(shade,[dx+s*.31,1.554,at(.215)],.066,.045,[pi/2,0,0]);
     m.beam(black,[dx+s*.31,1.554,at(.217)],[dx-s*.136,1.983,at(.217)],.021);
     m.beam(seal,[dx-s*.306,1.77,at(.218)],[dx+s*.015,2.197,at(.218)],.03,.017);
     m.box(steel,[x+s*1.328,1.808,at(.117)],[.056,1.692,.055]);
@@ -162,10 +180,10 @@ const notice=plate('Utamakan penumpang turun','#fdf4d3','#235f69',9);
 const stripMap=canvasTexture(1024,92,c=>{
   c.fillStyle='#fff5df';c.fillRect(0,0,1024,92);
   c.fillStyle='#ab2534';c.fillRect(25,44,974,7);
-  for(let i=0;i<20;i++){
-    c.beginPath();c.arc(35+50*i,47,9,0,pi*2);c.fill();
+  for(let i=0;i<stops.length;i++){
+    c.beginPath();c.arc(35+41*i,47,9,0,pi*2);c.fill();
     c.fillStyle='#202a31';c.font='bold 15px Arial';
-    c.fillText('B'+String(i+(i>4?2:1)).padStart(2,'0'),21+50*i,i%2?21:82);
+    c.fillText(stops[i].code,21+41*i,i%2?21:82);
     c.fillStyle='#ab2534';
   }
 });
@@ -201,6 +219,18 @@ function interior(m:Model,z:number,car:number) {
     m.box(edge,[x,1.192,end],[.98,.133,.124],2);
     for(const j of [-.451,.451])m.box(shade,[x+j,1.733,end],[.042,1.022,.125],2);
     if(cab){
+      // Sun blinds, relay cupboard, handset and a lit route card behind the glass.
+      for(const j of [-1,1]){
+        m.box(gear,[x+j*.624,2.402,z+s*9.53],[1.156,.09,.094],2);
+        m.box(shade,[x+j*.624,2.343,z+s*9.52],[1.126,.082,.045],2);
+        m.box(edge,[x+j*1.215,1.902,z+s*9.512],[.061,.88,.042],2);
+      }
+      m.box(shade,[x-s*.852,1.89,z+s*8.079],[.578,.883,.09],2);
+      for(let k=0;k<7;k++)m.box(gear,[x-s*.856,1.95+k*.038,z+s*8.13],[.428,.015,.025],2);
+      m.box(black,[x+s*1.116,1.83,z+s*9.396],[.087,.42,.095],2);
+      m.box(black,[x-s*.22,1.634,z+s*9.181],[.31,.39,.041],2);
+      m.box(lining,[x-s*.22,1.631,z+s*9.208],[.265,.338,.021],2);
+      for(let j=0;j<6;j++)m.box(shade,[x-s*.22,1.529+j*.038,z+s*9.222],[.244,.009,.014],2);
       m.box(gear,[x,1.119,z+s*9.37],[2.36,.807,.484],2);
       m.box(black,[x+s*.57,1.492,z+s*9.228],[1.037,.358,.263],2);
       m.box(gear,[x+s*.58,1.205,z+s*8.473],[.53,.853,.173],2);
@@ -257,7 +287,7 @@ export function series205(env:Environment,mobile:boolean) {
   const glazing=trainGlass(env,mobile);
   const glass=glazing.material;
   for(const mat of [steel,edge,red,shade,skirt,gear])weatherSurface(mat,env.aggregate,false,true);
-  const shell=new RoundedBoxGeometry(2.81,.598,length,3,.129);
+  const shell=new RoundedBoxGeometry(2.81,.598,length,4,.19);
   consist.forEach((number,car)=>{
     const m=new Model(), panels=new Model(), z=0;
     const top=new T.Mesh(shell,steel);
@@ -279,9 +309,9 @@ export function series205(env:Environment,mobile:boolean) {
       for(const bay of solidBays)m.box(steel,[dx(-.045),.706,z+bay.center],[.09,1.211,bay.width]);
       const apertures:[number,number][]=[];
       for(const off of doorCenters)apertures.push([off,2*doorHalf]);
-      for(const off of [-8.84,-5.527,-4.036,-.74,.74,4.036,5.527,8.84]){
+      for(const off of windowBays){
         const isCab=(off>8&&car===0)||(off< -8&&car===7);
-        apertures.push([off,isCab ? .506:Math.abs(off)>8?1.128:1.293]);
+        apertures.push([off,isCab ? .506:Math.abs(off)>8?1.128:2.74]);
       }
       let prev=-length/2;
       for(const [centre,width] of apertures.sort((a,b)=>a[0]-b[0])){
@@ -297,7 +327,9 @@ export function series205(env:Environment,mobile:boolean) {
           m.box(edge,[faceX,y,z+center],[.027,.029,width],2);
       }
       m.box(red,[faceX,2.526,z],[.024,.068,19.397],2);
-      for(const y of [2.618,2.687])m.box(edge,[faceX,y,z],[.027,.029,19.405],2);
+      m.box(edge,[faceX,2.615,z],[.034,.034,19.405],2);
+      m.box(shade,[dx(-.014),2.683,z],[.039,.034,19.43],2);
+      for(const j of [.945,1.045,1.145])m.box(edge,[x+s*j,2.843,z],[.043,.024,19.11],2);
       for(const end of [-1,1]){
         const pos=z+end*7.045;
         m.box(gear,[x+s*.891,-.187,pos],[.532,.395,2.41]);
@@ -320,6 +352,7 @@ export function series205(env:Environment,mobile:boolean) {
           panels.box(red,[dx(.066),.98,zz],[.017,.258,.698],2);
           panels.box(red,[dx(.066),1.171,zz],[.017,.07,.698],2);
           frame(panels,seal,dx(.063),1.769,zz,.028,.758,.469,1.769,.675,.394);
+          panels.plane(doorRim,[dx(.083),1.769,zz],[.48,.77],[0,yaw,0]);
           panels.plane(glass,[dx(.072),1.769,zz],[.415,.702],[0,yaw,0]);
           panels.box(edge,[dx(.061),.216,zz],[.018,.076,.695],2);
           panels.sign(warning,[dx(.093),1.514,zz],[.376,.083],yaw,true);
@@ -332,24 +365,29 @@ export function series205(env:Environment,mobile:boolean) {
         m.box(tail,[dx(.061),2.392,p-.894],[.031,.037,.095],2);
         if(car===0||car===7)m.sign(woman,[dx(.042),2.422,p],[1.473,.163],yaw,true);
       }
-      for(const off of [-8.84,-5.527,-4.036,-.74,.74,4.036,5.527,8.84]){
+      for(const off of windowBays){
         const p=z+off;
         if((off>8 && car===0)||(off< -8 && car===7)){
           frame(m,seal,dx(.024),1.28,p,.033,2.226,.855,1.814,.773,.506);
           frame(m,steel,dx(.046),1.28,p,.021,2.168,.798,1.814,.773,.506);
           m.box(red,[dx(.063),.98,p],[.018,.258,.795],2);
           frame(m,seal,dx(.061),1.814,p,.019,.843,.574,1.814,.773,.506);
+          m.plane(cabRim,[dx(.075),1.814,p],[.604,.87],[0,yaw,0]);
           m.plane(glass,[dx(.065),1.814,p],[.524,.79],[0,yaw,0]);
           m.sign(id,[dx(.067),1.277,p],[.39,.096],yaw);
           for(const d of [-.423,.423]) m.box(edge,[dx(.104),1.291,p+d],[.056,.714,.035],2);
           continue;
         }
-        const width=Math.abs(off)>8?1.24:1.405;
-        frame(m,seal,dx(.021),1.774,p,.039,.931,width,1.774,.816,width-.112);
-        frame(m,edge,dx(.035),1.774,p,.029,.887,width-.063,1.774,.816,width-.112);
-        m.plane(glass,[dx(.043),1.774,p],[width-.096,.84],[0,yaw,0]);
-        m.box(edge,[dx(.066),1.815,p],[.02,.029,width-.079],2);
-        m.box(shade,[dx(.058),1.298,p],[.067,.035,width+.03],2);
+        const pair=Math.abs(off)<8,width=pair?2.87:1.24;
+        m.plane(glass,[dx(.021),1.77,p],[width-.045,.94],[0,yaw,0]);
+        m.plane(pair?pairRim:singleRim,[dx(.046),1.77,p],[width,.987],[0,yaw,0]);
+        if(pair){
+          m.box(seal,[dx(.013),1.77,p],[.069,.933,.068],2);
+          m.box(edge,[dx(.048),1.77,p],[.019,.904,.046],2);
+        }
+        m.box(shade,[dx(.033),1.882,p],[.027,.037,width-.101],2);
+        m.box(steel,[dx(.054),1.897,p],[.022,.021,width-.107],2);
+        m.box(edge,[dx(.038),1.291,p],[.063,.027,width-.04],2);
       }
     }
     if(car===0)face(m,glass,length/2,1);

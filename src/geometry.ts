@@ -1,12 +1,12 @@
 import * as T from 'three';
 import {parallelX} from './layout';
-import data from './alignment.json';
+import {alignment as data,isNambo} from './line';
 import { stops, gambir, trainX, noseZ, manggarai } from './line';
 
 // Source chainage and coordinates are in metres along relation 16877210.
 // Altitude is a separate estimate. The public 13 m figure is for Manggarai
 // station, so allow another 9 m here for the elevated Bogor platforms.
-const stationLevels=[4,13,14,15,15,17,20,22,17,13,26,37,36,44,57,57,74,74,93,93];
+const stationLevels=[4,13,14,15,15,17,20,22,17,13,26,37,36,44,57,57,74,74,93,93,120,...(isNambo?[121,155,138]:[143,169,246])];
 const heights=stops.map((s,i)=>({at:s.z,h:stationLevels[i]}));
 heights.splice(5,0,{at:gambir.z,h:16});
 export function elevation(z:number) {
@@ -35,7 +35,7 @@ function measured(z:number) {
     T.MathUtils.lerp(points[a][2],points[b][2],t));
 }
 const initial=measured(70).sub(measured(-130));
-const azimuth=Math.atan2(initial.x,initial.y);
+export const azimuth=Math.atan2(initial.x,initial.y);
 const start=Math.floor(stops[0].z/2)*2-900;
 const end=stops[stops.length-1].z+1000;
 const samples:T.Vector3[]=[];

@@ -4,22 +4,22 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#141916" />
-    <meta name="description" content="Jaboden — Simulator 3D KRL Commuter Line Jabodetabek (Lin Bogor: Jakarta Kota–Depok) berbasis WebGL 2 & Three.js. Jelajahi peron layang Stasiun Manggarai dan kemudikan JR East seri 205 lengkap dengan jadwal GAPEKA 2026, sinyal blok, announcer KRL asli, dan SFX kabin realistis." />
+    <meta name="description" content="Jaboden — Simulator 3D KRL Commuter Line Jabodetabek (Lin Bogor: Jakarta Kota–Bogor dan Nambo) berbasis WebGL 2 & Three.js. Jelajahi peron layang Stasiun Manggarai dan kemudikan JR East seri 205 lengkap dengan jadwal GAPEKA 2026, sinyal blok, announcer KRL asli, dan SFX kabin realistis." />
     <meta name="keywords" content="Jaboden, KRL Jabodetabek, Commuter Line Bogor, Simulator Kereta 3D, WebGL Train Simulator, JR 205, Stasiun Manggarai, GAPEKA 2026, Three.js, Kereta Api Indonesia" />
     <meta name="robots" content="index, follow" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Jaboden" />
     <meta property="og:locale" content="id_ID" />
     <meta property="og:title" content="Jaboden — Simulator KRL Jabodetabek 3D (Lin Bogor · JR 205)" />
-    <meta property="og:description" content="Jelajahi peron layang Stasiun Manggarai dan kemudikan KRL JR East seri 205 rute Jakarta Kota–Depok saat senja dengan jadwal GAPEKA 2026, pintu otomatis, announcer KRL asli, dan audio kabin realistis." />
+    <meta property="og:description" content="Jelajahi peron layang Stasiun Manggarai dan kemudikan KRL JR East seri 205 rute Jakarta Kota–Bogor dan Nambo dari pagi sampai malam dengan jadwal GAPEKA 2026, pintu otomatis, announcer KRL asli, dan audio kabin realistis." />
     <meta property="og:url" content="https://github.com/AhmadNadaStudent/jaboden" />
     <meta property="og:image" content="https://raw.githubusercontent.com/AhmadNadaStudent/jaboden/main/docs/media/hero-manggarai.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Jaboden — Simulator KRL Jabodetabek 3D" />
-    <meta name="twitter:description" content="Simulator 3D KRL Commuter Line Lin Bogor (Jakarta Kota–Depok) berbasis Three.js & WebGL 2 dengan JR 205-46, GAPEKA 2026, dan audio announcer asli." />
+    <meta name="twitter:description" content="Simulator 3D KRL Commuter Line Lin Bogor (Jakarta Kota–Bogor dan Nambo) berbasis Three.js & WebGL 2 dengan JR 205-46, GAPEKA 2026, dan audio announcer asli." />
     <meta name="twitter:image" content="https://raw.githubusercontent.com/AhmadNadaStudent/jaboden/main/docs/media/hero-manggarai.jpg" />
     <link rel="icon" href="data:," />
-    <title>Jaboden — Simulator KRL Jabodetabek 3D · Lin Bogor (Jakarta Kota–Depok)</title>
+    <title>Jaboden — Simulator KRL Jabodetabek 3D · Lin Bogor (Jakarta Kota–Bogor dan Nambo)</title>
     <link rel="license" href="/CREDITS.txt">
     <script type="application/ld+json">
       {
@@ -27,7 +27,7 @@
         "@type": "VideoGame",
         "name": "Jaboden",
         "alternateName": "Jaboden KRL Jabodetabek 3D Simulator",
-        "description": "Simulator 3D berbasis browser (WebGL 2 & Three.js) untuk menjelajahi peron layang Stasiun Manggarai dan mengemudikan KRL JR East seri 205 di Lin Bogor rute Jakarta Kota–Depok lengkap dengan jadwal GAPEKA 2026 dan audio kabin realistis.",
+        "description": "Simulator 3D berbasis browser (WebGL 2 & Three.js) untuk menjelajahi peron layang Stasiun Manggarai dan mengemudikan KRL JR East seri 205 di Lin Bogor rute Jakarta Kota–Bogor dan Nambo lengkap dengan jadwal GAPEKA 2026 dan audio kabin realistis.",
         "genre": ["Simulation", "Train Simulator"],
         "applicationCategory": "Game",
         "operatingSystem": "Web Browser",
@@ -44,7 +44,7 @@
       <header class="hud-top">
         <div class="location" aria-label="Lin Bogor, Stasiun Manggarai, Jakarta Selatan">
           <span class="line-mark" aria-hidden="true">B<span>09</span></span>
-          <div><strong>Manggarai</strong><span>Jakarta Selatan · 2026</span></div>
+          <label for="visit"><span>Pindah stasiun</span><select id="visit" aria-label="Pindah stasiun"></select></label>
         </div>
         <div class="hud-actions">
           <div class="settings-menu">
@@ -94,7 +94,7 @@
         <h1 id="scene-title">Manggarai</h1>
         <button id="route-choice" aria-haspopup="dialog" aria-label="Pilih rute masinis" type="button">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="2" width="16" height="16" rx="4"/><path d="M4 11h16M12 2v9M8 18l-3 4m11-4 3 4M7 14.5h3m4 0h3"/></svg>
-          <span id="itinerary">Jakarta Kota → Depok</span><span aria-hidden="true">▾</span>
+          <span id="itinerary">Manggarai → Bogor</span><span aria-hidden="true">▾</span>
         </button>
         <div class="entry-actions">
           <button id="enter" class="enter" type="button" disabled>Memuat peron…</button>
@@ -152,9 +152,10 @@
       <dialog id="routes" aria-labelledby="trip-title">
         <form method="dialog" class="route-close"><button class="hud-button" aria-label="Tutup pilihan rute">Tutup</button></form>
         <h2 id="trip-title">Lin Bogor</h2>
+        <label class="branch">Cabang setelah Citayam<select id="branch"><option value="bogor">Bogor</option><option value="nambo">Nambo</option></select></label>
         <div class="presets">
-          <button id="whole-line" type="button">Jakarta Kota → Depok</button>
-          <button id="reverse" type="button">Depok → Jakarta Kota</button>
+          <button id="whole-line" type="button">Dari Jakarta Kota</button>
+          <button id="reverse" type="button">Ke Jakarta Kota</button>
           <button id="practice" type="button">Manggarai → Tebet</button>
         </div>
         <div class="station-picker">

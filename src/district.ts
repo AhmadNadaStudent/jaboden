@@ -65,9 +65,9 @@ function shops(m:Model,x:number,z:number,base:number,face:number,i:number,market
 export function stationDistrict(m:Model,stop:Stop,accent:T.Material,compact:boolean){
   const n=Number(stop.code.slice(1)),rnd=random(356*n),upper=n>=2&&n<=8;
   const base=upper?-10.18:-1.94;
-  const park=n===6||n===17||n===18,market=n===14||n===20;
+  const park=stop.name==='Cilebut'||n===6||n===17||n===18,market=n===22||n===14||n===20;
   const near=n===1?3.63:n===6?8:n===14?12.61:4.33;
-  const far=n===1?82:n===21?32.15:n===20?27.43:n===6||n===14?23.7:19.56;
+  const far=n===25?59:n===26?34:n===22?29:n===1?82:n===21?32.15:n===20?27.43:n===6||n===14?23.7:19.56;
   for(const side of [-1,1]){
     if(n===1&&side>0)continue;
     const edge=side<0?-near:far,face=-side;

@@ -1,10 +1,13 @@
-Lintasan Jakarta Kota–Depok
+Lintasan Jakarta Kota–Bogor dan Jakarta Kota–Nambo
 © OpenStreetMap contributors, ODbL 1.0
 https://www.openstreetmap.org/copyright
 https://opendatacommons.org/licenses/odbl/1-0/
 https://www.openstreetmap.org/relation/16877210
-Data turunan lin-bogor.json menggunakan ODbL 1.0.
-Sumber dipotong hingga Depok dan diproyeksikan ke koordinat relatif dalam meter.
+https://www.openstreetmap.org/relation/16877211
+https://www.openstreetmap.org/node/1228345121
+Data turunan lin-bogor.json dan lin-nambo.json menggunakan ODbL 1.0.
+Koordinat diproyeksikan ke meter relatif. Posisi Pondok Rajeg menggunakan
+titik rel terdekat dengan koordinat stasiun.
 Lengkung dihaluskan saat rendering. Ketinggian berasal dari perkiraan terpisah.
 
 Audio kereta
@@ -30,7 +33,11 @@ env-station.wav (suasana ramai peron & concourse stasiun KRL gapless),
 env-city.wav (suasana lalu lintas senja/malam kota Jakarta nyata, gapless), dan departure.mp3 (59,35–71,55 dtk).
 SFX iklan dalam kereta di SFX/ads/ (ad-krl-access.mp3, ad-sarung-atlas.mp3, ad-wifi-krl.mp3)
 diproses melalui work/build-env-ads.mjs dengan akustik speaker kabin KRL.
-Nomor kereta pada rekaman tidak dipastikan.
+Potongan tambahan dari arsip audio lokal
+ad-krl-dialog.mp3 — https://youtu.be/zpXeI3zzTFA
+ad-wifi-data.mp3 dan amb-cabin.mp3 — https://youtu.be/W5lcP20zNv0
+amb-platform.mp3 — https://youtu.be/NjALNRzhoTI
+Nomor kereta dan izin distribusi ulang rekaman video belum terverifikasi.
 
 SFX tambahan (berpapasan & palang pintu JPL)
 passby-whoosh.wav dan passby-body.wav (efek angin & deru KRL berpapasan lawan arah),
@@ -42,7 +49,11 @@ Klip di SFX/announcer/ diekstrak dan dibersihkan secara lokal dari rekaman refer
 KRL Commuter Line Lin Bogor (https://youtu.be/xjVOKdMn7xY) melalui skrip
 work/extract-krl-announcer.mjs (template announcer jernih & suara kondektur mic PA).
 
-Shader senja diadaptasi dari Tokyo Platform karya norio.
+Potongan ext-* memakai rekaman nama stasiun pada perjalanan yang sama.
+kon-transit-citayam dan kon-emisi berasal dari rekaman mikrofon kondektur.
+Sumber rekaman merupakan CLI-225, sehingga karakter suara bisa berbeda dari JR 205.
+
+Shader pencahayaan diadaptasi dari Tokyo Platform karya norio.
 https://github.com/norio/tokyo-platform
 Lisensi MIT ada di TOKYO-PLATFORM-LICENSE.txt.
 Kredit lingkungan Poly Haven ada di environment/credits.txt.
@@ -76,6 +87,13 @@ Jadwal perjalanan lokal
 https://168railway.com/gapeka-2026/krl/bogor
 https://www.168railway.com/gapeka-2026/krl/stasiun/jakarta-kota
 https://www.168railway.com/gapeka-2026/krl/stasiun/depok
+https://www.168railway.com/gapeka-2026/krl/stasiun/citayam
+https://www.168railway.com/gapeka-2026/krl/stasiun/bojonggede
+https://www.168railway.com/gapeka-2026/krl/stasiun/cilebut
+https://www.168railway.com/gapeka-2026/krl/stasiun/bogor
+https://www.168railway.com/gapeka-2026/krl/stasiun/pondokrajeg
+https://www.168railway.com/gapeka-2026/krl/stasiun/cibinong
+https://www.168railway.com/gapeka-2026/krl/stasiun/nambo
 DJKA, KP-DJKA 116 Tahun 2026, GAPEKA Jawa 2026, tabel Commuter Line Bogor
 https://djka.kemenhub.go.id/uploads/202611/KP%20DJKA%20116%20TAHUN%202026%20GAPEKA%20JAWA.pdf
 Salinan PDF yang diperiksa

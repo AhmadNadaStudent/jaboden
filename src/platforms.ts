@@ -1,7 +1,8 @@
 import * as T from 'three';
 import {canvasTexture,Model,paint} from './model';
 import {gambir,stops,trainX,marker as stopMarker,type Stop} from './line';
-import {parallelX,platforms,layout} from './layout';
+import {parallelX,platforms,layout,platformSide} from './layout';
+import {precinct} from './precincts';
 import {yardTracks} from './junction';
 import {stationDistrict,bridgeDetails} from './district';
 import {concourse, destination, sheeting, stationFinishes, stoneFloor, tactile, terracotta} from './concourse';
@@ -40,7 +41,7 @@ function stationBoard(stop:Stop){
     }
     c.fillStyle='#fff';c.font='32px Arial';c.textAlign='left';
     c.fillText(stop.code===gambir.code?'KAI   •   Gambir':i>0?'← '+stops[i-1].name:'Lin Bogor',22,184,398);
-    c.textAlign='right';c.fillText(stop.code===gambir.code?'Kereta antarkota':i===19?'Citayam →':stops[i+1].name+' →',874,184,399);
+    c.textAlign='right';c.fillText(stop.code===gambir.code?'Kereta antarkota':stops[i+1]?stops[i+1].name+' →':'Stasiun akhir',874,184,399);
   });
 }
 // A low-detail rake on a siding, batched with its station. Short sections
@@ -88,6 +89,7 @@ function standingCars(m:Model,x:number,front:number,count:number,intercity:boole
   }
   for(const side of [-1,1]){
     const z=side>0?front-.093:front-count*20+.093;
+    if(!intercity)continue;
     m.box(steel,[x,1.363,z],[2.697,2.583,.088],2);
     m.box(soot,[x,1.29,z+side*.051],[1.243,2.362,.105],2);
     m.box(grey,[x,1.289,z+side*.118],[.913,2.196,.058],2);
@@ -97,15 +99,21 @@ function standingCars(m:Model,x:number,front:number,count:number,intercity:boole
       m.box(soot,[x+d*.495,-.062,z+side*.215],[.287,.199,.442],2);
     }
   }
-  if(!intercity){
-    const z=front-count*20-.162;
+  if(!intercity)for(const s of [-1,1]){
+    const z=s>0?front+.162:front-count*20-.162;
     m.box(soot,[x,1.95,z],[2.78,1.737,.177],2);
     for(const d of [-1,1]){
-      m.box(glass,[x+d*.651,1.937,z-.107],[1.257,1.159,.053],2);
-      m.cylinder(red,[x+d*1.03,1.23,z-.138],.146,.134,[Math.PI/2,0,0]);
+      m.box(glass,[x+d*.651,1.937,z+s*.107],[1.257,1.159,.053],2);
+      m.cylinder(red,[x+d*1.03,1.23,z+s*.138],.146,.134,[Math.PI/2,0,0]);
     }
     m.box(red,[x,.771,z],[2.83,.548,.222],2);
-    m.sign(logo,[x,.77,z-.122],[.913,.248],Math.PI,true);
+    m.sign(logo,[x,.77,z+s*.122],[.913,.248],s>0?0:Math.PI,true);
+    for(const d of [-1,1]){
+      m.box(red,[x+d*.834,.213,z+s*.094],[.99,.536,.215],2);
+      m.box(soot,[x+d*.834,.248,z+s*.204],[.703,.078,.087],2);
+      m.beam(soot,[x+d*.875,1.432,z+s*.148],[x+d*.486,1.959,z+s*.149],.042);
+    }
+    m.box(soot,[x,.151,z+s*.255],[.355,.244,.465],2);
   }
 }
 
@@ -149,6 +157,10 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
   if(gmr)standingCars(m,rails[3],end+18,8,true);
   if(kota)standingCars(m,rails[5],end+42,9,true);
   if(n===14)standingCars(m,rails[3],end+4,8,false);
+  if(stop.name==='Bogor'){
+    standingCars(m,rails[3],end+41,9,false);
+    standingCars(m,rails[6],end+36,8,false);
+  }
   if(n===21)standingCars(m,rails[1],end+28,8,false);
   const access=plaque(n===11?'LRT Cikoko  ↗':n===19?'↓   Depok · Nambo · Bogor':
     n===20?'2   KA Bandara   ✈':n===15?'↗   Pintu keluar':kota?'↓   Depok · Bogor':'Keluar   ↗');
@@ -156,7 +168,7 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
     c.fillStyle='#151b20';c.fillRect(0,0,512,164);
     c.font='bold 36px monospace';
     c.fillStyle='#ffc650';c.fillText(gmr?'KEBERANGKATAN':'LIN BOGOR',18,53);
-    c.fillStyle='#ec9654';c.fillText(gmr?'KA ANTARKOTA':north?'JAKARTA KOTA':n>16?'BOGOR':'DEPOK  •  BOGOR',18,119);
+    c.fillStyle='#ec9654';c.fillText(gmr?'KA ANTARKOTA':north||stop===stops.at(-1)?'JAKARTA KOTA':(n>16?'':'DEPOK  •  ')+stops.at(-1)!.name.toUpperCase(),18,119);
     c.fillStyle='#85e2a6';c.fillText(gmr?'KAI':'KRL',418,56);
   });
   const southBoard=information(false),northBoard=information(true);
@@ -164,7 +176,7 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
     const side=island?Math.sign(trainX-x):outerSide;
     const num=destination(stop,side,label);
     const reverseNum=island?destination(stop,side,label.split(/\s*\|\s*/).reverse().join('   |   ')):num;
-    const y=kota?4.32:elevated?6.32:n===15?5.38:n===13?3.77:n===20?4.67:n===12?4.42:4.16;
+    const y=stop.name==='Bogor'?5.17:stop.name==='Citayam'?4.68:kota?4.32:elevated?6.32:n===15?5.38:n===13?3.77:n===20?4.67:n===12?4.42:4.16;
     const wing=kota?3.58:n===13?2.626:n===17?2.856:n===15?3.476:3.13;
     const edges=island?[-1,1]:[side];
     run(cement,x,-.672,5.31,1.203);
@@ -191,7 +203,7 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
       facilities.details(x,s,lo,hi,island);
       run(sill,x+s*1.99,.004,.042,.016);
       for(let a=lo;a<hi;a+=3){
-        if(n===10||n===16||n===21){
+        if(n===10||n===16||n>=21){
           for(const h of [.36,.53])m.box(steel,[x+s*2.577,-h,end+a+1.5],[.244,.057,3.01],2);
           m.beam(n===10?red:rail,[x+s*2.694,-.585,end+a],[x+s*2.694,-.216,end+a+1.501],.071);
         }
@@ -204,13 +216,13 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
     const sections=stairway?[[roofStart,-117],[-74,roofEnd]]:[[roofStart,roofEnd]];
     if(!elevated)for(const [roofStart,roofEnd] of sections){
       for(const s of [-1,1]){
-        const pitch=kota ? 0.186:n===21 ? 0.115:n===12?-.117:n===13?-.161:.065;
+        const pitch=stop.name==='Bogor'?-.141:stop.name==='Cibinong'?-.13:stop.name==='Citayam' ? .17:kota ? 0.186:n===21 ? 0.115:n===12?-.117:n===13?-.161:.065;
         run(sheeting,x+s*wing/2,y+pitch*wing/2,wing+.068,.105,roofStart,roofEnd,pitch*s);
         for(let k=1;k<5;k++)run(kota?sill:steel,x+s*wing*k/4,y+pitch*wing*k/4-.108,.085,.137,roofStart,roofEnd);
         run(n===16||n===10?red:rail,x+s*wing,y+pitch*wing,.123,.184,roofStart,roofEnd);
         if(n===10||n===16)run(red,x+s*1.277,y-.191,.162,.182,roofStart,roofEnd);
 
-        if(n===20||n===21)run(steel,x+s*.397,y-.289,.179,.263,roofStart,roofEnd);
+        if(n>=20)run(steel,x+s*.397,y-.289,.179,.263,roofStart,roofEnd);
       }
     }
     if(!island){
@@ -318,6 +330,7 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
   }
   facilities.finish();
   stationDistrict(props,stop,accent,compact);
+  precinct(props,stop,accent,compact);
   const mid=trainX+2.125;
   if(elevated){
     // Open trussed shed over the elevated line with roof lights along the ridge.
@@ -429,7 +442,7 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
   const marker=canvasTexture(192,192,c=>{c.fillStyle='#f2efd7';c.fillRect(0,0,192,192);c.fillStyle='#101715';c.font='bold 156px Arial';c.fillText('8',53,149)});
   for(const dir of [1,-1]){
     const z=stopMarker(stop,dir),cx=dir>0?trainX:parallelX(z);
-    const side=n===21||dir<0&&n===1?dir:-dir;
+    const side=platformSide(stop,dir)*dir;
     const px=cx+side*1.96;
     m.box(steel,[px,1.25,z],[.075,2.529,.09]);
     m.box(bone,[px,2.257,z],[.416,.435,.06]);

@@ -1,6 +1,9 @@
 // Offline import of the published time, direction, and number at each stop.
 import {readFileSync,writeFileSync} from 'node:fs';
-const stations=Array.from(readFileSync('src/line.ts','utf8').matchAll(/name:'([^']+)'/g),m=>m[1]).slice(0,20);
+const common=Array.from(readFileSync('src/line.ts','utf8').matchAll(/name:'([^']+)'/g),m=>m[1]).slice(0,20);
+for(const branch of ['bogor','nambo']){
+const nambo=branch==='nambo';
+const stations=[...common,'Citayam',...(nambo?['Pondokrajeg','Cibinong','Nambo']:['Bojonggede','Cilebut','Bogor'])];
 const trips=new Map();
 for(const [i,name] of stations.entries()){
   const slug=name.toLowerCase().replaceAll(' ','-');
@@ -22,7 +25,7 @@ for(const [i,name] of stations.entries()){
 // Extract the text of the GAPEKA Jawa 2026 attachment with PyMuPDF
 // (PDF pages 876–1155, get_text(sort=True)). "Berh Sb" rows do not
 // state the minute. Use 168Railway's published times in those gaps.
-const codes='JAKK JAY MGB SW JUA GDD CKI MRI TEB CW DRN PSMB PSM TNT LNA UP UI POC DPB DP'.split(' ');
+const codes='JAKK JAY MGB SW JUA GDD CKI MRI TEB CW DRN PSMB PSM TNT LNA UP UI POC DPB DP CTA'.split(' ').concat(nambo?['PDRG','CBN','NMO']:['BJD','CLT','BOO']);
 const raw=readFileSync('work/gapeka-petaks.txt','utf8').split(/^KA /m);
 const tables=new Map(raw.filter(v=>/^\d+\w? \(Commuter Line Bogor\)/.test(v)&&v.includes('Kecepatan')).map(v=>[v.split(' ')[0],v]));
 const result=[];
@@ -33,7 +36,7 @@ function minutesOf(text){
 for(const {id,origin,end,minutes} of trips.values()){
   const indices=minutes.flatMap((v,i)=>v==null?[]:[i]);
   if(indices.length<2)continue;
-  const north=end==='Jakarta Kota'||end==='Manggarai'&&origin!=='Jakarta Kota';
+  const north=['Jakarta Kota','Manggarai','Depok','Citayam'].includes(end)&&!['Jakarta Kota','Manggarai'].includes(origin)&&!(origin==='Depok'&&end==='Citayam');
   if(north)indices.reverse();
   const start=indices[0];
   const times=indices.map(i=>minutes[i]);
@@ -49,7 +52,7 @@ for(const {id,origin,end,minutes} of trips.values()){
     if(code==='GMR'){pass=minutesOf(departure);continue}
     const j=indices.indexOf(codes.indexOf(code));
     if(j===-1)continue;
-    if(+speed!==80&&+speed!==0)throw Error('Check taspat '+id+' '+code);
+    if(![0,70,80].includes(+speed))throw Error('Check taspat '+id+' '+code);
     times[j]=minutesOf(departure==='-'?arrival:departure);
     if(arrival!=='-'&&departure!=='-')dwell[j]=times[j]-minutesOf(arrival);
   }
@@ -62,4 +65,5 @@ for(const {id,origin,end,minutes} of trips.values()){
 }
 console.log(result.length,Array.from(new Set(result.map(t=>t.start+' '+t.dir+' '+t.end))));
 console.log('Gambir pass times',result.filter(t=>t.pass).length);
-if(result.length>300)writeFileSync('src/timetable.json','[\n'+result.map(t=>JSON.stringify(t)).join(',\n')+'\n]\n');
+if(result.length>300)writeFileSync(nambo?'src/timetable-nambo.json':'src/timetable.json','[\n'+result.map(t=>JSON.stringify(t)).join(',\n')+'\n]\n');
+}

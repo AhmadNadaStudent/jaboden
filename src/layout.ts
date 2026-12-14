@@ -1,12 +1,18 @@
-import {stops, gambir, trainX, type Stop} from './line';
+import {isNambo, stops, gambir, trainX, type Stop} from './line';
 
 export const doubleTrack = trainX+4.25;
 export const islandPitch = 8.7;
-export const yards=[stops[0],gambir,stops[12],stops[18],stops[19]];
+export const yards=[stops[0],gambir,stops[12],stops[18],stops[19],stops[20],stops[23]];
 // Cross-sections are ordered from the driver's right towards the left.
 // The outbound rail stays on the map alignment. Other tracks fan out.
 export function layout(stop:Stop){
   const x=trainX, p=islandPitch, pair=4.25;
+  if(stop.name==='Bogor'){
+    const rails=Array.from({length:8},(_,i)=>x+Math.floor(i/2)*(p+pair)+(i%2)*pair);
+    return {rails,numbers:[8,7,6,5,4,3,2,1],sides:true};
+  }
+  if(stop.name==='Pondok Rajeg')return {rails:[x],numbers:[1],sides:true};
+  if(stop.name==='Nambo'||stop.name==='Citayam')return {rails:[x,x+pair,x+pair+p],numbers:[3,2,1],sides:true};
   if(stop.code===stops[0].code){
     const rails=[x];
     for(let i=1;i<11;i++)rails.push(rails[i-1]+(i%2?p:pair));
@@ -25,14 +31,27 @@ export function platforms(stop:Stop) {
     p.push({x:(rails[i-1]+rails[i])/2,side:-1,island:true,label:numbers[i]+'   |   '+numbers[i-1]});
   }
   if(stop.code===stops[12].code)p.push({x:rails[0]-4.35,side:1,island:false,label:'4'});
-  if(sides)p.push({x:rails[rails.length-1]+4.35,side:-1,island:false,label:String(numbers.at(-1))});
+  if(sides&&rails.length>1)p.push({x:rails[rails.length-1]+4.35,side:-1,island:false,label:String(numbers.at(-1))});
   return p;
 }
 export function ease(v:number,start:number,end:number){
   const t=Math.max(0,Math.min(1,(v-start)/(end-start)));
   return t*t*(3-2*t);
 }
+// Both directions share the same rail on the branch, except at loops.
+export const branchStart=stops[20].z+305;
+export const pairedRanges=isNambo?[
+  [-Infinity,branchStart],
+  [stops[22].z-315,stops[22].z+207],
+  [stops[23].z-315,Infinity],
+]:[[-Infinity,Infinity]];
 export function parallelX(z:number){
+  if(isNambo&&z>stops[20].z+110){
+    const separation=1-ease(z,branchStart-132,branchStart)
+      +ease(z-stops[22].z,-315,-170)*(1-ease(z-stops[22].z,75,207))
+      +ease(z-stops[23].z,-315,-170);
+    return trainX+4.25*separation;
+  }
   for(const s of [stops[0],stops[18],stops[19]]){
     const d=z-s.z;
     if(d< -427||d>297)continue;

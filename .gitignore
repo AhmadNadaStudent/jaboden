@@ -9,3 +9,4 @@ work/*
 !work/extract-krl-announcer.mjs
 !work/import-schedule.mjs
 !work/line-data.mjs
+!work/branch-check.mjs

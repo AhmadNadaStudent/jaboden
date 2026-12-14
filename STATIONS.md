@@ -1,4 +1,4 @@
-# Catatan visual Jakarta Kota–Depok
+# Catatan visual Jakarta Kota–Bogor dan Nambo
 
 Foto berfungsi sebagai pembanding saat pembuatan model. Game hanya memuat geometri lokal, tekstur dan rekaman audio. Tanggal 2025–2026 mengacu pada waktu unggah. Tanggal pengambilan gambar bisa lebih lama.
 
@@ -27,6 +27,22 @@ Tabel ini mencantumkan 30 foto stasiun dari 168Railway. Untuk tiga stasiun layan
 | Pondok Cina | [213](https://www.168railway.com/galeri/foto/station/213) | Papan arah lintas dan akses atas. Blok apartemen di sekitar stasiun berupa ilustrasi. |
 | Depok Baru | [4152](https://www.168railway.com/galeri/foto/station/4152), [2062](https://www.168railway.com/galeri/foto/station/2062), [6636](https://www.168railway.com/galeri/foto/station/6636) | Atap tinggi, jalur tengah dan petunjuk KA Bandara. |
 | Depok | [1574](https://www.168railway.com/galeri/foto/station/1574), [163](https://www.168railway.com/galeri/foto/station/163) | Dua peron pulau, kaki tiang merah, kereta di jalur sebelah dan vegetasi tepi emplasemen. |
+
+## Setelah Depok
+
+Dua cabang berbagi lintasan hingga Citayam. Model menggunakan [lintasan Bogor](https://www.openstreetmap.org/relation/16877210) dan [lintasan Nambo](https://www.openstreetmap.org/relation/16877211). [Jadwal Bogor](https://www.168railway.com/gapeka-2026/krl/stasiun/bogor) dan [jadwal Nambo](https://www.168railway.com/gapeka-2026/krl/stasiun/nambo) menjadi acuan waktu layanan.
+
+| Stasiun | Detail model |
+|---|---|
+| Citayam | Papan transit, jalur tambahan dan gedung di tepi peron |
+| Bojong Gede | Jembatan penghubung ke terminal dengan rangka diagonal |
+| Cilebut | Kanopi rendah, genteng merah dan rumpun pohon |
+| Bogor | Delapan jalur, area tunggu di ujung rel, lengkung dan kolom. [KAI Commuter mengoperasikan peron barat pada Juli 2026](https://www.kaicommuter.com/informasi-publik/berita/layanan-pengguna-commuter-line-di-sisi-barat-stasiun-bogor-mulai-beroperasi-kai-commuter-tegaskan-komitmen-maksimalkan-layanan.html). |
+| Pondok Rajeg | Peron sisi tunggal dan gedung dua tingkat, mengacu pada [dokumentasi BPTJ](https://ppid.kemenhub.go.id/fileupload/informasi-berkala/20250508143913.LKIP_BPTJ_2024_compressed-dikompresi_%281%29.pdf#page=89) |
+| Cibinong | Jalur silang dan fasad memanjang dengan kanopi miring |
+| Nambo | Sepur simpan, rangkaian angkutan semen dan silo industri |
+
+Bangunan, emplasemen, sinyal, elevasi dan posisi berhenti merupakan pendekatan visual. Posisi perjalanan lain di antara waktu terjadwal diinterpolasi. Di lintas tunggal, kereta lawan hanya ditampilkan pada daerah jalur terpisah. Simulasi belum mengatur persilangan dinamis jika pemain terlambat.
 
 ## Tata jalur dan operasi
 

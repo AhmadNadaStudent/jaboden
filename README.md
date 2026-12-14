@@ -3,30 +3,33 @@
 # 🚆 Jaboden
 
 **Simulator KRL Jabodetabek 3D Berbasis Web (WebGL 2 · Three.js)**
-*Lin Bogor: Jakarta Kota ↔ Depok · JR East Seri 205-46 · Peron Layang Manggarai · GAPEKA 2026*
+*Lin Bogor: Jakarta Kota ↔ Bogor / Nambo · JR East Seri 205-46 · Peron Layang Manggarai · GAPEKA 2026*
 
 [![Three.js](https://img.shields.io/badge/Three.js-0.182-000000?logo=threedotjs&logoColor=white)](https://threejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Vite](https://img.shields.io/badge/Vite-7.3-646CFF?logo=vite&logoColor=white)](https://vite.dev/)
 [![WebGL 2](https://img.shields.io/badge/WebGL-2.0-990000?logo=webgl&logoColor=white)](https://registry.khronos.org/webgl/specs/latest/2.0/)
-[![Lin Bogor](https://img.shields.io/badge/Lin_Bogor-20_Stasiun-A52432)](#koridor--stasiun)
+[![Lin Bogor](https://img.shields.io/badge/Lin_Bogor-27_Stasiun-A52432)](#koridor--stasiun)
 [![GAPEKA 2026](https://img.shields.io/badge/Jadwal-GAPEKA_2026-D99B38)](#fitur-utama)
 
 <br />
 
-![Jaboden — Peron Layang Stasiun Manggarai saat Senja](docs/media/hero-manggarai.jpg)
+![Jaboden — Peron Layang Stasiun Manggarai saat Senja](docs/media/peron-manggarai.png)
 
 </div>
 
 ---
 
-**Jaboden** adalah simulasi 3D berbasis browser untuk menjelajahi peron layang 11–12 **Stasiun Manggarai** dan mengemudikan rangkaian delapan kereta **KRL Commuter Line JR East Seri 205 (205-46)** di **Lin Bogor** koridor **Jakarta Kota – Depok** dalam dua arah saat senja. Dibangun menggunakan **Three.js**, **TypeScript**, dan **Vite** tanpa perlu instalasi engine tambahan.
+**Jaboden** adalah simulasi 3D berbasis browser untuk menjelajahi peron layang 11–12 **Stasiun Manggarai** dan mengemudikan rangkaian delapan kereta **KRL Commuter Line JR East Seri 205 (205-46)** di **Lin Bogor** koridor **Jakarta Kota – Bogor dan Nambo** dalam dua arah dengan pencahayaan yang mengikuti waktu perjalanan. Dibangun menggunakan **Three.js**, **TypeScript**, dan **Vite** tanpa perlu instalasi engine tambahan.
 
-> **English Summary:** *Jaboden* is an interactive 3D WebGL 2 KRL Jabodetabek (Jakarta Commuter Line — Bogor Line) train simulator and Manggarai elevated station walkthrough built with Three.js, TypeScript, and Vite. Drive an 8-car JR East Series 205 EMU across 20 real-world stations (Jakarta Kota ↔ Depok) with GAPEKA 2026 timetables, live opposing traffic, three-aspect block signaling, automatic platform-side doors, authentic bilingual PA/conductor announcements, and realistic cab & traction audio.
+> **English Summary:** *Jaboden* is an interactive 3D WebGL 2 KRL Jabodetabek (Jakarta Commuter Line — Bogor Line) train simulator and Manggarai elevated station walkthrough built with Three.js, TypeScript, and Vite. Drive an 8-car JR East Series 205 EMU across 27 selectable stations (Jakarta Kota ↔ Bogor / Nambo) with GAPEKA 2026 timetables, live opposing traffic, three-aspect block signaling, automatic platform-side doors, authentic bilingual PA/conductor announcements, and realistic cab & traction audio.
 
 ---
 
 ## 🎬 Cuplikan Gameplay
+
+<details>
+<summary>Arsip video versi Jakarta Kota–Depok</summary>
 
 <div align="center">
 
@@ -34,26 +37,29 @@
 
 </div>
 
+</details>
+
 ### Galeri Tampilan
 
 | Kabin Masinis JR 205-46 | Tampilan Eksterior & Rangkaian | Pemilih Rute & Jadwal GAPEKA 2026 |
 | :---: | :---: | :---: |
-| ![Kabin Masinis](docs/media/cab-driving.jpg) | ![Eksterior JR 205-46](docs/media/exterior-jr205.jpg) | ![Pemilih Rute GAPEKA 2026](docs/media/route-picker.jpg) |
+| ![Kabin Masinis](docs/media/kabin-malam.png) | ![Eksterior JR 205-46](docs/media/peron-mangga-besar.png) | ![Pemilih Rute GAPEKA 2026](docs/media/pilihan-rute.png) |
 
 ---
 
 ## ✨ Fitur Utama
 
-- **Koridor Nyata Lin Bogor (32,4 km · 20 Pemberhentian + Lewat Langsung Gambir)** — Trase lintas diolah dari data relasi OpenStreetMap lengkap dengan kelandaian/elevasi stasiun, lengkung halus, wesel, serta karakteristik arsitektur tiap stasiun ([lihat catatan visual](STATIONS.md)).
+- **Dua cabang Lin Bogor** mengikuti geometri horizontal OpenStreetMap hingga Bogor (54,62 km) dan Nambo (50,77 km). Masing-masing memiliki 24 pemberhentian dari Jakarta Kota. KRL melintasi Gambir tanpa berhenti. [Catatan visual](STATIONS.md) menjelaskan penyederhanaan model.
+- Pilih **Pindah stasiun** di kiri atas untuk langsung mengunjungi peron. Manggarai menjadi titik awal saat membuka alamat utama. Klik nama rute untuk memilih cabang, arah, dan jadwal. Berganti cabang memuat ulang pemandangan dengan pilihan baru.
 - **Kabin 3D & Rangkaian JR East Seri 205-46 (8 Kereta)** — Speedometer dan manometer rem analog (`MR / BC`), tuas *master controller* (`P1–P5`, `N`, `B1–B8`, `EB`), lampu indikator, *duty card* dinamis, radio KA, serta **animasi pintu geser otomatis sesuai sisi peron (kiri/kanan)**.
 - **Jadwal GAPEKA 2026 & Lalu Lintas KRL Dinamis** — 354 perjalanan KRL lokal di sepur sebelah mengikuti jam simulasi WIB, sistem sinyal blok 3 aspek (Merah / Kuning / Hijau), batas kecepatan (*taspat*) 80 km/jam, dan mode langsir mundur 10 km/jam.
 - **Dinamika Gerak Realistis (Goyangan & Kemiringan Belok)** — Simulasi goyangan suspensi bogie (*train sway*), sentakan wesel, anggukan rem/akselerasi, serta kemiringan rel otomatis ke dalam tikungan (*curve banking / cant*) pada kabin dan seluruh rangkaian 8 kereta, yang intensitasnya bisa diatur bebas (`0%–150%`) lewat menu **Pengaturan**.
 - **Sistem Audio Kereta, Ambience Hidup & Announcer KRL Jabodetabek Autentik**:
   - **Menu Pengaturan Terpadu & Mixer 5 Kanal:** Kontrol volume `Master`, `SFX Kereta`, `Environment`, `Announcer PA`, dan `Iklan KRL`, pemilihan gaya PA, serta pengaturan gerakan kereta dalam satu menu HUD ringkas (tersimpan otomatis di browser).
-  - **PA Announcer KRL (4 Mode):** `Campur` (template jernih + mic PA kondektur), `Kondektur` (tipikal suara mic PA), `Otomatis` (pengumuman dwibahasa ID/EN jernih + jingle KRL), dan `Mati`, dilengkapi **iklan audio KRL asli** pada lintasan antarstasiun jarak jauh.
+  - **PA Announcer KRL (4 Mode):** `Campur` (template jernih + mic PA kondektur), `Kondektur` (tipikal suara mic PA), `Otomatis` (pengumuman dwibahasa ID/EN jernih + jingle KRL), dan `Mati`, dilengkapi lima spot audio. Mode Campur dan Kondektur juga memutar imbauan barang bawaan, kebersihan dan emisi bila masih cukup waktu sebelum tiba.
   - **Audio Traksi, Ambience & Kabin:** Suara motor mengikuti tabel `MOTOR_P1/P2/B1/B2`, roda lintas kecepatan, gesekan flens tikungan, benturan wesel, **efek Doppler & hempasan angin KRL berpapasan sesuai kecepatan relatif asli**, klakson 2 nada, pintu pneumatik, melodi **Westminster KAI** utuh 16 nada + suasana peron & senja kota *gapless*, **SFX mekanis deadman pedal**, serta 3 varian aset **SFX palang pintu JPL Jabodetabek** siap pakai (`tet-tot`, lonceng mekanis, dan sirine elektronik).
   - **Akustik Kamera Adaptif:** Suara PA, iklan, mesin, dan kabin otomatis berubah antara sudut pandang dalam kabin (`1`), luar rangkaian (`2`), dan peron stasiun berikutnya (`3`).
-- **Walkthrough Peron Layang Manggarai & Atmosfer Senja** — Pencahayaan HDR senja, bayangan kontak, berkas cahaya matahari (*sun shafts*), *bloom*, dan dukungan kontrol desktop maupun layar sentuh.
+- **Jelajah peron dan siklus waktu** memakai pencahayaan HDR dari pagi hingga malam, bayangan kontak, berkas cahaya matahari (*sun shafts*), *bloom*, dan dukungan kontrol desktop maupun layar sentuh.
 
 ---
 
@@ -115,7 +121,7 @@ Pada perangkat layar sentuh, seluruh kontrol tersedia langsung sebagai tombol on
 Hentikan rangkaian dalam jarak **±8 meter** dari penanda 8 kereta di setiap peron. Pintu di sisi peron akan membuka dan menutup otomatis selama waktu berhenti (*dwell*) 25 detik di stasiun antara, lalu berhenti penuh di stasiun tujuan akhir.
 
 <details>
-<summary><strong>Lihat daftar lengkap 20 stasiun Lin Bogor (Jakarta Kota – Depok)</strong></summary>
+<summary><strong>Lihat 27 pemberhentian dan lintasan langsung di Gambir</strong></summary>
 
 1. `B01` **Jakarta Kota** *(Jalur 11)*
 2. `B02` **Jayakarta**
@@ -138,10 +144,26 @@ Hentikan rangkaian dalam jarak **±8 meter** dari penanda 8 kereta di setiap per
 19. `B19` **Pondok Cina**
 20. `B20` **Depok Baru**
 21. `B21` **Depok**
+22. `B22` **Citayam**
+
+| Cabang Bogor | Cabang Nambo |
+|---|---|
+| Bojong Gede | Pondok Rajeg |
+| Cilebut | Cibinong |
+| Bogor | Nambo |
 
 </details>
 
 ---
+
+## Pengujian
+
+Jalankan `npm run dev` dan buka terminal kedua di direktori proyek. Tes menggunakan Chrome terpasang dan server Vite di `http://127.0.0.1:5173`. Atur `CHROME_PATH` atau `JABODEN_URL` untuk lokasi lain.
+
+- `npm run build` memeriksa TypeScript dan membuat bundel produksi.
+- `npm test -- --logic` memeriksa kedua arah, jadwal, penanda berhenti, pintu, posisi matahari, batas dinding, dan Web Audio.
+- `npm test` juga menguji antarmuka di desktop dan ponsel.
+- `npm test -- --all-stations` menambahkan kunjungan ke setiap peron dan menyimpan screenshot di `work/`.
 
 ## 🧱 Arsitektur & Teknologi
 
@@ -150,7 +172,7 @@ Hentikan rangkaian dalam jarak **±8 meter** dari penanda 8 kereta di setiap per
 | **Rendering 3D & Post-processing** | [Three.js](https://threejs.org/) (`WebGLRenderer`, ACES Filmic, HDR Sky, Bloom, Contact Shadows) |
 | **Bahasa & Bundler** | TypeScript 5.9 + Vite 7 |
 | **Audio Engine** | Web Audio API (`src/audio.ts`, `src/announcer.ts`, `src/sfx.ts`) |
-| **Geometri & Elevasi Lintasan** | OpenStreetMap (`relation/16877210`, ODbL 1.0) & data elevasi stasiun |
+| **Geometri & Elevasi Lintasan** | OpenStreetMap (`relation/16877210` dan `relation/16877211`, ODbL 1.0) dan estimasi elevasi |
 | **Jadwal Operasional** | GAPEKA Jawa 2026 (`src/timetable.json`, 354 perjalanan Lin Bogor) |
 
 ---

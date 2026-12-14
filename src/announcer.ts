@@ -1,3 +1,4 @@
+import { isNambo } from './line';
 import type { Driving } from './driving';
 
 export type AnnouncerMode = 'mixed' | 'kondektur' | 'template' | 'off';
@@ -43,6 +44,16 @@ function buildSteps(
     mode === 'kondektur' ||
     (mode === 'mixed' && (kind === 'doorOpen' || kind === 'doorClose'));
 
+  // The branch names use their own recordings because they share codes.
+  if(code.startsWith('ext-')){
+    if(kind==='doorOpen')return useKondektur
+      ? [{clip:opts.side==='left'?'kon-door-open-left':'kon-door-open-right'}]
+      : [{clip:'chime-station'},{clip:code},{clip:'tpl-arrive-id',gap:.1}];
+    if(kind==='doorClose')return [{clip:useKondektur?doorClosePool[variant%doorClosePool.length]:'chime-station'}];
+    if(kind==='next')return [{clip:useKondektur?'kon-next-pre':'tpl-next-id'},{clip:code,gap:.06}];
+    if(opts.isTerminus)return [{clip:'chime-terminus'},{clip:'tpl-terminus-pre-id'},{clip:code,gap:.06},{clip:'tpl-terminus-post-id',gap:.15}];
+    return [{clip:'chime-station'},{clip:code,gap:.08},{clip:'tpl-arrive-id',gap:.11}];
+  }
   if (useKondektur) {
     if (kind === 'doorOpen') {
       if (opts.side === 'left') {
@@ -130,6 +141,9 @@ export function createAnnouncer() {
   const cache = new Map<string, Promise<AudioBuffer>>();
   let activeSources: AudioBufferSourceNode[] = [];
   let seqId = 0;
+  let loading = false;
+  let lastReminder = -Infinity;
+  let reminderIndex = 0;
   let mode: AnnouncerMode = 'mixed';
   let legKey = '';
   let lastElapsed = 0;
@@ -168,6 +182,7 @@ export function createAnnouncer() {
 
   function stop() {
     seqId++;
+    loading = false;
     for (const src of activeSources) {
       try {
         src.onended = null;
@@ -184,8 +199,10 @@ export function createAnnouncer() {
     if (!context || !paTone || mode === 'off') return;
     stop();
     const token = ++seqId;
+    loading = true;
     const buffers = await Promise.all(steps.map((s) => loadClip(s.clip).catch(() => undefined)));
     if (token !== seqId || !context || !paTone) return;
+    loading = false;
     let cursor = context.currentTime + 0.03;
     const scheduled: AudioBufferSourceNode[] = [];
     for (let i = 0; i < steps.length; i++) {
@@ -215,7 +232,12 @@ export function createAnnouncer() {
     if (mode === 'off') return;
     const variant =
       kind === 'doorOpen' ? doorOpenCount++ : kind === 'doorClose' ? doorCloseCount++ : 0;
-    const steps = buildSteps(kind, mode, run.target.code, {
+    if(kind==='approach' && mode!=='template' && run.target.name==='Citayam' && run.direction>0 && run.end>20 && !isNambo){
+      void playSequence([{clip:'kon-transit-citayam'}]);
+      return;
+    }
+    const id=run.next>=20?'ext-'+run.target.name.toLowerCase().replaceAll(' ','-'):run.target.code;
+    const steps = buildSteps(kind, mode, id, {
       isTerminus: run.next === run.end,
       side: run.doorSide > 0 ? 'left' : 'right',
       variant,
@@ -242,6 +264,7 @@ export function createAnnouncer() {
     legKey = run ? `${run.last.code}->${run.target.code}@${run.next}` : '';
     lastElapsed = run?.elapsed ?? 0;
     fired.clear();
+    if(!run)lastReminder=-Infinity;
   }
 
   function update(run?: Driving) {
@@ -322,8 +345,18 @@ export function createAnnouncer() {
   }
 
   function isPlaying(): boolean {
-    return activeSources.length > 0;
+    return loading || activeSources.length > 0;
   }
 
-  return { attach, update, announce, stop, resetLeg, setMode, cycleMode, getMode, isPlaying };
+  // One shared PA queue. Door and station announcements may pre-empt a reminder.
+  function remind(elapsed:number,room:number){
+    if(mode==='off'||mode==='template'||isPlaying()||!fired.has('next')||elapsed-lastReminder<145)return false;
+    const clip=reminderIndex%2?'kon-emisi':'kon-safety';
+    if(room<(clip==='kon-safety'?31:24))return false;
+    lastReminder=elapsed;
+    reminderIndex++;
+    void playSequence([{clip,gain:.94}]);
+    return true;
+  }
+  return { attach, remind, update, announce, stop, resetLeg, setMode, cycleMode, getMode, isPlaying };
 }

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {canvasTexture, Model, paint, random} from './model';
-import {stops, trainX, type Stop} from './line';
+import {stops, marker, trainX, type Stop} from './line';
 import {weatherSurface, type Environment} from './surfaces';
 import {binLabels, drinks} from './amenities';
 import {passengers} from './commuters';
@@ -95,10 +95,10 @@ function diagram(stop:Stop){
     c.fillStyle='#f2f0e8';c.fillRect(0,0,512,720);
     c.fillStyle='#162d45';c.fillRect(0,0,512,81);c.fillRect(0,653,512,67);
     c.fillStyle='#fff';c.font='bold 36px Arial';c.fillText('Peta perjalanan',28,53);
-    c.font='bold 25px Arial';c.fillText('Lin Bogor    /    Jakarta Kota – Depok',23,695,465);
+    c.font='bold 25px Arial';c.fillText('Lin Bogor    /    Jakarta Kota – '+stops.at(-1)!.name,23,695,465);
     c.fillStyle='#b62637';c.fillRect(110,109,9,519);
     stops.forEach((s,i)=>{
-      const y=110+i*27.25,here=stop.code===s.code;
+      const y=100+i*22.6,here=stop.code===s.code;
       if(here){c.fillStyle='#f3c455';c.fillRect(125,y-14,364,28)}
       c.fillStyle='#142841';c.font=(here?'bold ':'')+'23px Arial';c.fillText(s.name,139,y+8);
       c.font='bold 19px Arial';c.fillText(s.code,35,y+7);
@@ -129,7 +129,7 @@ const posters=['Kota Tua','Ruang Kota','Rimbun','Kopi Sore','Senja'].map((title,
 export function destination(stop:Stop,side:number,label:string){
   const gmr=stop.code==='B06';
   const towardCity=side<0&&stop.code!=='B01'&&!(stop.code==='B21'&&label.includes('4'))&&!(stop.code==='B20'&&label.includes('3'));
-  const end=gmr?'Kereta antarkota':towardCity?'Jakarta Kota':stop.code==='B21'?'Bogor • Nambo':'Depok • Bogor';
+  const end=gmr?'Kereta antarkota':towardCity?'Jakarta Kota':stop===stops.at(-1)?'Peron kedatangan':stop.z>=stops[20].z?stops.at(-1)!.name:stop.code==='B21'?'Bogor • Nambo':'Depok • '+stops.at(-1)!.name;
   return canvasTexture(768,186,c=>{
     c.fillStyle='#13273e';c.fillRect(0,0,768,186);
     c.fillStyle='#f6c455';c.font='bold 74px Arial';c.textAlign='center';c.fillText(label,112,105,194);
@@ -270,8 +270,8 @@ export function concourse(m:Model,stop:Stop,compact:boolean){
         }
         m.box(frame,[x,2.89,next],[2.285,.435,.094],2);
       }
-      const busy=n===1||n===5||n===6||n===10||n===11||n===14||n===19||n===20;
-      if((idx%2===0||busy)&&d<6&&d>-158){
+      const busy=n===1||n===5||n===6||n===10||n===11||n===14||n===19||n===20||n===22||n===25;
+      if((idx%2===0||busy)&&d<28&&d>-158){
         const pos=next+(randomize()-.5)*1.43;
         walk(x+s*(.909+randomize()*.42),pos,s,idx===22&&s===1);
         if(busy&&idx%3===0&&!compact)walk(x+s*1.16,pos+.916,s);
@@ -303,8 +303,23 @@ export function concourse(m:Model,stop:Stop,compact:boolean){
       }
     }
     if(Math.abs(x-trainX)>9)return;
-    for(let car=-1;car<8;car++)for(const offset of [2.676,7.331,12.219,16.874]){
-      const pos=z-car*19.89-offset;
+    const dir=x+s*4.35>trainX+1?-1:1;
+    if(n!==9&&n!==6){
+      const end=marker(stop,1);
+      // Staff face the train. Leave a clear strip at the door centre.
+      if(dir>0){
+        walk(x+s*.53,end-1.62,s,true);
+        walk(x+s*1.57,end-3.66,s);
+        if(!compact&&n%3!==1)walk(x+s*.9,end-4.04,s);
+        if(n!==1)walk(x+s*1.52,end-8.31,s);
+      }else{
+        walk(x+s*1.29,end-2.84,s);
+        if(!compact)walk(x+s*.93,end-4.08,s);
+        walk(x+s*1.47,z-151.18,s,true);
+      }
+    }
+    for(let car=0;car<8;car++)for(const offset of [2.676,7.331,12.219,16.874]){
+      const pos=(n===9?z:marker(stop,dir))-dir*(car*19.89+offset);
       for(const dir of [-1,1]){
         const j=pos+dir*.929;
         m.box(white,[x+s*1.676,.013,j],[.739,.015,.055],2);

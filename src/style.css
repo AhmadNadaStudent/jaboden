@@ -1,17 +1,17 @@
 :root {
   font-family: 'Bahnschrift', 'Segoe UI', system-ui, sans-serif;
-  color: #fff7e8;
+  color: #f7fbff;
   background: #141916;
   font-synthesis: none;
-  --paper: #fff7e8;
-  --accent: #ffcf76;
+  --paper: #f7fbff;
+  --accent: #ffad54;
   --edge: clamp(1.1rem, 3.5vw, 4rem);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; overflow: hidden; }
 button { font: inherit; }
-button:focus-visible, a:focus-visible { outline: 2px solid #ffcf76; outline-offset: 5px; }
+button:focus-visible, a:focus-visible { outline: 2px solid #ffad54; outline-offset: 5px; }
 button:disabled { cursor: wait; opacity: .65; }
 [hidden] { display: none !important; }
 
@@ -37,7 +37,7 @@ button:disabled { cursor: wait; opacity: .65; }
 .location div > span { font-size: .83rem; color: #f2e2cf; }
 .hud-actions { display: flex; gap: .5rem; pointer-events: auto; }
 .hud-button { border: 1px solid rgb(255 247 232 / 45%); border-radius: .22rem; padding: .5rem .75rem; background: rgb(13 19 18 / 77%); color: var(--paper); font-size: .875rem; cursor: pointer; }
-.hud-button:hover { background: #343a32; }
+.hud-button:hover { background: #1955ac; }
 
 .intro {
   position: absolute;
@@ -129,7 +129,7 @@ dialog li { margin-bottom: .85rem; }
   display: flex;
   align-items: center;
   color: #fff6e7;
-  background: #101b20e8;
+  background: #08285ce8;
   border: 1px solid #e6edeb4a;
   box-shadow: 0 3px 13px #0003;
   backdrop-filter: blur(9px);
@@ -143,7 +143,7 @@ dialog li { margin-bottom: .85rem; }
 #remaining { white-space:nowrap; color: var(--accent); margin-left: .35rem; }
 #guidance { color: #e0e1d8; font-size: .85rem; }
 .route-progress { position: absolute; height: 3px; inset: 0 0 auto; background: #292e3085; }
-#progress { height: 100%; background: #ffd480; width: 0; }
+#progress { height: 100%; background: #f98931; width: 0; }
 .cab-buttons { bottom: max(1.35rem, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); padding: .25rem; white-space: nowrap; pointer-events: auto; }
 .cab-buttons button { display: flex; align-items: center; gap: .38rem; color: inherit; border: 0; background: none; padding: .48rem .65rem; cursor: pointer; font-size: .875rem; touch-action: manipulation; }
 .cab-buttons button:hover, .cab-buttons button:active { color: var(--accent); background: #ffeabe15; }
@@ -184,28 +184,28 @@ dialog li { margin-bottom: .85rem; }
 }
 #route-choice {
   display:flex; margin:0 auto .5rem; align-items:center; justify-content:center;
-  gap:.65rem; color:#fff5df; cursor:pointer; padding:.62rem .93rem;
-  font-size:.92rem;font-weight:600;line-height:1.25; background:#101b20ed; border:1px solid #e1d6b740;
+  gap:.65rem; color:#f6faff; cursor:pointer; padding:.62rem .93rem;
+  font-size:.92rem;font-weight:600;line-height:1.25; background:#08285ced; border:1px solid #e1d6b740;
   border-radius:.39rem; max-width:100%;
 }
-#route-choice:hover {background:#2d3836}
+#route-choice:hover {background:#184f96}
 #route-choice svg {width:1.05rem;flex:none;color:#ffd78a}
 [data-trip="true"] #route-choice {display:none}
-#routes {width:min(31rem,94vw);padding:1.4rem;background:#152023;color:#fff5df}
+#routes {width:min(31rem,94vw);padding:1.4rem;background:#092b61;color:#f6faff}
 #routes h2 {margin:0 0 1.35rem}
-#routes p {color:#ded9cd;line-height:1.5;font-size:.9rem}
+#routes p {color:#ccdef7;line-height:1.5;font-size:.9rem}
 #routes .enter {width:100%}
 .station-picker,.presets {display:flex;gap:.5rem;flex-wrap:wrap}
 .presets {margin-bottom:1rem;}
 .presets button,#routes select{
-  background:#263033;color:#fff2dc;border:1px solid #fff2dc46;
+  background:#143e79;color:#f2f7ff;border:1px solid #f2f7ff46;
   padding:.57rem;border-radius:.3rem;font:inherit;cursor:pointer;font-size:.86rem;
 }
 .presets button:hover {background:#414844}
 .station-picker label {display:grid;gap:.4rem;font-size:.84rem;flex:1;min-width:10rem}
 .station-picker select {width:100%;min-width:0}
 #routes #route-hint {color:#ffd380;font-weight:600}
-#stops {list-style:none; padding:0; max-height:min(28vh,240px); overflow-y:auto; margin:0; scrollbar-color:#817467 #263033;}
+#stops {list-style:none; padding:0; max-height:min(28vh,240px); overflow-y:auto; margin:0; scrollbar-color:#817467 #143e79;}
 #stops li {display:flex;gap:.82rem;align-items:center;min-height:2rem;font-size:.9rem;}
 #stops b {background:#a32835;color:#fff5da;border-radius:.2rem;padding:.17rem .3rem;font:600 .82rem monospace}
 #segment {color:#cbcbbf;font-size:.78rem}
@@ -233,7 +233,7 @@ dialog li { margin-bottom: .85rem; }
   width:min(18.2rem,calc(100vw - 1.6rem));
   max-height:calc(100dvh - 5.2rem); overflow-y:auto;
   padding:.78rem .88rem; display:grid; gap:.68rem;
-  background:#101b20f4; color:var(--paper);
+  background:#08285cf4; color:var(--paper);
   border:1px solid #e6edeb4a; border-radius:.45rem;
   box-shadow:0 .5rem 1.8rem #0008; backdrop-filter:blur(12px);
   font-size:.79rem; font-variant-numeric:tabular-nums;
@@ -243,8 +243,8 @@ dialog li { margin-bottom: .85rem; }
 .mixer-head strong {font-size:.86rem;letter-spacing:.02em;color:var(--accent)}
 .mixer-actions {display:flex;gap:.32rem}
 .mixer-actions button {
-  border:1px solid #fff7e842; border-radius:.24rem; padding:.22rem .5rem;
-  background:#1c292ee0; color:var(--paper); font-size:.72rem; cursor:pointer;
+  border:1px solid #f7fbff42; border-radius:.24rem; padding:.22rem .5rem;
+  background:#14417e; color:var(--paper); font-size:.72rem; cursor:pointer;
 }
 .mixer-actions button:hover {background:#33403c}
 .mixer-actions button[aria-pressed=true] {border-color:#ff8377;color:#ffb4ac}
@@ -262,18 +262,18 @@ dialog li { margin-bottom: .85rem; }
 .settings-panel input[type=range] {width:100%;accent-color:var(--accent);cursor:pointer;margin:0}
 .pa-grid {display:grid;grid-template-columns:repeat(4,1fr);gap:.26rem}
 .pa-grid button {
-  border:1px solid #fff7e836; border-radius:.26rem; padding:.34rem .22rem;
-  background:#19252ad8; color:#ddd5c7; font-size:.71rem; cursor:pointer; white-space:nowrap;
+  border:1px solid #f7fbff36; border-radius:.26rem; padding:.34rem .22rem;
+  background:#133564; color:#c7dbf3; font-size:.71rem; cursor:pointer; white-space:nowrap;
 }
 .pa-grid button:hover {background:#2e3d3a}
 .pa-grid button[aria-pressed=true] {
-  border-color:var(--accent); background:#f2d28e26; color:#ffe09c; font-weight:600;
+  border-color:var(--accent); background:#f2d28e26; color:#ffffff; font-weight:600;
 }
 @media(max-width:480px){
   #settings-toggle .settings-label {display:none}
   #settings-toggle {padding:.44rem .54rem}
 }
-.osm {position:absolute;right:var(--edge);bottom:.45rem;font-size:.69rem;pointer-events:auto;line-height:1.4;color:#f9f9ef;text-decoration:none;text-shadow:0 1px 3px #000;background:#101b20b0;padding:0 .27rem}
+.osm {position:absolute;right:var(--edge);bottom:.45rem;font-size:.69rem;pointer-events:auto;line-height:1.4;color:#f9f9ef;text-decoration:none;text-shadow:0 1px 3px #000;background:#08285cb0;padding:0 .27rem}
 @media(max-width:860px){.cab-buttons{bottom:max(1.8rem, env(safe-area-inset-bottom))}.osm{bottom:.22rem}}
 @media(max-width:690px){
   [data-mode="driving"] .hud-actions {flex-direction:column-reverse;align-items:flex-end}
@@ -290,7 +290,7 @@ dialog li { margin-bottom: .85rem; }
 .traction {display:flex;align-items:center;gap:.2rem}
 #gear {font-size:.77rem;border:1px solid #fff5;padding:.12rem .28rem;border-radius:.2rem}
 .service-strip {position:absolute;display:flex;align-items:center;top:6.95rem;left:var(--edge);padding:.48rem .76rem;gap:.76rem;
-  border-radius:.35rem;font:500 .8rem/1.2 Bahnschrift,system-ui;background:#101b20eb;color:#f9f2e6;font-variant-numeric:tabular-nums}
+  border-radius:.35rem;font:500 .8rem/1.2 Bahnschrift,system-ui;background:#08285ceb;color:#f9f2e6;font-variant-numeric:tabular-nums}
 .limit {border-inline:1px solid #ffffff40;padding-inline:.7rem}
 #taspat {color:var(--accent)}
 #taspat.excess {color:#ff8377}
@@ -298,7 +298,7 @@ dialog li { margin-bottom: .85rem; }
 #signal[data-aspect="2"] {--lamp:#71e8a1}
 #signal[data-aspect="1"] {--lamp:#ffca54}
 #signal[data-aspect="0"] {--lamp:#ff5648}
-.cab-buttons button[aria-pressed=true] {background:#f2d28e21;color:#ffd380;border-radius:.25rem}
+.cab-buttons button[aria-pressed=true] {background:#478ff344;color:#ffd380;border-radius:.25rem}
 .cab-buttons [data-control=Space] {touch-action:none;user-select:none}
 .cab-buttons [data-control=KeyQ] {color:#ff9f8b}
 .cab-buttons button {padding:.44rem .54rem;font-size:.82rem}
@@ -338,4 +338,57 @@ dialog li { margin-bottom: .85rem; }
 }
 @media(max-width:710px),(pointer:coarse){
   #pedal-alert:not([hidden]) {left:.85rem; top:9.8rem; font-size:.78rem}
+}
+
+/* Station signs, ticket controls and instrument bars share the same blue. */
+:root {--navy:#092b61;--blue:#1656af;--ice:#f4f8ff;--orange:#f78a32;--edge:clamp(1rem,3.3vw,4rem)}
+.hud-button, .entry-actions, #route-choice, .readout, .service-strip, .cab-buttons,
+[data-mode=walking] .location, .location {background:#082758ed;border:1px solid #bad7ff4f;color:var(--ice);border-radius:.51rem}
+.location {pointer-events:auto; padding:.48rem .62rem; gap:.58rem;text-shadow:none;max-width:53vw}
+.location .line-mark {min-height:2.18rem; background:#bd2639; border:0}
+.location label {display:grid;gap:.06rem;min-width:0}
+.location label span {font-size:.71rem;color:#bbd7ff;letter-spacing:.016em}
+#visit {font:600 1rem/1.2 Bahnschrift,'Segoe UI',sans-serif; background:transparent; color:white;
+  border:0; padding:0; margin-left:-.22rem; max-width:100%; cursor:pointer; field-sizing:content}
+#visit option {color:var(--navy);background:var(--ice)}
+.entry-actions {padding:.29rem;gap:.25rem;box-shadow:0 4px 18px #05173b33}
+.entry-actions .enter {flex:1;white-space:nowrap; background:transparent;border-color:transparent;color:white; border-radius:.36rem}
+.entry-actions .enter:hover,.hud-button:hover {background:#164a90}
+.entry-actions #drive,#routes .enter {background:var(--ice); color:var(--navy);border-color:transparent}
+.entry-actions #drive:hover, #routes .enter:hover {background:#d6eaff}
+#route-choice {width:100%;justify-content:space-between;margin:0 0 .42rem;padding:.7rem .88rem;gap:.65rem}
+#route-choice svg {color:var(--accent)}
+#route-choice:hover {background:var(--blue)}
+#routes {border:1px solid #aacdff5c;border-top:4px solid var(--orange);border-radius:.6rem;max-height:92dvh}
+#routes label {color:#dae9ff}
+#routes .branch {display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.85rem;font-size:.91rem}
+#routes .branch select {width:46%}
+#routes select {cursor:pointer}
+#routes .presets button:hover {background:var(--blue)}
+#stops li {position:relative; min-height:2.16rem}
+#stops li:not(:last-child)::after {content:'';position:absolute;width:3px;top:72%;height:62%;left:1rem;background:#eb5159}
+#stops b {position:relative;z-index:1;background:#bf2d41;min-width:2.1rem;text-align:center;color:white}
+#stops {scrollbar-color:#8cb3ea var(--navy)}
+#routes #route-hint {color:#ffbe76}
+.cab-buttons button[aria-pressed=true] {color:#fff}
+#settings-panel {background:#0a2a58f7}
+#settings-panel .section-title {color:#ccdeff}
+@media(max-width:600px){
+  .location {padding:.38rem;max-width:50vw;gap:.35rem}
+  .location .line-mark {font-size:.85rem;padding:.27rem;min-height:1.86rem}
+  #visit {font-size:.87rem}
+  #route-choice {font-size:.78rem;padding:.55rem .63rem}
+  .intro .entry-actions .enter {font-size:.82rem}
+}
+#select-route {position:sticky;bottom:0;box-shadow:0 8px 0 8px #092b61}
+@media(max-width:520px){
+  #routes h2 {margin-bottom:.85rem}
+  #routes .station-picker {gap:.45rem}
+  #routes .station-picker label {min-width:0}
+  #routes select {font-size:.8rem;padding-inline:.36rem}
+  #routes .presets {display:grid;grid-template-columns:1fr 1fr}
+  #routes .presets #practice {display:none}
+  #routes #stops {max-height:min(21dvh,9.5rem)}
+  #routes p {font-size:.82rem;margin-block:.74rem}
+  #routes .service-picker {margin-top:.77rem}
 }

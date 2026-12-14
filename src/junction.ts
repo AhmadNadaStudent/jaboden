@@ -43,6 +43,19 @@ function throat(m:Model,j:Junction,mirror=false){
 export function yardTracks(m:Model,stop:Stop){
   const {rails}=layout(stop);
   const z=stop.z;
+  if(stop.name==='Bogor'||stop.name==='Nambo'||stop.name==='Citayam'){
+    const terminal=stop.name!=='Citayam';
+    for(let i=2;i<rails.length;i++){
+      const a=-294-(i-2)*21,x=rails[i];
+      track(m,x,z+a,z+(terminal?66:218),v=>{
+        const f=ease(v-z,a,-171)*(terminal?1:1-ease(v-z,74,218));
+        const main=parallelX(v);
+        return main+(x-main)*f;
+      },true);
+    }
+    if(terminal)for(const x of rails)buffer(m,x,z+64,-1);
+    return;
+  }
   const pair=stop.code===gambir.code||stop.code===stops[12].code;
   for(const j of junctions)if(j.stop.code===stop.code){
     throat(m,j);

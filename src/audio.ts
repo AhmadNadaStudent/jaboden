@@ -8,7 +8,7 @@ const bogies=[2.73,16.82];
 const running=['run0','run2','run4','run6'] as const;
 const bands=[15,35,60,80];
 const trainLength=159;
-const envClips=new Set<Clip>(['station','envStation','envCity']);
+const envClips=new Set<Clip>(['station','envStation','envCity','ambCabin','ambPlatform']);
 const storageKey='jaboden.audio.v2';
 
 export type OpposingTrain={id?:string;front:number;dir:number};
@@ -50,7 +50,8 @@ export function trainAudio(
   const layers=new Map<Clip,Layer>();
   const voices=new Map<Clip,AudioBufferSourceNode>();
   let adVoice:AudioBufferSourceNode|undefined;
-  let adSeq=0,adIndex=0,adLeg='',adPlayedForLeg=false;
+  let adSeq=0,adIndex=0,adLeg='',nextAd=0;
+  const lengths:Record<AdId,number>={dialog:71,dataSpot:12,krlAccess:32,wifiKrl:18,sarungAtlas:15};
   const mixVol:AudioMix=loadStoredMix();
   let enabled=true,active=false,generation=0,warning=false;
   let hornRequest=0;
@@ -279,19 +280,21 @@ export function trainAudio(
     // Living multi-layer environment staging:
     // 1) KAI Westminster chime near stations / Manggarai platform
     const chimeLevel=run
-      ?(run.outside?(doorsOpen?.28:.22):(doorsOpen?.20:.13))*Math.max(0,1-near/145)
+      ?(run.outside?(doorsOpen ? .28:.22):(doorsOpen ? .20:.13))*Math.max(0,1-near/145)
       :.34;
     layer('station',chimeLevel);
     // 2) Living commuter platform concourse murmur & station bustle
     const platformCrowd=run
-      ?(run.outside?(doorsOpen?.62:.48):(doorsOpen?.44:.24))*stationNear
+      ?(run.outside?(doorsOpen ? .62:.48):(doorsOpen ? .44:.24))*stationNear
       :.58;
     layer('envStation',platformCrowd);
     // 3) Living Jakarta-Depok urban twilight corridor breeze & distant road flow
     const cityAir=run
-      ?(run.outside?.48:(doorsOpen?.26:.14))
+      ?(run.outside ? .48:(doorsOpen ? .26:.14))
       :.46;
-    layer('envCity',cityAir);
+    layer('envCity',cityAir*(1+.26*Math.sin((run?.position??0)/97)));
+    layer('ambPlatform',stationNear*(run?(doorsOpen ? .26:run.outside ? .17:.086):.22),1,-.21);
+    layer('ambCabin',run?ease(run.speed,1,9)*(run.outside ? .08:.19):0,run?.speed?Math.min(1.08,.87+run.speed*.01):1);
 
     announcer.update(run);
     if(!run){
@@ -304,25 +307,32 @@ export function trainAudio(
     if(adTone){
       const now=context.currentTime;
       adTone.frequency.setTargetAtTime(run.outside?(doorsOpen?5200:2400):12000,now,.08);
-      adBus.gain.setTargetAtTime(mixVol.ads*(run.outside?(doorsOpen?.48:.22):1),now,.08);
+      adBus.gain.setTargetAtTime(mixVol.ads*(run.pedalCountdown ? .16:1)*(run.outside?(doorsOpen ? .48:.22):1),now,.08);
     }
 
-    // Long-distance inter-station KRL audio ads (only on stretches >= 1350m, mid-cruise, yielding to PA)
-    const legKey=`${run.last.code}->${run.target.code}@${run.next}`;
+    // Let PA and station events interrupt a spot. Queue only complete
+    // recordings that fit before the next approach announcement.
+    const legKey=run.last.code+'-'+run.target.code;
     if(legKey!==adLeg){
       adLeg=legKey;
-      adPlayedForLeg=false;
+      nextAd=run.elapsed+13;
       stopAd();
     }
-    if(announcer.isPlaying()||run.arrived||run.remaining<400){
-      stopAd();
-    }else if(!adPlayedForLeg&&mixVol.ads>.005&&run.gear>0&&run.speed>6){
-      const segLen=Math.abs(run.targetZ-run.startZ);
-      const traveled=run.direction*(run.position-run.startZ);
-      if(segLen>=1350&&traveled>=360&&run.remaining>=480){
-        adPlayedForLeg=true;
-        const adId=adList[adIndex++%adList.length];
-        void playAd(adId);
+    if(announcer.isPlaying()||run.arrived||run.remaining<400||run.emergency){
+      if(adVoice)stopAd();
+      nextAd=Math.max(nextAd,run.elapsed+4);
+    }else if(!adVoice&&!run.pedalCountdown&&run.gear>0&&run.speed>6&&run.elapsed>=nextAd){
+      const room=(run.remaining-425)/Math.max(22.23,run.speed);
+      nextAd=run.elapsed+5;
+      if(mixVol.announcer>.005&&announcer.remind(run.elapsed,room)){
+        nextAd=run.elapsed+14;
+      }else if(mixVol.ads>.005)for(let i=0;i<adList.length;i++){
+        const index=(adIndex+i)%adList.length,id=adList[index];
+        if(room<lengths[id]+2)continue;
+        adIndex=index+1;
+        nextAd=run.elapsed+lengths[id]+14;
+        void playAd(id);
+        break;
       }
     }
 
@@ -385,7 +395,8 @@ export function trainAudio(
     // Opposing train pass-by Doppler rush & aerodynamic nose slap using TRUE relative speed.
     // Stopped opposing trains produce ZERO high-speed rush when the player is stopped/crawling!
     const listenerZ=run.camera===3?run.targetZ:run.position;
-    const sidePan=run.outside ? (run.direction>0?-.45:.45) : (run.direction>0?-.65:.65);
+    // Both running directions use the right rail. Camera 2 faces back.
+    const sidePan=run.camera===1 ? -.72 : run.camera===2 ? .58 : run.doorSide>0 ? -.32 : .58;
     let bodyLevel=0,bodyRate=1;
     const seen=new Set<string>();
     if(traffic?.length){
@@ -409,7 +420,7 @@ export function trainAudio(
         opposingState.set(key,{front:other.front,clock:run.clock,speed:oppSpeed,ahead});
 
         // True combined closing speed (m/s): 0 when both stopped; ~16-22 passing stopped train; ~30-44 full opposing pass!
-        const relSpeed=speed+oppSpeed;
+        const relSpeed=Math.abs((run.camera===3?0:speed*run.gear)+oppSpeed);
         const speedFactor=ease(relSpeed,4.2,26);
         const speedScale=Math.min(1.24,Math.max(.76,.70+relSpeed/52));
 
@@ -459,7 +470,7 @@ export function trainAudio(
     if(!run){
       announcer.resetLeg(undefined);
       adLeg='';
-      adPlayedForLeg=false;
+      nextAd=0;
     }
     if(context)for(const item of layers.values()){
       item.gain.cancelScheduledValues(context.currentTime);
@@ -595,7 +606,7 @@ export function trainAudio(
   function pedal(pressed:boolean){
     if(!enabled||!active||!trip)return;
     start();
-    const level=trip.outside?(pressed?.11:.16):(pressed?.46:.72);
+    const level=trip.outside?(pressed ? .11:.16):(pressed ? .46:.72);
     void play(pressed?'pedalDown':'pedalUp',level);
   }
   function announce(){

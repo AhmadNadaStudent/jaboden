@@ -1,4 +1,9 @@
-import data from './alignment.json';
+import bogor from './alignment.json';
+import nambo from './nambo.json';
+
+export const isNambo=new URLSearchParams(location.search).get('line')==='nambo';
+export const alignment=isNambo?nambo:bogor;
+const data=alignment;
 
 // Positive chainage runs towards Depok. Manggarai anchors the local scene.
 export const noseZ = 7;
@@ -9,7 +14,7 @@ export const southJoin = 116;
 export const northJoin = -244;
 const at=(i:number)=>data.chainage[i]-data.chainage[manggarai]+noseZ;
 
-export const stops = [
+const common:Stop[] = [
   {code:'B01', name:'Jakarta Kota', z:at(0), color:0x446e66},
   {code:'B02', name:'Jayakarta', z:at(1), color:0xc48038},
   {code:'B03', name:'Mangga Besar', z:at(2), color:0x477388},
@@ -30,7 +35,22 @@ export const stops = [
   {code:'B19', name:'Pondok Cina', z:at(17), color:0x48766d},
   {code:'B20', name:'Depok Baru', z:at(18), color:0x456987},
   {code:'B21', name:'Depok', z:at(19), color:0xb34b37},
-] as const;
+  {code:'B22', name:'Citayam', z:at(20), color:0x538e93},
+];
+
+export function itinerary(branch:boolean):Stop[]{
+  const km=(i:number)=>(branch?nambo:bogor).chainage[i]-data.chainage[manggarai]+noseZ;
+  return common.concat(branch?[
+    {code:'B23',name:'Pondok Rajeg',z:km(21),color:0x496d72},
+    {code:'B24',name:'Cibinong',z:km(22),color:0xa26645},
+    {code:'B26',name:'Nambo',z:km(23),color:0x506977},
+  ]:[
+    {code:'B23',name:'Bojong Gede',z:km(21),color:0x405879},
+    {code:'B24',name:'Cilebut',z:km(22),color:0x4b7b62},
+    {code:'B25',name:'Bogor',z:km(23),color:0x637668},
+  ]);
+}
+export const stops=itinerary(isNambo);
 
 export const gambir = {code:'B06',name:'Gambir',z:data.gambir-data.chainage[manggarai]+noseZ,color:0x397956};
 export type Stop = {code:string;name:string;z:number;color:number};
@@ -39,4 +59,4 @@ export const stopDistance = stops[manggarai+1].z - noseZ;
 
 // Stop markers refer to the driving end. Both directions must keep all
 // eight cars alongside the same platform, including Kota's buffer stops.
-export const marker=(stop:Stop,dir:number)=>stop.z-(dir<0?155:0);
+export const marker=(stop:Stop,dir:number)=>stop.z+(dir<0?-155:stop===gambir?0:stop.code==='B01'?36:50);

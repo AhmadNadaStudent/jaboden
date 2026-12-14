@@ -14,13 +14,6 @@ if (!src || !fs.existsSync(src)) {
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'krl-ref-extract-'));
 fs.mkdirSync(outDir, { recursive: true });
 
-// Remove previous synthetic clips so only authentic KRL reference audio ships
-for (const f of fs.readdirSync(outDir)) {
-  if (f.endsWith('.mp3')) {
-    try { fs.unlinkSync(path.join(outDir, f)); } catch {}
-  }
-}
-
 function runFfmpeg(args) {
   execFileSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', ...args], { stdio: 'pipe' });
 }
@@ -195,6 +188,28 @@ for (const [code, a, b] of fullNext) extractClip(`next-${code}`, a, b, 'template
 
 console.log(`Extracting ${kondekturClips.length} real Kondektur PA mic clips...`);
 for (const [id, a, b] of kondekturClips) extractClip(id, a, b, 'kondektur');
+
+// Southern branch recordings from the same source, keyed by station name
+// because the two branches share some station codes.
+const extensions = [
+  ['kon-emisi', 4148.11, 4169.58],
+  ['kon-transit-citayam', 3590.49, 3603.83],
+  ['ext-citayam', 3592.17, 3592.72],
+  ['ext-pondok-rajeg', 3597.46, 3598.14],
+  ['ext-cibinong', 3598.125, 3598.62],
+  ['ext-nambo', 3599.181, 3599.615],
+  ['ext-bojong-gede', 3776.95, 3778.21],
+  ['ext-cilebut', 3957.16, 3957.99],
+  ['ext-bogor', 4245.53, 4246.34],
+];
+for (const [id, a, b] of extensions) {
+  const dur = (b-a).toFixed(3);
+  const af = 'highpass=f=220,lowpass=f=6800,loudnorm=I=-18:TP=-2:LRA=7,' +
+    'afade=t=in:d=0.019,afade=t=out:st=' + (dur-.035).toFixed(3) + ':d=0.035';
+  const tmp = path.join(tmpDir, id+'.mp3');
+  runFfmpeg(['-ss', String(a), '-t', dur, '-i', src, '-af', af, '-ar', '24000', '-ac', '1', '-b:a', '64k', tmp]);
+  writeOut(tmp,path.join(outDir,id+'.mp3'));
+}
 
 fs.rmSync(tmpDir, { recursive: true, force: true });
 

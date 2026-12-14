@@ -318,7 +318,8 @@ export function createStation(lowPower: boolean, environment: Environment) {
   scene.add(skyDome(environment.panorama));
   scene.environment = environment.panorama;
   scene.environmentIntensity = .16;
-  scene.add(new T.HemisphereLight(0xd7e5ff, 0xbe9572, .91));
+  const hemi=new T.HemisphereLight(0xd7e5ff,0xbe9572,.91);
+  scene.add(hemi);
   const sun = new T.DirectionalLight(solarPower, 1);
   sun.target.position.set(0, 0, -5);
   sun.position.copy(sunDir).multiplyScalar(130).add(sun.target.position);
@@ -378,5 +379,5 @@ export function createStation(lowPower: boolean, environment: Environment) {
   addNeighborhood(model, random(187));
   const precinct=model.finish();
   scene.add(precinct);
-  return { scene, sun, train, place, setDoors, reflect, precinct };
+  return { scene, sun, hemi, train, place, setDoors, reflect, precinct };
 }

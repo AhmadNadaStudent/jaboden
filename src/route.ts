@@ -2,10 +2,10 @@ import * as T from 'three';
 import { Model, paint, random } from './model';
 import { catenary, foliage } from './details';
 import { rooftop, airUnit, panes } from './urban';
-import { stops, type Stop, gambir, northJoin, noseZ, trainX } from './line';
-import { centre, joint, trackSpan, secondX, track, viaduct } from './track';
+import { stops, isNambo, terminus, type Stop, gambir, northJoin, noseZ, trainX } from './line';
+import { centre, joint, trackSpan, secondX, track, viaduct, limitsAt } from './track';
 
-import {parallelX, yards} from './layout';
+import {parallelX, yards, pairedRanges} from './layout';
 import {stationEnd,finishPlatforms} from './platforms';
 import type {Environment} from './surfaces';
 import {yardTracks} from './junction';
@@ -18,6 +18,11 @@ const wood = paint(0x82776a);
 const cream = paint(0xdfded1);
 const yellow = paint(0xebba40);
 const windows = paint(0x455660, .32, .24);
+const occupied=windows.clone();
+occupied.emissive.setHex(0xffc784);
+export function lightWindows(solarHeight:number){
+  occupied.emissiveIntensity=.87*(1-T.MathUtils.smoothstep(solarHeight,-.09,.12));
+}
 const dark = paint(0x252f35);
 const roof = paint(0x726a60);
 const facade = [0xb8a991, 0x9a8f80, 0xb59371, 0xaaa499, 0x7c8280].map(c => paint(c));
@@ -26,11 +31,14 @@ const tall = [0x84928f, 0x879597, 0xb3ac9e].map(c => paint(c));
 const trunk = paint(0x594e3c);
 const lawn=paint(0x545e38), paving=paint(0x76736a);
 
-function alongLine(m: Model, z: number, rand: () => number, station:boolean, ground:boolean, margin=0) {
+function alongLine(m: Model, z: number, rand: () => number, station:boolean, ground:boolean, margin=0,world=z) {
+  const bounds=[world-5,world,world+5].map(limitsAt);
   for(const side of [-1,1]) {
     if (side<0 && z>-366 && z<220) continue;
-    const x = (side < 0 ? -9.25-rand()*7 : 21+rand()*6) + side*margin + (station ? side*4.3 : 0);
+    const nominal = (side < 0 ? -9.25-rand()*7 : 21+rand()*6) + side*margin + (station ? side*4.3 : 0);
     const width = 6+rand()*5;
+    const boundary=Math.max(...bounds.map(pair=>side*pair[side>0?1:0]));
+    const x=side*Math.max(side*nominal,boundary+width*.5+2.2);
     const height = 4+rand()*10;
     const wall = facade[Math.floor(rand()*facade.length)];
     const top = height-(ground?4:10);
@@ -45,13 +53,13 @@ function alongLine(m: Model, z: number, rand: () => number, station:boolean, gro
     if(index%2===1)airUnit(m,frontX,top-2.116,z+1.57,-side);
     for(let floor=top-1.6;floor>(ground ? 0 : -8);floor-=3.1) {
       for(const off of [-1.69,1.69]){
-        m.box(windows,[x+off,floor,z-4.23],[1.744,1.58,.094],2);
+        m.box((index+Math.floor(floor)+Math.sign(off))%3?windows:occupied,[x+off,floor,z-4.23],[1.744,1.58,.094],2);
         m.box(cream,[x+off,floor,z-4.29],[.054,1.628,.056],2);
         m.box(cream,[x+off,floor+.89,z-4.41],[2.18,.098,.686],2);
       }
       m.box(cream,[frontX,floor-1,z],[.21,.12,8.4],2);
       for (const offset of [-2.65,0,2.65]){
-        m.box(windows,[frontX,floor,z+offset],[.1,1.4,1.99],0);
+        m.box((index+Math.floor(floor)+Math.sign(offset))%4?windows:occupied,[frontX,floor,z+offset],[.1,1.4,1.99],0);
         if(station||margin>0){
           m.sign(panes[(index+(offset<0?2:1))%4],[frontX-side*.061,floor,z+offset],[1.834,1.309],-side*Math.PI/2);
           m.box(cream,[frontX-side*.111,floor-.767,z+offset],[.317,.122,2.003],2);
@@ -60,7 +68,7 @@ function alongLine(m: Model, z: number, rand: () => number, station:boolean, gro
       }
     }
     if (rand()<.5) {
-      const treeX = (side<0 ? -5.25 : 16.2) + side*margin + (station ? side*4.8 : 0);
+      const treeX=side*Math.max(boundary+2.8,(side<0?5.25:16.2)+margin+(station?4.8:0));
       const y = rand()*2.5;
       m.box(trunk,[treeX,y-4.8,z],[.48,9.5,.46],0);
       for (let j = 0; j < 7; j++) {
@@ -81,9 +89,9 @@ function alongLine(m: Model, z: number, rand: () => number, station:boolean, gro
       const body = tall[Math.floor(rand()*tall.length)];
       m.box(body, [skX,towerHeight/2-10,z], [18,towerHeight,16],0);
       m.box(body, [skX,towerHeight-8.7,z], [13,2.7,11],0);
-      for(let y=1;y<towerHeight-10;y+=3.3) m.box(windows,[skX,y,z-8.01],[16,.85,.09],0);
+      for(let y=1;y<towerHeight-10;y+=3.3) m.box(Math.floor(y)%3?windows:occupied,[skX,y,z-8.01],[16,.85,.09],0);
       for(let dx=-8;dx<9;dx+=3.4) m.box(body,[skX+dx,towerHeight/2-10,z-8.1],[.64,towerHeight,.2],0);
-      for(let y=1;y<towerHeight-10;y+=3.3) m.box(windows,[skX-side*9.01,y,z],[.06,.85,15.1],0);
+      for(let y=1;y<towerHeight-10;y+=3.3) m.box(Math.floor(y)%3?windows:occupied,[skX-side*9.01,y,z],[.06,.85,15.1],0);
     }
   }
 }
@@ -104,15 +112,16 @@ export function createRun(env?:Environment,compact=false) {
     const station=all.find(stop=>stop.z+64>=at && stop.z-183<=at+span);
     const yard=yards.find(s=>at<=s.z+(s===stops[0]?518:302) && at+span>=s.z-429);
     const hall=all.find(s=>s.z+43>=at && s.z-164<=at+span && s.z<0);
-    const special=yard||hall||station||local||all.some(s=>s.z-200<=at+span&&s.z+97>=at)||at<stops[0].z+652;
+    const end=stops[terminus].z+66;
+    const special=at+span>end||isNambo&&Math.abs(at-stops[22].z)<445||yard||hall||station||local||all.some(s=>s.z-200<=at+span&&s.z+97>=at)||at<stops[0].z+652;
     const isPark=yard===gambir;
     const kota=yard===stops[0];
     const ground=at>=stops[8].z-540||at<=stops[0].z+345;
-    const green=at>stops[14].z && at<stops[17].z+240;
+    const green=(at>stops[14].z && at<stops[17].z+240)||(at>stops[19].z+315&&!station&&!yard&&(isNambo||Math.sin(at/360)>.05));
     const inner=at<northJoin;
     const slot=Math.abs(Math.round((at-(inner?northJoin:joint))/span))%14; // 14 × 108 m is a whole number of .63 m sleeper intervals.
     const kind=local?'junction':green?'grove':ground?'suburb':inner?'centre':'elevated';
-    const key=[inner,kind,slot,Boolean(station),special?at:0].join('-');
+    const key=[inner,kind,slot,pairedRanges.some(([a,b])=>at>=a&&at<b),Boolean(station),special?at:0].join('-');
     let group=cache.get(key);
     const z0=local||special?at:(inner?northJoin-span*(slot+14):joint+span*(slot+14));
     if(!group) {
@@ -122,11 +131,15 @@ export function createRun(env?:Environment,compact=false) {
       m.box(wood,[6,ground?-2.5:-10.7,middle],[220,1,span+24],0);
       viaduct(m,z0,z0+span,false,ground,at);
       const first=kota?Math.max(z0,stops[0].z-179):z0;
-      track(m,trainX,first,z0+span);
-      track(m,secondX,first,z0+span,yard?parallelX:undefined);
+      const last=Math.min(z0+span,end-at+z0);
+      track(m,trainX,first,last);
+      for(const [low,high] of pairedRanges){
+        const a=Math.max(first,low-at+z0),b=Math.min(last,high-at+z0);
+        if(b>a)track(m,secondX,a,b,yard||isNambo&&special?parallelX:undefined);
+      }
       if(local)for(const x of [-22.25,-11.15,-5.55])track(m,x,z0,z0+span);
       for(let z=z0;z<z0+span;z+=18) {
-        if(kota&&z<stops[0].z-176)continue;
+        if(kota&&z<stops[0].z-176||at+z-z0>end)continue;
         if(!hall||z<hall.z-167||z>hall.z+44){
           if(kota){
             const ext=z-stops[0].z;
@@ -136,8 +149,8 @@ export function createRun(env?:Environment,compact=false) {
               m.box(steel,[x,3.08,z],[.162,8.56,.182]);
             }
           }else if(yard){
-            const last=yard===stops[19]?30:yard===stops[18]?28:21;
-            catenary(m,z,yard===gambir?-5.5:yard===stops[12]?-11.6:yard===stops[18]?-2.33:1.2,last);
+            const last=yard.name==='Bogor'?56:yard===stops[20]||yard.name==='Nambo'?26:yard===stops[19]?30:yard===stops[18]?28:21;
+            catenary(m,z,yard===gambir?-5.5:yard===stops[12]?-11.6:yard===stops[18]||yard===stops[20]||yard===stops[23]?-2.33:1.2,last);
           }else if(station&&z>station.z-167&&z<station.z+63)catenary(m,z,-2.13,17.48);
           else catenary(m,z,trainX-2.34,secondX+2.34);
         }
@@ -145,7 +158,7 @@ export function createRun(env?:Environment,compact=false) {
           centre(-22.25,z+18)-2.4,centre(-5.55,z+18)+2.4);
       }
       for(let z=z0;z<z0+span;z+=9) {
-        if(!kota&&!isPark&&(!green||rand()<.27))alongLine(m,z,rand,Boolean(station||yard),ground,yard?13:0);
+        if(!kota&&!isPark&&(!green||rand()<.27))alongLine(m,z,rand,Boolean(station||yard),ground,yard?13:0,at+z-z0);
         if(kota||isPark||yard===stops[19]||yard===stops[12]||yard===stops[18]){
           // Low cover behind retaining walls and the western edge of the park.
           const broad=isPark||kota;

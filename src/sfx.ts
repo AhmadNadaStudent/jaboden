@@ -46,23 +46,27 @@ import passbyBody from '../SFX/passby-body.wav?url';
 import crossingTetot from '../SFX/crossing-1-tetot.wav?url';
 import crossingBell from '../SFX/crossing-2-bell.wav?url';
 import crossingPulse from '../SFX/crossing-3-pulse.wav?url';
+import ambCabin from '../SFX/amb-cabin.mp3?url';
+import ambPlatform from '../SFX/amb-platform.mp3?url';
+import dialog from '../SFX/ads/ad-krl-dialog.mp3?url';
+import dataSpot from '../SFX/ads/ad-wifi-data.mp3?url';
 import adKrlAccess from '../SFX/ads/ad-krl-access.mp3?url';
 import adSarungAtlas from '../SFX/ads/ad-sarung-atlas.mp3?url';
 import adWifiKrl from '../SFX/ads/ad-wifi-krl.mp3?url';
 
 export const samples={
-  station,envStation,envCity,departure,horn,secondary,openDoor,closeDoor,points,flange,idle,alarm,
+  station,envStation,envCity,ambCabin,ambPlatform,departure,horn,secondary,openDoor,closeDoor,points,flange,idle,alarm,
   run0,run2,run4,run6,motor0,motor1,motor2,motor4,motor5,motor6,motor7,
   controller,off,apply,release,full,brakeOff,air,airHigh,airZero,shoe,forward,reverse,
   pedalDown,pedalUp,pedalReset,passbyWhoosh,passbyBody,
 };
 export const ads={
-  krlAccess:adKrlAccess,
+  dialog,dataSpot,krlAccess:adKrlAccess,
   sarungAtlas:adSarungAtlas,
   wifiKrl:adWifiKrl,
 } as const;
 export type AdId=keyof typeof ads;
-export const adList: readonly AdId[]=['krlAccess','sarungAtlas','wifiKrl'];
+export const adList: readonly AdId[]=['sarungAtlas','dialog','wifiKrl','krlAccess','dataSpot'];
 export const crossings={
   tetot:crossingTetot,
   bell:crossingBell,

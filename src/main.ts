@@ -1,15 +1,16 @@
 import * as T from 'three';
 import { canWalk, createStation } from './station';
 import { loadEnvironment } from './surfaces';
-import { stationFilm, sunDir } from './optics';
+import { stationFilm, sunDir, updateDaylight } from './optics';
 import { createCab } from './cab';
 import { Driving } from './driving';
-import { stops, terminus, manggarai, noseZ } from './line';
+import { stops, marker, terminus, manggarai, noseZ, trainX, isNambo, itinerary } from './line';
 import { serviceBoard, setDestination } from './series205';
-import { createRun } from './route';
+import { createRun, lightWindows } from './route';
 import { approaching, clockLabel, departures } from './operations';
 import { signalSystem } from './signals';
-import { trainPose, trackPoint, locationAt } from './geometry';
+import {layout,platformSide} from './layout';
+import { trainPose, trackPoint, locationAt, pose } from './geometry';
 import { trainAudio } from './audio';
 import { createTrainMotion, type MotionSetting } from './motion';
 import './style.css';
@@ -79,25 +80,60 @@ const pedalAlert=document.querySelector<HTMLElement>('#pedal-alert')!;
 const pedalTime=document.querySelector<HTMLElement>('#pedal-time')!;
 const signalText=document.querySelector<HTMLElement>('#signal')!;
 const gearText=document.querySelector<HTMLElement>('#gear')!;
-const shortTrip=new URLSearchParams(location.search).get('start')==='manggarai';
-let from=shortTrip ? manggarai : 0;
-let to=shortTrip ? manggarai+1 : terminus;
-for(const [i,s] of stops.entries()){
-  const label=s.code+'  '+s.name;
-  originSelect.add(new Option(label,String(i)));
-  endSelect.add(new Option(label,String(i)));
+const params=new URLSearchParams(location.search);
+const branchSelect=document.querySelector<HTMLSelectElement>('#branch')!;
+const visitors=document.querySelector<HTMLSelectElement>('#visit')!;
+const stationAt=(key:string,fallback:number)=>{
+  const n=Number(params.get(key)??fallback);
+  return Number.isInteger(n)&&stops[n]?n:fallback;
+};
+let visit=stationAt('station',manggarai);
+let from=stationAt('from',visit);
+let to=stationAt('to',params.get('start')==='manggarai'?manggarai+1:terminus);
+if(to===from)to=from===terminus?0:terminus;
+const selectedTime=(a:number,b:number,t:number,branch=isNambo)=>{
+  const entries=departures(a,b,branch);
+  return entries.reduce((v,w)=>Math.abs(v.time-t)<=Math.abs(w.time-t)?v:w).time;
+};
+let startTime=selectedTime(from,to,Number(params.get('time'))||17*3600);
+function routeOptions(branch:boolean){
+  branchSelect.value=branch?'nambo':'bogor';
+  for(const select of [originSelect,endSelect]){
+    select.replaceChildren(...itinerary(branch).map((s,i)=>new Option(s.code+'  '+s.name,String(i))));
+  }
 }
-let startTime=departures(from,to).find(v=>v.time>=17*3600)!.time;
+function travelUrl(branch:boolean,a:number,b:number,t:number,platform:number){
+  const url=new URL(location.href);
+  url.search=new URLSearchParams({line:branch?'nambo':'bogor',from:String(a),to:String(b),time:String(t),station:String(platform)}).toString();
+  return url;
+}
+for(const branch of [false,true]){
+  for(const [i,s] of itinerary(branch).entries()){
+    if(branch&&i<=20)continue;
+    visitors.add(new Option(s.name,(branch?'n':'b')+i));
+  }
+}
+function stationLabel(){
+  visitors.value=(isNambo&&visit>20?'n':'b')+visit;
+  document.querySelector('.line-mark span')!.textContent=stops[visit].code.slice(1);
+  document.querySelector('.location')!.setAttribute('aria-label','Lokasi peron');
+  const tracks=layout(stops[visit]).numbers;
+  document.querySelector('.track-mark')!.textContent=visit===manggarai?'11 · 12':tracks.length===1?String(tracks[0]):tracks.at(-1)+' – '+tracks[0];
+  viewport.setAttribute('aria-label','Peron '+stops[visit].name);
+}
+routeOptions(isNambo);
+stationLabel();
 function summary(){
   routeLabel.textContent=stops[from].name+' → '+stops[to].name+' · '+clockLabel(startTime);
 }
 function refreshTrip(){
+  const branch=branchSelect.value==='nambo',stops=itinerary(branch);
   const i=Number(originSelect.value);
   for(const option of endSelect.options)option.disabled=Number(option.value)===i;
   if(Number(endSelect.value)===i)endSelect.value=String(i===terminus?0:terminus);
   const j=Number(endSelect.value);
   const distance=Math.abs(stops[j].z-stops[i].z)/1000;
-  const options=departures(i,j);
+  const options=departures(i,j,branch);
   const previous=Number(departureSelect.value)||startTime;
   departureSelect.replaceChildren(...options.map(t=>new Option(clockLabel(t.time)+' WIB   ·   KA '+t.id+'   ·   '+t.end,String(t.time))));
   departureSelect.value=String(options.reduce((a,b)=>Math.abs(a.time-previous)<=Math.abs(b.time-previous)?a:b).time);
@@ -119,22 +155,36 @@ function preset(start:number,finish:number){
 }
 summary();
 originSelect.onchange=endSelect.onchange=refreshTrip;
+branchSelect.onchange=()=>{
+  const a=Number(originSelect.value),b=Number(endSelect.value);
+  routeOptions(branchSelect.value==='nambo');
+  preset(a,b);
+};
 document.querySelector('#whole-line')!.addEventListener('click',()=>preset(0,terminus));
 document.querySelector('#reverse')!.addEventListener('click',()=>preset(terminus,0));
 document.querySelector('#practice')!.addEventListener('click',()=>preset(manggarai,manggarai+1));
 document.querySelector('#route-choice')!.addEventListener('click',()=>{
   departureSelect.replaceChildren();
+  routeOptions(isNambo);
   preset(from,to);
   routeDialog.showModal();
 });
 document.querySelector('#select-route')!.addEventListener('click',()=>{
   startTime=Number(departureSelect.value);
   from=Number(originSelect.value);to=Number(endSelect.value);
+  const branch=branchSelect.value==='nambo';
+  const url=travelUrl(branch,from,to,startTime,from);
+  if(branch!==isNambo){location.assign(url);return}
+  history.replaceState(null,'',url);
+  visit=from;
+  stationLabel();
+  relocate();
   summary();
   routeDialog.close();
   drive.focus();
 });
 
+let relocate=()=>{};
 let mode: 'intro' | 'walking' | 'driving' | 'paused' = 'intro';
 let run: Driving | undefined;
 let locked = false;
@@ -164,7 +214,7 @@ function setMode(next: typeof mode) {
   reset.hidden = mode !== 'paused' && !(walking && usesDrag);
   reset.textContent = run ? 'Ulangi segmen' : 'Posisi awal';
   title.textContent = run?.finished ? run.guidance + ' · ' + Math.abs(run.remaining).toFixed(1) + ' m dari penanda'
-    : run ? 'Perjalanan dijeda' : mode === 'intro' ? 'Manggarai' : 'Jelajah dijeda';
+    : run ? 'Perjalanan dijeda' : mode === 'intro' ? stops[visit].name : 'Jelajah dijeda';
   entry.textContent = run ? 'Kembali ke peron' : mode === 'paused' ? 'Lanjutkan' : 'Masuk ke peron';
   drive.textContent = !run ? 'Jadi masinis' : run.finished ? 'Coba lagi' : 'Lanjutkan mengemudi';
   reset.hidden ||= Boolean(run?.finished);
@@ -214,7 +264,7 @@ async function start() {
   const camera = new T.PerspectiveCamera(58, 1, .055, 450);
   camera.rotation.order = 'YXZ';
   const environment = await loadEnvironment();
-  const { scene, sun, train, place, setDoors, reflect, precinct } = createStation(coarse.matches, environment);
+  const { scene, sun, hemi, train, place, setDoors, reflect, precinct } = createStation(coarse.matches, environment);
   const line = createRun(environment,coarse.matches);
   const signals=signalSystem();
   const fleet:T.Group[]=[];
@@ -236,20 +286,39 @@ async function start() {
     updated = true;
   }
 
+  // Walk in track-local metres, then project each footstep onto the same
+  // curve and grade used to place the station. Manggarai has its own mesh.
+  const walkPos=new T.Vector2();
+  const walkFrame=new T.Matrix4();
+  const facing=new T.Quaternion();
+  const platformX=()=>trainX+platformSide(stops[visit],1)*4.35;
   function goToSpawn() {
+    walkElapsed=0;
     yaw = viewport.clientWidth / viewport.clientHeight < .85 ? .073 : spawn.yaw;
     pitch = spawn.pitch;
     step = 0;
     keys.clear();
     camera.position.set(spawn.x, eyeHeight, spawn.z);
+    if(visit!==manggarai){
+      const stop=stops[visit],sign=platformSide(stop,1);
+      const front=marker(stop,1);
+      walkPos.set(platformX()-sign*1.18,front+6.36);
+      yaw=sign*.398;pitch=-.069;
+      place(front,train);
+    }
+    setDestination(stops[to].name);
     updated = true;
   }
 
+  let walkElapsed=0;
   let shadowZ = -5;
   let nearby=false;
   let liveTraffic: ReturnType<typeof approaching> = [];
   function draw() {
-    const z = run?.position ?? 7;
+    const z = run?.position ?? stops[visit].z;
+    const previousSun=sunDir.clone();
+    updateDaylight(run?.clock??(startTime+walkElapsed),scene,sun,hemi);
+    lightWindows(sunDir.y);
     const focus=run?.camera===3?run.targetZ:z;
     for(const t of fleet)t.visible=false;
     signals.root.visible=!!run;
@@ -332,11 +401,18 @@ async function start() {
       progress.style.width = run.fraction * 100 + '%';
     } else {
       camera.rotation.set(pitch, yaw, 0);
+      precinct.visible=visit===manggarai;
+      line.update(focus);
+      if(visit!==manggarai){
+        pose(walkPos.y,walkFrame);
+        camera.position.set(walkPos.x-trainX,eyeHeight,0).applyMatrix4(walkFrame);
+        camera.quaternion.premultiply(facing.setFromRotationMatrix(walkFrame));
+      }
     }
-    const lightZ = run ? focus + 14*run.direction : camera.position.z;
-    if (Math.abs(lightZ - shadowZ) > 30 || (run && run.distance !== 0 && shadowZ !== lightZ)) {
+    const lightZ = run ? focus + 14*run.direction : visit===manggarai?camera.position.z:walkPos.y;
+    if (previousSun.distanceToSquared(sunDir)>1e-12 || Math.abs(lightZ - shadowZ) > 30 || (run && run.distance !== 0 && shadowZ !== lightZ)) {
       shadowZ = lightZ;
-      if(run)locationAt(shadowZ,sun.target.position);
+      if(run||visit!==manggarai)locationAt(shadowZ,sun.target.position);
       else sun.target.position.set(0,0,shadowZ);
       sun.position.copy(sunDir).multiplyScalar(130).add(sun.target.position);
       renderer.shadowMap.needsUpdate = true;
@@ -364,7 +440,6 @@ async function start() {
     place(noseZ);
     train.visible=true;
     precinct.visible=true;
-    setDestination('Bogor');
     cab.root.visible = false;
     line.update(7);
     shadowZ = -5;
@@ -374,6 +449,24 @@ async function start() {
     goToSpawn();
     resize();
   }
+
+  relocate=()=>{
+    resetTrain();
+    setMode('intro');
+    draw();
+  };
+  visitors.onchange=()=>{
+    const index=Number(visitors.value.slice(1));
+    const branch=index<=20?isNambo:visitors.value[0]==='n';
+    const dest=index===terminus?0:terminus;
+    const time=selectedTime(index,dest,startTime,branch);
+    const url=travelUrl(branch,index,dest,time,index);
+    if(branch!==isNambo){location.assign(url);return}
+    history.replaceState(null,'',url);
+    visit=from=index;to=dest;startTime=time;
+    summary();stationLabel();relocate();
+    visitors.blur();
+  };
 
   function startDrive(restart = false) {
     if (run && restart) {
@@ -509,7 +602,7 @@ async function start() {
   }
 
   document.addEventListener('keydown', (event) => {
-    if (routeDialog.open || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (routeDialog.open || event.target===visitors || event.ctrlKey || event.metaKey || event.altKey) return;
     if (mode !== 'walking' && mode !== 'driving') return;
     if (event.code === 'Escape') {
       if (sound.isMixerOpen()) {
@@ -567,6 +660,11 @@ async function start() {
     const delta = Math.min((now - previous) / 1000, .09);
     previous = now;
     const pressed = (primary: string, secondary: string) => Number(keys.has(primary) || keys.has(secondary));
+    if(mode==='walking'){
+      const prev=Math.floor(walkElapsed);
+      walkElapsed+=delta;
+      updated ||= Math.floor(walkElapsed)!==prev;
+    }
     if (mode === 'driving' && run) {
       if(!run.finished){
         const prior=run.elapsed;
@@ -587,13 +685,19 @@ async function start() {
         const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 4.2 : 2.65;
         direction.set(across, -forward).normalize().rotateAround(origin, -yaw).multiplyScalar(speed * delta);
         const pos = camera.position;
-        if (canWalk(pos.x + direction.x, pos.z)) pos.x += direction.x;
-        if (canWalk(pos.x, pos.z + direction.y)) pos.z += direction.y;
+        if(visit===manggarai){
+          if(canWalk(pos.x+direction.x,pos.z))pos.x+=direction.x;
+          if(canWalk(pos.x,pos.z+direction.y))pos.z+=direction.y;
+        }else{
+          const s=platformSide(stops[visit],1);
+          walkPos.x=platformX()-s*T.MathUtils.clamp((platformX()-walkPos.x-direction.x)*s,.78,2.27);
+          walkPos.y=T.MathUtils.clamp(walkPos.y+direction.y,stops[visit].z-158,stops[visit].z+(visit===0?43:58));
+        }
         step += delta * speed * 3.85;
         pos.y = eyeHeight + (reduceMotion.matches ? 0 : Math.sin(step) * .022);
         updated = true;
       }
-    } else if (!run && camera.position.y !== eyeHeight) {
+    } else if (!run && visit===manggarai && camera.position.y !== eyeHeight) {
       camera.position.y = eyeHeight;
       updated = true;
     }

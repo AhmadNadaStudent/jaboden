@@ -1,7 +1,7 @@
 import { stops, noseZ, manggarai, gambir, marker } from './line';
 import { elevation } from './geometry';
 import { platformSide, ease } from './layout';
-import { lineLimit } from './operations';
+import { speedLimit } from './operations';
 export { trainX, noseZ, stopDistance } from './line';
 
 const pedalTimeout=60;
@@ -52,7 +52,7 @@ export class Driving {
   get outside(){return this.camera!==1}
   set outside(value:boolean){this.camera=value?2:1}
   get clock(){return this.startTime+this.elapsed}
-  get limit(){return this.gear<0?10:lineLimit}
+  get limit(){return this.gear<0?10:speedLimit(this.position)}
   private resetControls(){
     this.dwellTime=0;
     this.speed=this.notch=this.sincePedal=0;
