@@ -1,0 +1,9 @@
+node_modules/
+.env.local
+dist/
+tokyo-platform/
+work/*
+!work/build-pedal-sfx.mjs
+!work/extract-krl-announcer.mjs
+!work/import-schedule.mjs
+!work/line-data.mjs

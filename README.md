@@ -1,0 +1,166 @@
+<div align="center">
+
+# 🚆 Jaboden
+
+**Simulator KRL Jabodetabek 3D Berbasis Web (WebGL 2 · Three.js)**
+*Lin Bogor: Jakarta Kota ↔ Depok · JR East Seri 205-46 · Peron Layang Manggarai · GAPEKA 2026*
+
+[![Three.js](https://img.shields.io/badge/Three.js-0.182-000000?logo=threedotjs&logoColor=white)](https://threejs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Vite](https://img.shields.io/badge/Vite-7.3-646CFF?logo=vite&logoColor=white)](https://vite.dev/)
+[![WebGL 2](https://img.shields.io/badge/WebGL-2.0-990000?logo=webgl&logoColor=white)](https://registry.khronos.org/webgl/specs/latest/2.0/)
+[![Lin Bogor](https://img.shields.io/badge/Lin_Bogor-20_Stasiun-A52432)](#koridor--stasiun)
+[![GAPEKA 2026](https://img.shields.io/badge/Jadwal-GAPEKA_2026-D99B38)](#fitur-utama)
+
+<br />
+
+![Jaboden — Peron Layang Stasiun Manggarai saat Senja](docs/media/hero-manggarai.jpg)
+
+</div>
+
+---
+
+**Jaboden** adalah simulasi 3D berbasis browser untuk menjelajahi peron layang 11–12 **Stasiun Manggarai** dan mengemudikan rangkaian delapan kereta **KRL Commuter Line JR East Seri 205 (205-46)** di **Lin Bogor** koridor **Jakarta Kota – Depok** dalam dua arah saat senja. Dibangun menggunakan **Three.js**, **TypeScript**, dan **Vite** tanpa perlu instalasi engine tambahan.
+
+> **English Summary:** *Jaboden* is an interactive 3D WebGL 2 KRL Jabodetabek (Jakarta Commuter Line — Bogor Line) train simulator and Manggarai elevated station walkthrough built with Three.js, TypeScript, and Vite. Drive an 8-car JR East Series 205 EMU across 20 real-world stations (Jakarta Kota ↔ Depok) with GAPEKA 2026 timetables, live opposing traffic, three-aspect block signaling, automatic platform-side doors, authentic bilingual PA/conductor announcements, and realistic cab & traction audio.
+
+---
+
+## 🎬 Cuplikan Gameplay
+
+<div align="center">
+
+![Gameplay Demo Jaboden — Kabin JR 205-46 & Kamera Luar](docs/media/gameplay-demo.gif)
+
+</div>
+
+### Galeri Tampilan
+
+| Kabin Masinis JR 205-46 | Tampilan Eksterior & Rangkaian | Pemilih Rute & Jadwal GAPEKA 2026 |
+| :---: | :---: | :---: |
+| ![Kabin Masinis](docs/media/cab-driving.jpg) | ![Eksterior JR 205-46](docs/media/exterior-jr205.jpg) | ![Pemilih Rute GAPEKA 2026](docs/media/route-picker.jpg) |
+
+---
+
+## ✨ Fitur Utama
+
+- **Koridor Nyata Lin Bogor (32,4 km · 20 Pemberhentian + Lewat Langsung Gambir)** — Trase lintas diolah dari data relasi OpenStreetMap lengkap dengan kelandaian/elevasi stasiun, lengkung halus, wesel, serta karakteristik arsitektur tiap stasiun ([lihat catatan visual](STATIONS.md)).
+- **Kabin 3D & Rangkaian JR East Seri 205-46 (8 Kereta)** — Speedometer dan manometer rem analog (`MR / BC`), tuas *master controller* (`P1–P5`, `N`, `B1–B8`, `EB`), lampu indikator, *duty card* dinamis, radio KA, serta **animasi pintu geser otomatis sesuai sisi peron (kiri/kanan)**.
+- **Jadwal GAPEKA 2026 & Lalu Lintas KRL Dinamis** — 354 perjalanan KRL lokal di sepur sebelah mengikuti jam simulasi WIB, sistem sinyal blok 3 aspek (Merah / Kuning / Hijau), batas kecepatan (*taspat*) 80 km/jam, dan mode langsir mundur 10 km/jam.
+- **Sistem Audio Kereta & Announcer KRL Jabodetabek Autentik**:
+  - **PA Announcer KRL (4 Mode):** `PA: Campur` (template jernih + mic PA kondektur), `PA: Kondektur` (tipikal suara mic PA), `PA: Otomatis` (pengumuman dwibahasa ID/EN jernih + jingle KRL), dan `PA: Mati`.
+  - **Audio Traksi & Kabin:** Suara motor mengikuti tabel `MOTOR_P1/P2/B1/B2`, roda lintas kecepatan, gesekan flens tikungan, benturan wesel, klakson 2 nada, pintu pneumatik, hingga **SFX mekanis deadman pedal** (injak, lepas pegas, buzzer peringatan 10 detik, dan klik relai reset).
+  - **Akustik Kamera Adaptif:** Suara PA, mesin, dan kabin otomatis berubah antara sudut pandang dalam kabin (`1`), luar rangkaian (`2`), dan peron stasiun berikutnya (`3`).
+- **Walkthrough Peron Layang Manggarai & Atmosfer Senja** — Pencahayaan HDR senja, bayangan kontak, berkas cahaya matahari (*sun shafts*), *bloom*, dan dukungan kontrol desktop maupun layar sentuh.
+
+---
+
+## 🚀 Menjalankan Secara Lokal
+
+Prasyarat: **Node.js 20+** (direkomendasikan Node.js 24) dan browser yang mendukung **WebGL 2**.
+
+```bash
+# 1. Clone repositori
+git clone https://github.com/AhmadNadaStudent/jaboden.git
+cd jaboden
+
+# 2. Pasang dependensi
+npm ci
+
+# 3. Jalankan server pengembangan
+npm run dev
+```
+
+Buka URL lokal yang ditampilkan Vite (default `http://localhost:5173`).
+
+- Tambahkan `?start=manggarai` pada URL untuk langsung memilih rute latihan cepat **Manggarai → Tebet**.
+- Jalankan `npm run build` untuk pemeriksaan TypeScript dan build produksi ke folder `dist/`.
+- Jalankan `npm run preview` untuk meninjau hasil build produksi secara lokal.
+
+### Bagikan Pratinjau lewat ngrok (Opsional)
+
+1. Simpan authtoken [ngrok](https://dashboard.ngrok.com/get-started/your-authtoken) di file `.env.local` pada root proyek:
+   ```env
+   NGROK_AUTHTOKEN=token_anda
+   ```
+2. Jalankan `npm run ngrok` untuk membuat build terbaru dan membuka tunnel HTTPS publik ke pratinjau `dist/`.
+
+---
+
+## 🎮 Kontrol
+
+| Mode | Tombol | Fungsi |
+| :--- | :--- | :--- |
+| **Peron** | `W` `A` `S` `D` / Panah | Berjalan di peron Manggarai |
+| **Peron** | `Mouse` / `Shift` | Melihat sekeliling / berjalan cepat |
+| **Masinis** | `W` / `S` / `X` | Tambah tenaga (`P1–P5`) / Netral (`N`) / Tambah rem (`B1–B8`) |
+| **Masinis** | `F` / `R` | Arah maju / langsir mundur (maks. 10 km/jam, saat berhenti) |
+| **Masinis** | `Q` | Rem darurat (`EB`). Setelah berhenti, tekan `S` untuk lepas rem |
+| **Masinis** | `Spasi` | Injak & lepas **Deadman Pedal** (minimal 1× per 60 detik) |
+| **Masinis** | `H` / `Shift + H` | Klakson utama / klakson kedua |
+| **Masinis** | `P` / `Shift + P` | Putar pengumuman PA manual / ganti gaya PA (`Campur` · `Kondektur` · `Otomatis` · `Mati`) |
+| **Masinis** | `1` / `2` / `3` | Kamera kabin / kamera luar / kamera peron stasiun berikutnya |
+| **Masinis** | Seret mouse / sentuh | Menoleh atau menggeser sudut pandang kamera |
+| **Umum** | `M` | Berpindah antara mode masinis dan jelajah peron Manggarai |
+| **Umum** | `Esc` | Jeda, ulangi segmen, atau kembali ke posisi awal |
+
+Pada perangkat layar sentuh, seluruh kontrol tersedia langsung sebagai tombol on-screen.
+
+---
+
+## 🗺️ Koridor & Stasiun
+
+Hentikan rangkaian dalam jarak **±8 meter** dari penanda 8 kereta di setiap peron. Pintu di sisi peron akan membuka dan menutup otomatis selama waktu berhenti (*dwell*) 25 detik di stasiun antara, lalu berhenti penuh di stasiun tujuan akhir.
+
+<details>
+<summary><strong>Lihat daftar lengkap 20 stasiun Lin Bogor (Jakarta Kota – Depok)</strong></summary>
+
+1. `B01` **Jakarta Kota** *(Jalur 11)*
+2. `B02` **Jayakarta**
+3. `B03` **Mangga Besar**
+4. `B04` **Sawah Besar**
+5. `B05` **Juanda**
+6. `B06` *Gambir (melintas langsung tanpa berhenti)*
+7. `B07` **Gondangdia**
+8. `B08` **Cikini**
+9. `B09` **Manggarai** *(Transit · Area walkthrough peron layang 11–12)*
+10. `B10` **Tebet**
+11. `B11` **Cawang**
+12. `B12` **Duren Kalibata**
+13. `B13` **Pasar Minggu Baru**
+14. `B14` **Pasar Minggu**
+15. `B15` **Tanjung Barat**
+16. `B16` **Lenteng Agung**
+17. `B17` **Universitas Pancasila**
+18. `B18` **Universitas Indonesia**
+19. `B19` **Pondok Cina**
+20. `B20` **Depok Baru**
+21. `B21` **Depok**
+
+</details>
+
+---
+
+## 🧱 Arsitektur & Teknologi
+
+| Komponen | Teknologi / Sumber |
+| :--- | :--- |
+| **Rendering 3D & Post-processing** | [Three.js](https://threejs.org/) (`WebGLRenderer`, ACES Filmic, HDR Sky, Bloom, Contact Shadows) |
+| **Bahasa & Bundler** | TypeScript 5.9 + Vite 7 |
+| **Audio Engine** | Web Audio API (`src/audio.ts`, `src/announcer.ts`, `src/sfx.ts`) |
+| **Geometri & Elevasi Lintasan** | OpenStreetMap (`relation/16877210`, ODbL 1.0) & data elevasi stasiun |
+| **Jadwal Operasional** | GAPEKA Jawa 2026 (`src/timetable.json`, 354 perjalanan Lin Bogor) |
+
+---
+
+## 📜 Kredit & Lisensi
+
+- **Shader Senja & Optik Kamera:** Diadaptasi dari [Tokyo Platform](https://github.com/norio/tokyo-platform) oleh norio (Lisensi MIT di [public/TOKYO-PLATFORM-LICENSE.txt](public/TOKYO-PLATFORM-LICENSE.txt)).
+- **Data Peta & Lintasan:** © OpenStreetMap contributors (ODbL 1.0).
+- **Audio, Tekstur Lingkungan, Jadwal & Referensi Stasiun:** Rincian sumber dan lisensi lengkap tercantum di [public/CREDITS.txt](public/CREDITS.txt) dan [STATIONS.md](STATIONS.md).
+
+---
+
+<div align="center">
+<sub>Dibuat untuk para pecinta perkeretaapian Indonesia · <code>jaboden</code> · KRL Commuter Line Jabodetabek 3D Web Simulator</sub>
+</div>

@@ -1,0 +1,72 @@
+/// <reference types="vite/client" />
+// Same file roles as SFX/sound.cfg, using the names and case on disk.
+// Vite resolves the URLs in development and fingerprints only the clips
+// used by the simulator for production. Run 1, 3, 5 and 7 repeat the even WAVs.
+import trainData from '../SFX/train.dat?raw';
+import station from '../SFX/station.mp3?url';
+import departure from '../SFX/departure.mp3?url';
+import horn from '../SFX/Klaxon0.wav?url';
+import secondary from '../SFX/Klaxon1.wav?url';
+import openDoor from '../SFX/dooropn.wav?url';
+import closeDoor from '../SFX/doorcls.wav?url';
+import points from '../SFX/Point.wav?url';
+import flange from '../SFX/Flange0.wav?url';
+import alarm from '../SFX/relay2.wav?url';
+import idle from '../SFX/Loop.wav?url';
+import run0 from '../SFX/Run0.wav?url';
+import run2 from '../SFX/Run2.wav?url';
+import run4 from '../SFX/Run4.wav?url';
+import run6 from '../SFX/Run6.wav?url';
+import motor0 from '../SFX/motor0.wav?url';
+import motor1 from '../SFX/motor1.wav?url';
+import motor2 from '../SFX/Motor2.wav?url';
+import motor4 from '../SFX/motor4.wav?url';
+import motor5 from '../SFX/motor5.wav?url';
+import motor6 from '../SFX/motor6.wav?url';
+import motor7 from '../SFX/motor7.wav?url';
+import controller from '../SFX/mc.wav?url';
+import off from '../SFX/mcoff.wav?url';
+import apply from '../SFX/br+.wav?url';
+import release from '../SFX/br-.wav?url';
+import full from '../SFX/brmax.wav?url';
+import brakeOff from '../SFX/broff.wav?url';
+import air from '../SFX/Air.wav?url';
+import airHigh from '../SFX/AirHigh.wav?url';
+import airZero from '../SFX/AirZero.wav?url';
+import shoe from '../SFX/hamulec.wav?url';
+import forward from '../SFX/rev2.wav?url';
+import reverse from '../SFX/rev.wav?url';
+import pedalDown from '../SFX/pedal-down.wav?url';
+import pedalUp from '../SFX/pedal-up.wav?url';
+import pedalReset from '../SFX/relay.wav?url';
+
+export const samples={
+  station,departure,horn,secondary,openDoor,closeDoor,points,flange,idle,alarm,
+  run0,run2,run4,run6,motor0,motor1,motor2,motor4,motor5,motor6,motor7,
+  controller,off,apply,release,full,brakeOff,air,airHigh,airZero,shoe,forward,reverse,
+  pedalDown,pedalUp,pedalReset,
+};
+export type Clip=keyof typeof samples;
+
+// Balance the clips independently. The four tables skip sample 3.
+export const motors=[
+  {index:0,id:'motor0',trim:.49},
+  {index:1,id:'motor1',trim:.15},
+  {index:2,id:'motor2',trim:.31},
+  {index:4,id:'motor4',trim:.31},
+  {index:5,id:'motor5',trim:.17},
+  {index:6,id:'motor6',trim:.26},
+  {index:7,id:'motor7',trim:.49},
+] as const;
+
+// The four OpenBVE motor tables describe two simultaneous samples under
+// traction (P) or braking (B), in steps of 0.2 km/h. Read no physics settings.
+function motorTable(key:string){
+  const rows=trainData.split('#MOTOR_'+key)[1].split('#')[0].trim().split(/\r?\n/);
+  return rows.map(row=>{
+    const [index,pitch,volume]=row.split(',').map(Number);
+    return {index,rate:pitch/100,level:Math.pow(volume/128,.25)};
+  });
+}
+export const traction=[motorTable('P1'),motorTable('P2')];
+export const braking=[motorTable('B1'),motorTable('B2')];

@@ -1,0 +1,132 @@
+import * as T from 'three';
+import { Model, paint } from './model';
+import { trainX, span, southJoin, stops, gambir } from './line';
+import {doubleTrack,parallelX,ease} from './layout';
+import type { Environment } from './surfaces';
+
+export const joint = southJoin;
+export const trackSpan = span;
+// Looking along +Z, local +X points to the driver's left.
+export const secondX = doubleTrack;
+const steel = paint(0x999993,.35,.5);
+const web = paint(0x695345);
+const pad = paint(0x383632);
+const sleeper = paint(0x897b69);
+const wire = paint(0x534439);
+const slab = paint(0x746f65);
+const ballast = paint(0xafa295);
+const trim = paint(0xa09885);
+
+export function trackMaterial(env:Environment) {
+  ballast.map=env.stones;
+  ballast.normalMap=env.stoneNormal;
+  ballast.normalScale.setScalar(1.24);
+  // World coordinates keep the aggregate continuous even through a short bent section.
+  ballast.onBeforeCompile = shader => {
+    shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>', `
+      #include <uv_vertex>
+      vMapUv=(modelMatrix*instanceMatrix*vec4(position,1.)).xz*.296;
+      vNormalMapUv=vMapUv;
+    `);
+  };
+}
+
+export function easing(z:number, from:number, to:number){
+  const t=T.MathUtils.clamp((z-from)/(to-from),0,1);
+  return t*t*(3-2*t);
+}
+
+// Every component follows the same alignment, regardless of which chunk owns it.
+export function centre(x:number,z:number) {
+  if(x<0) return x-45*(easing(z,82,305)+easing(-z,244,470));
+  return x;
+}
+
+function strip(m:Model, mat:T.Material, ax:number, bx:number, a:number, b:number,
+               y:number, w:number, h:number, shadow=2) {
+  const tilt=Math.atan2(bx-ax,b-a);
+  m.box(mat,[(ax+bx)/2,y,(a+b)/2],[w,h,Math.hypot(b-a,bx-ax)+.008],shadow,[0,tilt,0]);
+}
+
+export function track(m:Model,x:number,from:number,to:number,alignment?:(z:number)=>number, spur=false) {
+  const distant=x < 0 || spur;
+  const pos=alignment??((v:number)=>centre(x,v));
+  const step=3;
+  for(let a=from; a<to-.0001; a+=step){
+    const b=Math.min(a+step,to);
+    const ax=pos(a), bx=pos(b);
+    strip(m,slab,ax,bx,a,b,-1.999,3.91,1.94);
+    strip(m,ballast,ax,bx,a,b,spur?-.974:-.966,3.91,.192);
+    for(const sign of [-1,1]){
+      const dx=sign*.535;
+      strip(m,web,ax+dx,bx+dx,a,b,-.69,.075,.16);
+      strip(m,steel,ax+dx,bx+dx,a,b,spur?-.590:-.593,.096,.047);
+      strip(m,web,ax+dx,bx+dx,a,b,-.712,.152,.024);
+    }
+    for (const y of [6.13,6.67]) strip(m,wire,ax,bx,a,b,y,.024,.024,0);
+  }
+  // Global sleeper spacing avoids a pair of ties or a missing sleeper at a join.
+  for(let i=Math.ceil(from/.63);i<to/.63;i++){
+    const z=i*.63, dx=pos(z);
+    const angle=Math.atan(pos(z+.5)-pos(z-.5));
+    m.box(sleeper,[dx,spur?-.803:-.799,z],[2,.13,.25],2,[0,angle,0]);
+    if(!distant) for(const s of [-1,1]){
+      m.box(pad,[dx+s*.535,-.724,z-s*.535*angle],[.274,.032,.197],2,[0,angle,0]);
+      if(z<220 && z>-105) for(const d of [-.102,.102])
+        m.box(web,[dx+s*.535+d,-.692,z-s*.535*angle],[.048,.06,.093],2,[0,angle,0]);
+    }
+  }
+  for(let z=from;z<to;z+=4.5) {
+    const dx=pos(z);
+    m.beam(wire,[dx,6.13,z],[dx,6.67,z+.28],.022,.022,0);
+  }
+}
+
+// Boundaries depend on the world chainage, never on whether a 108 m
+// chunk merely touches a platform. Widen *before* each turnout or ramp.
+export function limitsAt(z:number) {
+  let left=trainX-2.34, right=secondX+2.34;
+  const widen=(l:number,r:number,d:number,a:number,b:number,t:number)=>{
+    const f=ease(d,a-t,a)*(1-ease(d,b,b+t));
+    left=Math.min(left,trainX-2.34+(l-trainX+2.34)*f);
+    right=Math.max(right,secondX+2.34+(r-secondX-2.34)*f);
+  };
+  for(const s of stops){
+    const d=z-s.z;
+    if(s===stops[7]||d< -482||d>642)continue;
+    if(s===stops[0])widen(-2.24,99,d,-196,496,128);
+    else if(s===stops[12])widen(-10.55,21.24,d,-285,187,58);
+    else if(s===stops[18])widen(-2.21,25.64,d,-310,217,82);
+    else if(s===stops[19])widen(1.9,29.81,d,-343,231,80);
+    else widen(-1.62,16.97,d,-168,65,32);
+  }
+  widen(trainX-2.34,secondX+7.35,0,-244,116,44);
+  widen(-6.52,21.87,z-gambir.z,-290,195,56);
+  return [left,Math.max(right,parallelX(z)+2.34)];
+}
+
+export function viaduct(m:Model,from:number,to:number,inside:boolean,ground=false,world=from){
+  for(let a=from;a<to;a+=3){
+    const b=Math.min(a+3,to),z=world+a-from;
+    const [x0,x2]=limitsAt(z),[x1,x3]=limitsAt(z+b-a);
+    // Lineside walkways bridge the gap between the parapet and the rails.
+    const wide=Math.max(x2-x0,x3-x1);
+    if(wide<32)m.box(slab,[(x0+x1+x2+x3)/4,-2.25,(a+b)/2],[wide+.36,2.35,b-a+.002],2);
+    else {
+      // The terminal apron spans several sidings. Keep the gravel below
+      // the individual track beds and overlap slices on the outside curve.
+      m.box(ballast,[(x0+x1+x2+x3)/4,-1.57,(a+b)/2],[wide+.24,1.10,b-a+.74],2);
+    }
+    if(inside)continue;
+    for(const [ax,bx] of [[x0,x1],[x2,x3]]){
+      strip(m,slab,ax,bx,a,b,ground?-.45:-.44,.24,ground?2.93:1.46);
+      strip(m,trim,ax,bx,a,b,ground?1.055:.305,.292,.079);
+      if(ground){
+        m.box(slab,[ax,-.374,a],[.33,2.91,.192],2);
+      }else{
+        strip(m,trim,ax,bx,a,b,.71,.063,.054);
+        m.box(trim,[ax,.49,a],[.07,.49,.078]);
+      }
+    }
+  }
+}

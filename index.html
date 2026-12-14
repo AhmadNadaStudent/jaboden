@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#141916" />
+    <meta name="description" content="Jaboden — Simulator 3D KRL Commuter Line Jabodetabek (Lin Bogor: Jakarta Kota–Depok) berbasis WebGL 2 & Three.js. Jelajahi peron layang Stasiun Manggarai dan kemudikan JR East seri 205 lengkap dengan jadwal GAPEKA 2026, sinyal blok, announcer KRL asli, dan SFX kabin realistis." />
+    <meta name="keywords" content="Jaboden, KRL Jabodetabek, Commuter Line Bogor, Simulator Kereta 3D, WebGL Train Simulator, JR 205, Stasiun Manggarai, GAPEKA 2026, Three.js, Kereta Api Indonesia" />
+    <meta name="robots" content="index, follow" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Jaboden" />
+    <meta property="og:locale" content="id_ID" />
+    <meta property="og:title" content="Jaboden — Simulator KRL Jabodetabek 3D (Lin Bogor · JR 205)" />
+    <meta property="og:description" content="Jelajahi peron layang Stasiun Manggarai dan kemudikan KRL JR East seri 205 rute Jakarta Kota–Depok saat senja dengan jadwal GAPEKA 2026, pintu otomatis, announcer KRL asli, dan audio kabin realistis." />
+    <meta property="og:url" content="https://github.com/AhmadNadaStudent/jaboden" />
+    <meta property="og:image" content="https://raw.githubusercontent.com/AhmadNadaStudent/jaboden/main/docs/media/hero-manggarai.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Jaboden — Simulator KRL Jabodetabek 3D" />
+    <meta name="twitter:description" content="Simulator 3D KRL Commuter Line Lin Bogor (Jakarta Kota–Depok) berbasis Three.js & WebGL 2 dengan JR 205-46, GAPEKA 2026, dan audio announcer asli." />
+    <meta name="twitter:image" content="https://raw.githubusercontent.com/AhmadNadaStudent/jaboden/main/docs/media/hero-manggarai.jpg" />
+    <link rel="icon" href="data:," />
+    <title>Jaboden — Simulator KRL Jabodetabek 3D · Lin Bogor (Jakarta Kota–Depok)</title>
+    <link rel="license" href="/CREDITS.txt">
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "VideoGame",
+        "name": "Jaboden",
+        "alternateName": "Jaboden KRL Jabodetabek 3D Simulator",
+        "description": "Simulator 3D berbasis browser (WebGL 2 & Three.js) untuk menjelajahi peron layang Stasiun Manggarai dan mengemudikan KRL JR East seri 205 di Lin Bogor rute Jakarta Kota–Depok lengkap dengan jadwal GAPEKA 2026 dan audio kabin realistis.",
+        "genre": ["Simulation", "Train Simulator"],
+        "applicationCategory": "Game",
+        "operatingSystem": "Web Browser",
+        "inLanguage": "id",
+        "url": "https://github.com/AhmadNadaStudent/jaboden"
+      }
+    </script>
+  </head>
+  <body>
+    <main id="experience" data-mode="intro">
+      <div id="viewport" aria-label="Rekonstruksi 3D peron layang Manggarai"></div>
+      <div class="vignette" aria-hidden="true"></div>
+
+      <header class="hud-top">
+        <div class="location" aria-label="Lin Bogor, Stasiun Manggarai, Jakarta Selatan">
+          <span class="line-mark" aria-hidden="true">B<span>09</span></span>
+          <div><strong>Manggarai</strong><span>Jakarta Selatan · 2026</span></div>
+        </div>
+        <div class="hud-actions">
+          <button class="hud-button" id="announcer" type="button" aria-label="Gaya pengumuman: PA: Campur" aria-pressed="true" title="Ganti gaya pengumuman KRL (Campur / Kondektur / Otomatis / Mati · Shift+P)">PA: Campur</button>
+          <button class="hud-button" id="sound" type="button" aria-label="Matikan suara" aria-pressed="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="loud" d="M15 8q4 4 0 8M18 5q7 7 0 14"/><path class="quiet" d="m16 9 6 6m0-6-6 6"/></svg>
+          </button>
+          <button class="hud-button" id="pause" type="button" hidden>Jeda</button>
+          <button class="hud-button" id="reset" type="button" hidden>Posisi awal</button>
+        </div>
+      </header>
+
+      <section class="intro" aria-labelledby="scene-title">
+        <h1 id="scene-title">Manggarai</h1>
+        <button id="route-choice" aria-haspopup="dialog" aria-label="Pilih rute masinis" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="2" width="16" height="16" rx="4"/><path d="M4 11h16M12 2v9M8 18l-3 4m11-4 3 4M7 14.5h3m4 0h3"/></svg>
+          <span id="itinerary">Jakarta Kota → Depok</span><span aria-hidden="true">▾</span>
+        </button>
+        <div class="entry-actions">
+          <button id="enter" class="enter" type="button" disabled>Memuat peron…</button>
+          <button id="drive" class="enter secondary" type="button" disabled>Jadi masinis</button>
+        </div>
+        <p class="error" id="scene-error" role="alert" hidden></p>
+      </section>
+
+      <section id="cab-hud" hidden aria-label="Panel perjalanan">
+        <div class="readout">
+          <div class="speed"><strong id="speed">0</strong> km/jam</div>
+          <div class="traction"><span id="gear">F</span><strong id="notch">N</strong></div>
+          <div class="destination"><span id="segment"></span><strong><span id="station-name"></span> <span id="remaining"></span></strong><span id="guidance"></span></div>
+        </div>
+        <div id="pedal-alert" hidden role="alert"><span>Tekan <kbd>Spasi</kbd></span><strong id="pedal-time"></strong></div>
+        <div class="service-strip"><time id="clock"></time><span class="limit">Taspat <b id="taspat">80</b></span><span id="signal"></span></div>
+        <div class="route-progress"><div id="progress"></div></div>
+        <a class="osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+        <div class="cab-buttons">
+          <button data-control="KeyW"><kbd>W</kbd> Tenaga</button>
+          <button data-control="KeyS"><kbd>S</kbd> Netral</button>
+          <button data-control="KeyX"><kbd>X</kbd> Rem</button>
+          <button data-control="KeyQ"><kbd>Q</kbd> Darurat</button>
+          <button data-control="Space"><kbd>Spasi</kbd> Pedal</button>
+          <button data-control="KeyF"><kbd>F</kbd> Maju</button>
+          <button data-control="KeyR"><kbd>R</kbd> Mundur</button>
+          <button data-control="KeyH"><kbd>H</kbd> Klakson</button>
+          <button data-control="KeyP" title="Putar pengumuman (Shift+P ganti gaya)"><kbd>P</kbd> PA</button>
+          <button data-control="Digit1"><kbd>1</kbd> Kabin</button>
+          <button data-control="Digit2"><kbd>2</kbd> Luar</button>
+          <button data-control="Digit3" title="Stasiun berikutnya"><kbd>3</kbd> Peron</button>
+        </div>
+      </section>
+      <div class="crosshair" aria-hidden="true" hidden></div>
+      <div class="touch-controls" hidden>
+        <div class="movement-pad" role="group" aria-label="Tombol gerak">
+          <button type="button" data-move="KeyW" aria-label="Maju">↑</button>
+          <button type="button" data-move="KeyA" aria-label="Ke kiri">←</button>
+          <button type="button" data-move="KeyS" aria-label="Mundur">↓</button>
+          <button type="button" data-move="KeyD" aria-label="Ke kanan">→</button>
+        </div>
+      </div>
+
+      <footer class="hud-bottom">
+        <div class="place" aria-label="Peron 11 dan 12, Lin Bogor">
+          <span class="track-mark">11<span>·</span>12</span><span>Lin Bogor · JR 205-46</span>
+        </div>
+        <div class="controls" id="control-hint" aria-label="Petunjuk kontrol">
+          <span><kbd>WASD</kbd> Jalan</span>
+          <span><kbd>Mouse</kbd> Lihat</span>
+          <span class="pause-hint" hidden><kbd>Esc</kbd> Jeda</span>
+        </div>
+      </footer>
+
+      <dialog id="routes" aria-labelledby="trip-title">
+        <form method="dialog" class="route-close"><button class="hud-button" aria-label="Tutup pilihan rute">Tutup</button></form>
+        <h2 id="trip-title">Lin Bogor</h2>
+        <div class="presets">
+          <button id="whole-line" type="button">Jakarta Kota → Depok</button>
+          <button id="reverse" type="button">Depok → Jakarta Kota</button>
+          <button id="practice" type="button">Manggarai → Tebet</button>
+        </div>
+        <div class="station-picker">
+          <label>Berangkat dari<select id="origin"></select></label>
+          <label>Tujuan<select id="end"></select></label>
+        </div>
+        <div class="station-picker service-picker"><label>Keberangkatan · GAPEKA 2026<select id="departure"></select></label></div>
+        <p id="route-hint" aria-live="polite"></p>
+        <ol id="stops"></ol>
+        <p>Berhenti dalam jarak 8 m dari penanda. Waktu ditampilkan dalam WIB simulasi.</p>
+        <button class="enter" type="button" id="select-route">Pakai rute</button>
+      </dialog>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

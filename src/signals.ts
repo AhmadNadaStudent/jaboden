@@ -1,0 +1,101 @@
+import * as T from 'three';
+import {Model,paint,canvasTexture} from './model';
+import {marker,stops,terminus} from './line';
+import {trainPose} from './geometry';
+import {lineLimit} from './operations';
+import type {Driving} from './driving';
+
+type Block={z:number;dir:number;exit?:number};
+type Movement={front:number;dir:number};
+export const blocks:Block[]=[];
+for(const dir of [1,-1]){
+  for(const [i,stop] of stops.entries()){
+    const end=marker(stop,dir);
+    const next=stops[i+dir];
+    if(!next&&dir<0)continue; // buffer lamps in the Jakarta Kota hall
+    const exit=end+dir*69;
+    blocks.push({dir,z:exit,exit:i});
+    if(!next)continue;
+    const approach=marker(next,dir)-dir*361;
+    const count=Math.max(1,Math.ceil(Math.abs(approach-exit)/820));
+    for(let k=1;k<=count;k++)blocks.push({dir,z:exit+(approach-exit)*k/count});
+  }
+}
+const ordered=[1,-1].map(dir=>blocks.filter(b=>b.dir===dir).sort((a,b)=>dir*(a.z-b.z)));
+// Occupancy follows the entire consist, so a block clears only when
+// the trailing cab has left it. The other track operates independently.
+export function aspects(run:Driving,others:Movement[]){
+  const trains=[...others,{front:run.position,dir:run.direction}];
+  const state=new Map<Block,number>();
+  for(const line of ordered){
+    for(let i=line.length-1;i>=0;i--){
+      const b=line[i],dir=b.dir;
+      const span=line[i+1]?dir*(line[i+1].z-b.z):750;
+      const occupied=trains.some(t=>t.dir===dir&&(t.front-b.z)*dir>0&&(t.front-b.z)*dir<span+159);
+      const held=dir===run.direction&&b.exit===run.end;
+      const warn=state.get(line[i+1])===0||(!line[i+1]&&dir<0);
+      state.set(b,occupied||held?0:warn?1:2);
+    }
+  }
+  return state;
+}
+const black=paint(0x171d21),steel=paint(0x717677),yellow=paint(0xf5bd3b),base=paint(0x928f83);
+const disc=canvasTexture(256,256,c=>{
+  c.fillStyle='#17191b';c.fillRect(0,0,256,256);
+  c.fillStyle='#faf6db';c.fillRect(9,9,238,238);
+  c.fillStyle='#16191c';c.textAlign='center';c.font='bold 154px Arial';c.fillText(String(lineLimit),128,184);
+});
+function mast(withBoard:boolean){
+  const m=new Model();
+  m.box(base,[0,-.513,0],[.464,.941,.479],2);
+  m.cylinder(black,[0,1.26,0],.126,2.98);
+  for(let j=0;j<4;j++)m.cylinder(yellow,[0,.158+j*.656,0],.13,.318);
+  m.box(black,[0,3.219,0],[.53,1.477,.24],2);
+  for(let i=0;i<3;i++){
+    const y=2.806+i*.411;
+    m.cylinder(steel,[0,y,-.14],.341,.106,[Math.PI/2,0,0]);
+    m.cylinder(black,[0,y,-.196],.304,.025,[Math.PI/2,0,0]);
+    m.box(black,[0,y+.165,-.268],[.378,.052,.327],2,[-.09,0,0]);
+  }
+  for(const s of [-1,1])m.box(steel,[s*.159,1.841,.246],[.027,3.64,.034],2);
+  for(let j=0;j<11;j++)m.box(steel,[0,.181+j*.318,.246],[.321,.026,.036],2);
+  if(withBoard){
+    m.box(black,[0,1.793,-.14],[.491,.491,.046],2);
+    m.sign(disc,[0,1.793,-.173],[.472,.472],Math.PI,true);
+  }
+  return m.finish();
+}
+export function signalSystem(){
+  const root=new T.Group(),templates=[mast(false),mast(true)];
+  const lenses=[0xff2416,0xffb313,0x37ff8e].map(color=>new T.MeshBasicMaterial({color:new T.Color(color).multiplyScalar(3),toneMapped:false}));
+  const lens=new T.SphereGeometry(.129,14,9);
+  const pool:{node:T.Group;lamp:T.Mesh;board:boolean}[]=[];
+  function update(run:Driving,traffic:Movement[],focus:number){
+    const state=aspects(run,traffic);
+    root.clear();
+    let nearest=Infinity,aspect=2;
+    const used=new Set<typeof pool[number]>();
+    for(const b of blocks){
+      const distance=(b.z-run.position)*b.dir;
+      const value=state.get(b)!;
+      if(b.dir===run.direction&&distance>=0&&distance<nearest){nearest=distance;aspect=value}
+      if(Math.abs(b.z-focus)>448)continue;
+      const board=b.exit!==undefined&&b.exit!==terminus;
+      let rig=pool.find(p=>!used.has(p)&&p.board===board);
+      if(!rig){
+        const node=templates[Number(board)].clone(),lamp=new T.Mesh(lens,lenses[value]);
+        node.add(lamp);node.matrixAutoUpdate=false;
+        rig={node,lamp,board};pool.push(rig);
+      }
+      used.add(rig);
+      trainPose(b.z,b.dir,rig.node.matrix);
+      rig.node.matrix.multiply(new T.Matrix4().makeTranslation(-1.975,0,0));
+      rig.node.matrixWorldNeedsUpdate=true;
+      rig.lamp.material=lenses[value];
+      rig.lamp.position.set(0,2.806+.411*value,-.217);
+      root.add(rig.node);
+    }
+    return {nearest,aspect};
+  }
+  return {root,update};
+}

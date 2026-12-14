@@ -1,0 +1,41 @@
+{
+  "name": "jaboden",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Jaboden — 3D WebGL KRL Commuter Line Jabodetabek simulator (Bogor Line: Jakarta Kota – Depok) featuring JR East Series 205, Manggarai elevated station walkthrough, GAPEKA 2026 traffic, authentic PA announcements, and realistic train audio.",
+  "keywords": [
+    "jaboden",
+    "krl-jabodetabek",
+    "commuter-line",
+    "bogor-line",
+    "train-simulator",
+    "jr-205",
+    "manggarai",
+    "threejs",
+    "webgl",
+    "typescript",
+    "vite",
+    "gapeka-2026"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AhmadNadaStudent/jaboden.git"
+  },
+  "homepage": "https://github.com/AhmadNadaStudent/jaboden#readme",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --strictPort",
+    "ngrok": "node scripts/ngrok.mjs",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --strictPort"
+  },
+  "dependencies": {
+    "three": "^0.182.0"
+  },
+  "devDependencies": {
+    "@ngrok/ngrok": "^1.8.1",
+    "@types/three": "^0.182.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.0"
+  }
+}

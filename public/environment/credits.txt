@@ -1,0 +1,20 @@
+Visual sources for Manggarai 2026
+
+The 2026 daylight sky, optics, scuff mask, tile and metal shader code is adapted from
+Tokyo Platform by norio, commit 77e10db, distributed under the MIT license.
+https://github.com/norio/tokyo-platform
+See /TOKYO-PLATFORM-LICENSE.txt
+
+The following CC0 images are from Poly Haven, via the upstream texture-sources directory.
+https://polyhaven.com/license
+
+Qwantani Sunrise (Pure Sky) — Greg Zaal and Jarod Guest
+https://polyhaven.com/a/qwantani_sunrise_puresky
+Concrete Floor Worn 001 — Dimitrios Savva and Rico Cilliers
+https://polyhaven.com/a/concrete_floor_worn_001
+Asphalt 02 — Rob Tuytel
+https://polyhaven.com/a/asphalt_02
+Corrugated Iron — Dimitrios Savva and Jenelle van Heerden
+https://polyhaven.com/a/corrugated_iron
+Gravel Stones — Amal Kumar
+https://polyhaven.com/a/gravel_stones

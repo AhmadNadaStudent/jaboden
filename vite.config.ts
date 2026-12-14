@@ -1,0 +1,7 @@
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  optimizeDeps: { entries: ['index.html'] },
+  resolve: { dedupe: ['three'] },
+  server: { watch: { ignored: ['**/work/**'] } },
+});

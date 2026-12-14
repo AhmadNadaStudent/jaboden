@@ -1,0 +1,74 @@
+Lintasan Jakarta Kota–Depok
+© OpenStreetMap contributors, ODbL 1.0
+https://www.openstreetmap.org/copyright
+https://opendatacommons.org/licenses/odbl/1-0/
+https://www.openstreetmap.org/relation/16877210
+Data turunan lin-bogor.json menggunakan ODbL 1.0.
+Sumber dipotong hingga Depok dan diproyeksikan ke koordinat relatif dalam meter.
+Lengkung dihaluskan saat rendering. Ketinggian berasal dari perkiraan terpisah.
+
+Audio kereta
+Paket WAV lokal dari folder SFX, dengan pemetaan berdasarkan sound.cfg.
+Klaxon0 dan Klaxon1 untuk klakson, dooropn dan doorcls untuk pintu,
+relay2 sebagai buzzer pengingat pedal, Point untuk wesel, Flange0 untuk tikungan, Loop untuk suara kabin,
+Run0, Run2, Run4 dan Run6 untuk roda. Suara motor mengikuti tabel
+MOTOR_P1, MOTOR_P2, MOTOR_B1 dan MOTOR_B2 di train.dat.
+Efek tuas, rem dan arah menggunakan mc, mcoff, br+, br-, brmax, broff,
+Air, AirHigh, AirZero, hamulec, rev dan rev2.
+Pedal deadman menggunakan pedal-down.wav dan pedal-up.wav (dirakit dari transien
+mekanis mc.wav & relay.wav lewat work/build-pedal-sfx.mjs) serta relay.wav untuk reset alarm.
+Pembuat, lisensi dan tipe kereta sumber WAV belum terverifikasi.
+
+Suasana peron dan keberangkatan
+Rantemario (2017), KA Commuter Jabodetabek Train, Duren Kalibata Station
+https://commons.wikimedia.org/wiki/File:KA_Commuter_Jabodetabek_Train,_Duren_Kalibata_Station.webm
+Lisensi asli dan adaptasi CC BY-SA 4.0
+https://creativecommons.org/licenses/by-sa/4.0/
+Klip dipotong, disesuaikan volumenya dan dikonversi ke MP3.
+station.mp3 (39–55 dtk) dan departure.mp3 (59,35–71,55 dtk).
+Nomor kereta pada rekaman tidak dipastikan.
+
+Pengumuman kereta (PA)
+Klip di SFX/announcer/ diekstrak dan dibersihkan secara lokal dari rekaman referensi
+KRL Commuter Line Lin Bogor (https://youtu.be/xjVOKdMn7xY) melalui skrip
+work/extract-krl-announcer.mjs (template announcer jernih & suara kondektur mic PA).
+
+Shader senja diadaptasi dari Tokyo Platform karya norio.
+https://github.com/norio/tokyo-platform
+Lisensi MIT ada di TOKYO-PLATFORM-LICENSE.txt.
+Kredit lingkungan Poly Haven ada di environment/credits.txt.
+
+Acuan ketinggian stasiun dari Wikipedia bahasa Indonesia, meter di atas permukaan laut.
+Peron layang Manggarai menggunakan tambahan 9 m sebagai perkiraan model.
++4 m  https://id.wikipedia.org/wiki/Stasiun_Jakarta_Kota
++13 m  https://id.wikipedia.org/wiki/Stasiun_Jayakarta
++14 m  https://id.wikipedia.org/wiki/Stasiun_Mangga_Besar
++15 m  https://id.wikipedia.org/wiki/Stasiun_Sawah_Besar
++15 m  https://id.wikipedia.org/wiki/Stasiun_Juanda
++16 m  https://id.wikipedia.org/wiki/Stasiun_Gambir
++17 m  https://id.wikipedia.org/wiki/Stasiun_Gondangdia
++20 m  https://id.wikipedia.org/wiki/Stasiun_Cikini
++13 m  https://id.wikipedia.org/wiki/Stasiun_Manggarai
++17 m  https://id.wikipedia.org/wiki/Stasiun_Tebet
++13 m  https://id.wikipedia.org/wiki/Stasiun_Cawang
++26 m  https://id.wikipedia.org/wiki/Stasiun_Duren_Kalibata
++37 m  https://id.wikipedia.org/wiki/Stasiun_Pasar_Minggu_Baru
++36 m  https://id.wikipedia.org/wiki/Stasiun_Pasar_Minggu
++44 m  https://id.wikipedia.org/wiki/Stasiun_Tanjung_Barat
++57 m  https://id.wikipedia.org/wiki/Stasiun_Lenteng_Agung
++57 m  https://id.wikipedia.org/wiki/Stasiun_Universitas_Pancasila
++74 m  https://id.wikipedia.org/wiki/Stasiun_Universitas_Indonesia
++74 m  https://id.wikipedia.org/wiki/Stasiun_Pondok_Cina
++93 m  https://id.wikipedia.org/wiki/Stasiun_Depok_Baru
++93 m  https://id.wikipedia.org/wiki/Stasiun_Depok
+
+Jadwal perjalanan lokal
+168Railway, Lin Bogor dan tabel per stasiun, GAPEKA 2026
+https://168railway.com/gapeka-2026/krl/bogor
+https://www.168railway.com/gapeka-2026/krl/stasiun/jakarta-kota
+https://www.168railway.com/gapeka-2026/krl/stasiun/depok
+DJKA, KP-DJKA 116 Tahun 2026, GAPEKA Jawa 2026, tabel Commuter Line Bogor
+https://djka.kemenhub.go.id/uploads/202611/KP%20DJKA%20116%20TAHUN%202026%20GAPEKA%20JAWA.pdf
+Salinan PDF yang diperiksa
+https://alurail.web.id/download/gapeka-2026/KP-DJKA-116-TAHUN-2026-GAPEKA-JAWA.pdf
+Posisi antarstasiun dan sinyal adalah perkiraan untuk permainan.

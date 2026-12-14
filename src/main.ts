@@ -1,0 +1,580 @@
+import * as T from 'three';
+import { canWalk, createStation } from './station';
+import { loadEnvironment } from './surfaces';
+import { stationFilm, sunDir } from './optics';
+import { createCab } from './cab';
+import { Driving } from './driving';
+import { stops, terminus, manggarai, noseZ } from './line';
+import { serviceBoard, setDestination } from './series205';
+import { createRun } from './route';
+import { approaching, clockLabel, departures } from './operations';
+import { signalSystem } from './signals';
+import { trainPose, trackPoint, locationAt } from './geometry';
+import { trainAudio } from './audio';
+import './style.css';
+
+const sound=trainAudio(
+  document.querySelector<HTMLButtonElement>('#sound')!,
+  document.querySelector<HTMLButtonElement>('#announcer')!,
+);
+const experience = document.querySelector<HTMLElement>('#experience')!;
+const viewport = document.querySelector<HTMLElement>('#viewport')!;
+const entry = document.querySelector<HTMLButtonElement>('#enter')!;
+const drive = document.querySelector<HTMLButtonElement>('#drive')!;
+const pauseButton = document.querySelector<HTMLButtonElement>('#pause')!;
+const cabHud = document.querySelector<HTMLElement>('#cab-hud')!;
+const speedText = document.querySelector<HTMLElement>('#speed')!;
+const notchText = document.querySelector<HTMLElement>('#notch')!;
+const remainingText = document.querySelector<HTMLElement>('#remaining')!;
+const guidanceText = document.querySelector<HTMLElement>('#guidance')!;
+const progress = document.querySelector<HTMLElement>('#progress')!;
+const title = document.querySelector<HTMLElement>('#scene-title')!;
+const reset = document.querySelector<HTMLButtonElement>('#reset')!;
+const controls = document.querySelector<HTMLElement>('#control-hint')!;
+const crosshair = document.querySelector<HTMLElement>('.crosshair')!;
+const touchControls = document.querySelector<HTMLElement>('.touch-controls')!;
+const coarse = matchMedia('(pointer: coarse)');
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const keys = new Set<string>();
+const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']);
+const spawn = { x: 2.14, z: 23.4, yaw: .018, pitch: -.038 };
+const eyeHeight = 1.66;
+const routeDialog=document.querySelector<HTMLDialogElement>('#routes')!;
+const originSelect=document.querySelector<HTMLSelectElement>('#origin')!;
+const endSelect=document.querySelector<HTMLSelectElement>('#end')!;
+const routeLabel=document.querySelector<HTMLElement>('#itinerary')!;
+const routeHint=document.querySelector<HTMLElement>('#route-hint')!;
+const stationName=document.querySelector<HTMLElement>('#station-name')!;
+const segment=document.querySelector<HTMLElement>('#segment')!;
+const departureSelect=document.querySelector<HTMLSelectElement>('#departure')!;
+const clockText=document.querySelector<HTMLElement>('#clock')!;
+const limitText=document.querySelector<HTMLElement>('#taspat')!;
+const pedalAlert=document.querySelector<HTMLElement>('#pedal-alert')!;
+const pedalTime=document.querySelector<HTMLElement>('#pedal-time')!;
+const signalText=document.querySelector<HTMLElement>('#signal')!;
+const gearText=document.querySelector<HTMLElement>('#gear')!;
+const shortTrip=new URLSearchParams(location.search).get('start')==='manggarai';
+let from=shortTrip ? manggarai : 0;
+let to=shortTrip ? manggarai+1 : terminus;
+for(const [i,s] of stops.entries()){
+  const label=s.code+'  '+s.name;
+  originSelect.add(new Option(label,String(i)));
+  endSelect.add(new Option(label,String(i)));
+}
+let startTime=departures(from,to).find(v=>v.time>=17*3600)!.time;
+function summary(){
+  routeLabel.textContent=stops[from].name+' → '+stops[to].name+' · '+clockLabel(startTime);
+}
+function refreshTrip(){
+  const i=Number(originSelect.value);
+  for(const option of endSelect.options)option.disabled=Number(option.value)===i;
+  if(Number(endSelect.value)===i)endSelect.value=String(i===terminus?0:terminus);
+  const j=Number(endSelect.value);
+  const distance=Math.abs(stops[j].z-stops[i].z)/1000;
+  const options=departures(i,j);
+  const previous=Number(departureSelect.value)||startTime;
+  departureSelect.replaceChildren(...options.map(t=>new Option(clockLabel(t.time)+' WIB   ·   KA '+t.id+'   ·   '+t.end,String(t.time))));
+  departureSelect.value=String(options.reduce((a,b)=>Math.abs(a.time-previous)<=Math.abs(b.time-previous)?a:b).time);
+  const calls=stops.slice(Math.min(i,j),Math.max(i,j)+1);
+  if(i>j)calls.reverse();
+  routeHint.textContent=(Math.abs(j-i)+1)+' stasiun · '+distance.toLocaleString('id-ID',{maximumFractionDigits:2})+' km simulasi';
+  document.querySelector('#stops')!.replaceChildren(...calls.map(s=>{
+    const element=document.createElement('li');
+    const badge=document.createElement('b');
+    badge.textContent=s.code;
+    element.append(badge,s.name);
+    return element;
+  }));
+}
+function preset(start:number,finish:number){
+  originSelect.value=String(start);
+  endSelect.value=String(finish);
+  refreshTrip();
+}
+summary();
+originSelect.onchange=endSelect.onchange=refreshTrip;
+document.querySelector('#whole-line')!.addEventListener('click',()=>preset(0,terminus));
+document.querySelector('#reverse')!.addEventListener('click',()=>preset(terminus,0));
+document.querySelector('#practice')!.addEventListener('click',()=>preset(manggarai,manggarai+1));
+document.querySelector('#route-choice')!.addEventListener('click',()=>{
+  departureSelect.replaceChildren();
+  preset(from,to);
+  routeDialog.showModal();
+});
+document.querySelector('#select-route')!.addEventListener('click',()=>{
+  startTime=Number(departureSelect.value);
+  from=Number(originSelect.value);to=Number(endSelect.value);
+  summary();
+  routeDialog.close();
+  drive.focus();
+});
+
+let mode: 'intro' | 'walking' | 'driving' | 'paused' = 'intro';
+let run: Driving | undefined;
+let locked = false;
+let yaw = spawn.yaw;
+let pitch = spawn.pitch;
+let step = 0;
+let frame = 0;
+let updated = true;
+let usesDrag = coarse.matches;
+let viewDrag: { id: number; x: number; y: number } | undefined;
+let pedalHeld = false;
+
+
+function setMode(next: typeof mode) {
+  mode = next;
+  experience.dataset.mode = mode;
+  experience.dataset.trip = String(Boolean(run));
+  const walking = mode === 'walking';
+  const driving = mode === 'driving';
+  const isPlaying = driving || walking;
+  sound.setActive(isPlaying,run);
+  const touch = coarse.matches;
+  crosshair.hidden = !walking || touch;
+  touchControls.hidden = !walking || !touch;
+  cabHud.hidden = !driving;
+  pauseButton.hidden = !isPlaying || (walking && !usesDrag && !touch);
+  reset.hidden = mode !== 'paused' && !(walking && usesDrag);
+  reset.textContent = run ? 'Ulangi segmen' : 'Posisi awal';
+  title.textContent = run?.finished ? run.guidance + ' · ' + Math.abs(run.remaining).toFixed(1) + ' m dari penanda'
+    : run ? 'Perjalanan dijeda' : mode === 'intro' ? 'Manggarai' : 'Jelajah dijeda';
+  entry.textContent = run ? 'Kembali ke peron' : mode === 'paused' ? 'Lanjutkan' : 'Masuk ke peron';
+  drive.textContent = !run ? 'Jadi masinis' : run.finished ? 'Coba lagi' : 'Lanjutkan mengemudi';
+  reset.hidden ||= Boolean(run?.finished);
+  const hints = walking
+    ? [['WASD', 'Jalan'], ['Mouse', 'Lihat'], ['M', 'Masinis'], ['Esc', 'Jeda']]
+    : [['WASD', 'Jalan'], ['Mouse', 'Lihat'], ['Shift', 'Cepat']];
+  if (touch) {
+    controls.textContent = walking ? 'Geser untuk melihat' : 'Kontrol sentuh';
+  } else if (usesDrag && walking) {
+    controls.textContent = 'WASD jalan · Seret untuk melihat · M masinis · Esc jeda';
+  } else {
+    controls.replaceChildren();
+    for (const [key, label] of hints) {
+      const span = document.createElement('span');
+      const kbd = document.createElement('kbd');
+      kbd.textContent = key;
+      span.append(kbd, label);
+      controls.append(span);
+    }
+  }
+}
+
+function pause(focusEntry = true) {
+  if (mode !== 'walking' && mode !== 'driving') return;
+  keys.clear();
+  pedalHeld = false;
+  viewDrag = undefined;
+  setMode('paused');
+  if (document.pointerLockElement) document.exitPointerLock();
+  if (focusEntry) (run ? drive : entry).focus({ preventScroll: true });
+  updated = true;
+}
+
+async function start() {
+  const renderer = new T.WebGLRenderer({ powerPreference: 'high-performance' });
+  renderer.setClearColor(0x6c5e50);
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.04;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
+  renderer.domElement.tabIndex = 0;
+  renderer.domElement.setAttribute('aria-label', 'Peron interaktif. Gunakan tombol WASD atau panah untuk bergerak.');
+  viewport.append(renderer.domElement);
+
+  const camera = new T.PerspectiveCamera(58, 1, .055, 450);
+  camera.rotation.order = 'YXZ';
+  const environment = await loadEnvironment();
+  const { scene, sun, train, place, setDoors, reflect, precinct } = createStation(coarse.matches, environment);
+  const line = createRun(environment,coarse.matches);
+  const signals=signalSystem();
+  const fleet:T.Group[]=[];
+  scene.add(signals.root);
+  const cab = createCab();
+  scene.add(line.root, cab.root);
+  reflect(renderer,scene,train);
+  const film = stationFilm(renderer, camera, scene, sun, coarse.matches);
+  const direction = new T.Vector2();
+  const origin = new T.Vector2();
+
+  function resize() {
+    const width = viewport.clientWidth || 1;
+    const height = viewport.clientHeight || 1;
+    film.resize(width, height);
+    camera.aspect = width / height;
+    camera.fov = run && !run.outside ? (camera.aspect < .85 ? 84 : 68) : (camera.aspect < .85 ? 76 : 58);
+    camera.updateProjectionMatrix();
+    updated = true;
+  }
+
+  function goToSpawn() {
+    yaw = viewport.clientWidth / viewport.clientHeight < .85 ? .073 : spawn.yaw;
+    pitch = spawn.pitch;
+    step = 0;
+    keys.clear();
+    camera.position.set(spawn.x, eyeHeight, spawn.z);
+    updated = true;
+  }
+
+  let shadowZ = -5;
+  let nearby=false;
+  function draw() {
+    const z = run?.position ?? 7;
+    const focus=run?.camera===3?run.targetZ:z;
+    for(const t of fleet)t.visible=false;
+    signals.root.visible=!!run;
+    if(run){
+      const dir=run.direction;
+      precinct.visible=focus>-766&&focus<629;
+      line.update(focus);
+      const traffic=approaching(run.clock,dir,focus);
+      nearby=traffic.length>0;
+      traffic.forEach((t,i)=>{
+        if(!fleet[i]){
+          setDoors(0,0);
+          fleet[i]=train.clone();
+          scene.add(fleet[i]);
+        }
+        const other=fleet[i];
+        other.visible=true;
+        other.name='KA '+t.id+' · '+t.end;
+        serviceBoard(other,t.end);
+        place(t.front,other,0,t.dir);
+      });
+      const {aspect,nearest}=signals.update(run,traffic,focus);
+      signalText.dataset.aspect=String(aspect);
+      signalText.textContent=Number.isFinite(nearest)?['Merah','Kuning','Hijau'][aspect]+' '+Math.round(nearest)+' m':'Sepur buntu';
+      clockText.textContent=clockLabel(run.clock);
+      limitText.textContent=String(run.limit);
+      limitText.classList.toggle('excess',run.speed*3.6>run.limit+.5);
+      gearText.textContent=run.gear===1?'F':'R';
+      for(const button of document.querySelectorAll<HTMLButtonElement>('[data-control^="Digit"]')){
+        button.setAttribute('aria-pressed',String(button.dataset.control==='Digit'+run.camera));
+      }
+      cab.update(run);
+      const axes=trainPose(z,dir);
+      const heading=new T.Quaternion().setFromRotationMatrix(axes);
+      if(train.visible!==run.outside)renderer.shadowMap.needsUpdate=true;
+      train.visible=run.outside;
+      if(setDoors(run.doorSide,run.doorProgress)&&run.outside)renderer.shadowMap.needsUpdate=true;
+      if(run.outside)place(z,train,0,dir);
+      cab.root.position.set(0,0,-1.22).applyMatrix4(axes);
+      cab.root.quaternion.copy(heading);
+      cab.root.visible = !run.outside;
+      if(run.camera===3){
+        const side=run.doorSide;
+        const local=trainPose(focus,dir);
+        camera.position.set(side*2.74,2.08,8.7).applyMatrix4(local);
+        const target=trackPoint(focus-dir*Math.min(78,Math.max(0,run.remaining)),dir);
+        target.y+=1.42;
+        camera.lookAt(target);
+        camera.rotateY(yaw);
+        camera.rotateX(pitch+.17);
+      }else if (run.outside) {
+        camera.position.set(-1.51,2.53,7.52).applyMatrix4(axes);
+        camera.rotation.set(pitch+.023, yaw-.166, 0);
+      } else {
+        camera.position.set(.51,1.963,-1.33).applyMatrix4(axes);
+        camera.rotation.set(pitch, Math.PI + yaw, 0);
+      }
+      if(run.camera!==3)camera.quaternion.premultiply(heading);
+      speedText.textContent = Math.round(run.speed*3.6).toString();
+      notchText.textContent = run.label;
+      remainingText.textContent = run.arrived
+        ? (run.next===run.end?'Tujuan akhir':run.dwellLeft+' dtk')
+        : Math.round(Math.abs(run.remaining))+' m';
+      guidanceText.textContent = run.guidance;
+      const countdown=run.pedalCountdown;
+      pedalAlert.hidden=!countdown;
+      if(countdown){
+        pedalAlert.classList.toggle('urgent',countdown<=3);
+        const text=countdown+' dtk';
+        if(pedalTime.textContent!==text)pedalTime.textContent=text;
+      }
+      stationName.textContent=run.target.name;
+      segment.textContent=run.last.name+' · '+Math.abs(run.next-run.origin)+'/'+Math.abs(run.end-run.origin);
+      progress.style.width = run.fraction * 100 + '%';
+    } else {
+      camera.rotation.set(pitch, yaw, 0);
+    }
+    const lightZ = run ? focus + 14*run.direction : camera.position.z;
+    if (Math.abs(lightZ - shadowZ) > 30 || (run && run.distance !== 0 && shadowZ !== lightZ)) {
+      shadowZ = lightZ;
+      if(run)locationAt(shadowZ,sun.target.position);
+      else sun.target.position.set(0,0,shadowZ);
+      sun.position.copy(sunDir).multiplyScalar(130).add(sun.target.position);
+      renderer.shadowMap.needsUpdate = true;
+    }
+    film.draw(reduceMotion.matches ? 0 : performance.now() / 1000, !run && !reduceMotion.matches, focus, 0);
+    updated = false;
+  }
+
+  function look(dx: number, dy: number) {
+    yaw -= dx * .00225;
+    if (run) yaw = T.MathUtils.clamp(yaw, run.outside ? -1.4 : -.8, run.outside ? 1.4 : .8);
+    pitch = T.MathUtils.clamp(pitch - dy * .00225, run ? -.56 : -1.27, run ? .28 : 1.27);
+    updated = true;
+  }
+
+  function useDrag() {
+    usesDrag = true;
+    if (mode === 'walking') setMode('walking');
+  }
+
+  function resetTrain() {
+    run = undefined;
+    setDoors(0,0);
+    place(noseZ);
+    train.visible=true;
+    precinct.visible=true;
+    setDestination('Bogor');
+    cab.root.visible = false;
+    line.update(7);
+    shadowZ = -5;
+    sun.target.position.set(0, 0, shadowZ);
+    sun.position.copy(sunDir).multiplyScalar(130).add(sun.target.position);
+    renderer.shadowMap.needsUpdate = true;
+    goToSpawn();
+    resize();
+  }
+
+  function startDrive(restart = false) {
+    if (run && restart) {
+      run.retry();
+      yaw=0; pitch=-.17;
+      renderer.shadowMap.needsUpdate=true;
+    } else if (!run || run.finished) {
+      resetTrain();
+      run = new Driving(from,to,startTime);
+      setDestination(run.finalStop.name);
+      yaw = 0;
+      pitch = -.17;
+    }
+    if (document.pointerLockElement) document.exitPointerLock();
+    keys.clear();
+    viewDrag = undefined;
+    setMode('driving');
+    resize();
+    renderer.domElement.focus({ preventScroll: true });
+  }
+
+  function cabInput(code: string, secondary=false) {
+    if (!run || mode !== 'driving') return;
+    if(code==='KeyH')return sound.horn(secondary);
+    if(code==='KeyP'){
+      if(secondary)sound.cycleAnnouncer();
+      else sound.announce();
+      return;
+    }
+    run.control(code);
+    sound.mix(run);
+    if (code === 'KeyC'||code.startsWith('Digit')) {
+      pitch = -.17;
+      yaw = 0;
+      resize();
+    }
+    updated = true;
+  }
+
+  drive.addEventListener('click', () => startDrive());
+  pauseButton.addEventListener('click', () => pause());
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-control]')) {
+    const code = button.dataset.control!;
+    if (code === 'Space') {
+      button.addEventListener('pointerdown', (event) => {
+        if (!run || mode !== 'driving') return;
+        event.preventDefault();
+        button.setPointerCapture(event.pointerId);
+        if (!pedalHeld) {
+          pedalHeld = true;
+          sound.pedal(true);
+        }
+        cabInput('Space');
+        renderer.domElement.focus({ preventScroll: true });
+      });
+      const releasePedal = () => {
+        if (!pedalHeld) return;
+        pedalHeld = false;
+        sound.pedal(false);
+      };
+      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+        button.addEventListener(type, releasePedal);
+      }
+      continue;
+    }
+    button.addEventListener('click', () => {
+      cabInput(code);
+      renderer.domElement.focus({ preventScroll: true });
+    });
+  }
+
+  function walk() {
+    if (run) resetTrain();
+    setMode('walking');
+    renderer.domElement.focus({ preventScroll: true });
+    if (!usesDrag && renderer.domElement.requestPointerLock) {
+      try {
+        renderer.domElement.requestPointerLock()?.catch(useDrag);
+      } catch {
+        useDrag();
+      }
+    } else {
+      useDrag();
+    }
+  }
+
+  entry.addEventListener('click', walk);
+  reset.addEventListener('click', () => run ? startDrive(true) : goToSpawn());
+  document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement === renderer.domElement) {
+      if (mode !== 'walking') {
+        document.exitPointerLock();
+        return;
+      }
+      usesDrag = false;
+      locked = true;
+      setMode('walking');
+    } else if (locked) {
+      locked = false;
+      if (mode === 'walking') pause();
+    }
+  });
+  document.addEventListener('pointerlockerror', useDrag);
+  document.addEventListener('mousemove', (event) => {
+    if (mode === 'walking' && document.pointerLockElement === renderer.domElement) look(event.movementX, event.movementY);
+  });
+  viewport.addEventListener('pointerdown', (event) => {
+    if (!(mode === 'driving' || (mode === 'walking' && usesDrag)) || viewDrag || event.button !== 0) return;
+    viewDrag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    viewport.setPointerCapture(event.pointerId);
+  });
+  viewport.addEventListener('pointermove', (event) => {
+    if (viewDrag?.id !== event.pointerId) return;
+    look(event.clientX - viewDrag.x, event.clientY - viewDrag.y);
+    viewDrag.x = event.clientX;
+    viewDrag.y = event.clientY;
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    viewport.addEventListener(type, (raw) => {
+      if (viewDrag?.id === (raw as PointerEvent).pointerId) viewDrag = undefined;
+    });
+  }
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-move]')) {
+    const code = button.dataset.move!;
+    button.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      button.setPointerCapture(event.pointerId);
+      keys.add(code);
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(type, () => keys.delete(code));
+  }
+
+  document.addEventListener('keydown', (event) => {
+    if (routeDialog.open || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (mode !== 'walking' && mode !== 'driving') return;
+    if (event.code === 'Escape') return pause();
+    if (event.code === 'KeyM' && !event.repeat) return run ? walk() : startDrive();
+    if(event.code==='KeyR'&&!run&&!event.repeat)return goToSpawn();
+    if (mode === 'driving') {
+      if (['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown', 'KeyC','KeyN','Space','KeyH','KeyP','KeyQ','KeyF','KeyR','KeyX','Digit1','Digit2','Digit3'].includes(event.code)) {
+        event.preventDefault();
+        if (event.code === 'Space') {
+          if (!event.repeat) {
+            pedalHeld = true;
+            sound.pedal(true);
+            cabInput('Space');
+          }
+          return;
+        }
+        if(!event.repeat||['KeyW','KeyX','ArrowUp','ArrowDown'].includes(event.code)) cabInput(event.code,event.shiftKey);
+      }
+      return;
+    }
+    if (movementKeys.has(event.code) || event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
+      event.preventDefault();
+      keys.add(event.code);
+    }
+  });
+  document.addEventListener('keyup',event=>{
+    keys.delete(event.code);
+    if (event.code === 'Space' && pedalHeld) {
+      pedalHeld = false;
+      sound.pedal(false);
+    }
+  });
+  window.addEventListener('blur', () => {
+    keys.clear();
+    if (mode === 'driving' || mode === 'walking') pause(false);
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(false); });
+  window.addEventListener('resize', resize);
+  renderer.domElement.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault();
+    cancelAnimationFrame(frame);
+    pause(false);
+    sceneError('Koneksi ke grafis terputus. Muat ulang halaman untuk masuk lagi.');
+  });
+
+  let previous = performance.now();
+  function animate(now: number) {
+    frame = requestAnimationFrame(animate);
+    const lastDriveTick = previous;
+    const delta = Math.min((now - previous) / 1000, .09);
+    previous = now;
+    const pressed = (primary: string, secondary: string) => Number(keys.has(primary) || keys.has(secondary));
+    if (mode === 'driving' && run) {
+      if(!run.finished){
+        const prior=run.elapsed;
+        const phase=run.doorPhase,leg=run.next;
+        updated ||= run.speed>0;
+        run.tick(Math.min(.25, Math.max(0, (now - lastDriveTick) / 1000)));
+        updated ||= nearby||run.speed>0||run.finished||leg!==run.next||phase!==run.doorPhase||
+          phase==='opening'||phase==='closing'||Math.floor(prior)!==Math.floor(run.elapsed);
+        if (run.finished) pause();
+        else sound.mix(run);
+      }
+    } else if (mode === 'walking' && keys.size) {
+      const across = pressed('KeyD', 'ArrowRight') - pressed('KeyA', 'ArrowLeft');
+      const forward = pressed('KeyW', 'ArrowUp') - pressed('KeyS', 'ArrowDown');
+      if (across || forward) {
+        const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 4.2 : 2.65;
+        direction.set(across, -forward).normalize().rotateAround(origin, -yaw).multiplyScalar(speed * delta);
+        const pos = camera.position;
+        if (canWalk(pos.x + direction.x, pos.z)) pos.x += direction.x;
+        if (canWalk(pos.x, pos.z + direction.y)) pos.z += direction.y;
+        step += delta * speed * 3.85;
+        pos.y = eyeHeight + (reduceMotion.matches ? 0 : Math.sin(step) * .022);
+        updated = true;
+      }
+    } else if (!run && camera.position.y !== eyeHeight) {
+      camera.position.y = eyeHeight;
+      updated = true;
+    }
+    if (updated) draw();
+    else film.settle?.();
+  }
+
+  goToSpawn();
+  resize();
+  draw();
+  setMode('intro');
+  entry.disabled = false;
+  drive.disabled = false;
+  frame = requestAnimationFrame(animate);
+}
+
+function sceneError(message: string) {
+  const error = document.querySelector<HTMLElement>('#scene-error')!;
+  error.hidden = false;
+  error.textContent = message;
+  entry.hidden = true;
+  drive.hidden = true;
+}
+
+start().catch((error) => {
+  console.error(error);
+  sceneError('Peron tidak dapat dimuat. Walkthrough ini memerlukan browser dengan WebGL 2.');
+});
