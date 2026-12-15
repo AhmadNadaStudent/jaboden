@@ -1,8 +1,8 @@
 import {trainLength} from './line';
 import {curvature} from './geometry';
 import {crossings,closure,warningRadius,warningGain} from './crossings';
-import {isPriuk,isLoop} from './line';
-import {priukSwitches,loopSwitches,ease,junctions,branchStart,branchClear} from './layout';
+import {west,isPriuk,isLoop} from './line';
+import {westSwitches,priukSwitches,loopSwitches,ease,junctions,branchStart,branchClear} from './layout';
 import {adList,ads,braking,motors,samples,traction,type AdId,type Clip} from './sfx';
 import {announcerLabels,createAnnouncer,type AnnouncerMode} from './announcer';
 import type {Driving} from './driving';
@@ -384,7 +384,7 @@ export function trainAudio(
     // once when the leading bogie crosses the switch, in either direction.
     if(speed>0&&Math.abs(run.position-previous)<8){
       const offset=run.direction*bogies[run.gear<0?1:0];
-      for(const point of isPriuk?priukSwitches:isLoop?loopSwitches:switchPoints){
+      for(const point of west?westSwitches[west]:isPriuk?priukSwitches:isLoop?loopSwitches:switchPoints){
         const at=point+offset;
         if((previous<at&&run.position>=at)||(previous>at&&run.position<=at))
           void play('points',(run.outside ? .88:.69)*(.4+.6*ease(speed,0,12)));

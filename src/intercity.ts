@@ -1,5 +1,5 @@
 import table from './timetable-intercity.json';
-import {gambir,isPriuk,isLoop,itinerary,loopStops,trainX,trainLength} from './line';
+import {gambir,west,isPriuk,isLoop,itinerary,loopStops,trainX,trainLength} from './line';
 import {loopSection,parallelX,islandPitch,ease} from './layout';
 
 export type Stock='NGSS2'|'Mild Steel';
@@ -100,7 +100,7 @@ export function intercityX(z:number,dir:number){
 }
 
 export function intercityTraffic(seconds:number,dir:number,focus:number,commuters:Service[]=[]){
-  if(isPriuk)return [];
+  if(west||isPriuk)return [];
   const out:Service[]=[];
   for(const slot of isLoop?loopRuns:bogorRuns){
     if(slot.dir===dir&&!isLoop)continue;

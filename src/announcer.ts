@@ -45,7 +45,7 @@ function buildSteps(
     (mode === 'mixed' && (kind === 'doorOpen' || kind === 'doorClose'));
 
   // Only use recorded clips. Never splice a Bogor station into a loop PA.
-  if(code.startsWith('C')||code.startsWith('TP')){
+  if(/^(C|T|R)/.test(code)){
     if(kind==='doorClose')return [{clip:useKondektur?doorClosePool[variant%doorClosePool.length]:'chime-station'}];
     if(kind==='doorOpen'&&useKondektur)return [{clip:opts.side==='left'?'kon-door-open-left':'kon-door-open-right'}];
     return kind==='approach'?[{clip:opts.isTerminus?'chime-terminus':'chime-station'}]:[];
@@ -257,6 +257,15 @@ export function createAnnouncer() {
       return;
     }
     const id=isLoop?(run.target.code==='C13'?'B09':run.target.code):run.next>=20?'ext-'+run.target.name.toLowerCase().replaceAll(' ','-'):run.target.code;
+    // The transfer clips name only the next stop in Indonesian and English.
+    // Reuse them on inbound western workings at the same physical station.
+    if(kind==='next'&&(id==='R01'||id==='T01')){
+      const clip=id==='R01'?'next-C10-west':'next-C09-west';
+      if(announcerClips[clip]){
+        void playSequence([{clip,gain:.96}]);
+        return;
+      }
+    }
     if(isLoop&&kind==='next'){
       const code=run.target.code;
       const east=(run.next>=26)===(run.direction>0);

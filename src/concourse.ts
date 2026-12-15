@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {canvasTexture, Model, paint, random} from './model';
-import {isPriuk,isLoop,stops, marker, trainX, type Stop} from './line';
+import {west,lineName,westColor,isPriuk,isLoop,stops, marker, trainX, type Stop} from './line';
 import {weatherSurface, type Environment} from './surfaces';
 import {binLabels, drinks} from './amenities';
 import {passengers} from './commuters';
@@ -100,16 +100,16 @@ function diagram(stop:Stop){
     c.fillStyle='#f2f0e8';c.fillRect(0,0,512,720);
     c.fillStyle='#162d45';c.fillRect(0,0,512,81);c.fillRect(0,653,512,67);
     c.fillStyle='#fff';c.font='bold 36px Arial';c.fillText('Peta perjalanan',28,53);
-    c.font='bold 25px Arial';c.fillText(isPriuk?'Lin Tanjung Priuk':isLoop?'Lin Cikarang   /   Loop Line':'Lin Bogor    /    Jakarta Kota – '+stops.at(-1)!.name,23,695,465);
-    c.fillStyle=isPriuk?'#b32873':isLoop?'#1675b6':'#b62637';c.fillRect(110,109,9,519);
+    c.font='bold 25px Arial';c.fillText(west?lineName():isPriuk?'Lin Tanjung Priuk':isLoop?'Lin Cikarang   /   Loop Line':'Lin Bogor    /    Jakarta Kota – '+stops.at(-1)!.name,23,695,465);
+    c.fillStyle=west?westColor():isPriuk?'#b32873':isLoop?'#1675b6':'#b62637';c.fillRect(110,109,9,519);
     const list=isLoop?stops.slice(0,26):stops;
     list.forEach((s,i)=>{
       const y=100+i*520/(list.length-1),here=stop.code===s.code;
       if(here){c.fillStyle='#f3c455';c.fillRect(125,y-14,364,28)}
       c.fillStyle='#142841';c.font=(here?'bold ':'')+'23px Arial';c.fillText(s.name,139,y+8);
       c.font='bold 19px Arial';c.fillText(s.code,35,y+7);
-      c.fillStyle=here?'#ebad22':isPriuk?'#b32873':isLoop?'#146fab':'#91222c';c.beginPath();c.arc(114,y,here?12:7,0,pi*2);c.fill();
-      if(i===(isLoop?13:7)){c.fillStyle='#1877a3';c.fillRect(283,y-3,229,7)}
+      c.fillStyle=here?'#ebad22':west?westColor():isPriuk?'#b32873':isLoop?'#146fab':'#91222c';c.beginPath();c.arc(114,y,here?12:7,0,pi*2);c.fill();
+      if(west?i===0:i===(isLoop?13:7)){c.fillStyle='#1877a3';c.fillRect(283,y-3,229,7)}
     });
   });
 }
@@ -136,14 +136,18 @@ export function destination(stop:Stop,side:number,label:string){
   const gmr=stop.code==='B06';
   const towardCity=side<0&&stop.code!=='B01'&&!(stop.code==='B21'&&label.includes('4'))&&!(stop.code==='B20'&&label.includes('3'));
   const express=stop.code==='C21'&&/^[1-4]/.test(label);
-  const end=isPriuk?(stop.code==='TP01'||!towardCity&&stop.code!=='TP05'?'Tanjung Priuk':'Jakarta Kota'):express?'KA Jarak Jauh':isLoop?loopDestination(stop,side>0):gmr?'Kereta antarkota':towardCity?'Jakarta Kota':stop===stops.at(-1)?'Peron kedatangan':stop.z>=stops[20].z?stops.at(-1)!.name:stop.code==='B21'?'Bogor • Nambo':'Depok • '+stops.at(-1)!.name;
+  const tracks=label.split('|').map(Number);
+  const otherLine=stop.code==='T09'&&tracks.every(n=>n<=2)?'KA Bandara':
+    stop.code==='T01'&&!tracks.includes(5)?tracks.includes(3)?'KA Bandara':'Lin Cikarang':
+    stop.code==='R01'&&tracks.every(n=>n<=2)?'Lin Cikarang':'';
+  const end=otherLine?otherLine:west?(stop===stops.at(-1)||towardCity&&stop!==stops[0]?stops[0]:stops.at(-1)!).name:isPriuk?(stop.code==='TP01'||!towardCity&&stop.code!=='TP05'?'Tanjung Priuk':'Jakarta Kota'):express?'KA Jarak Jauh':isLoop?loopDestination(stop,side>0):gmr?'Kereta antarkota':towardCity?'Jakarta Kota':stop===stops.at(-1)?'Peron kedatangan':stop.z>=stops[20].z?stops.at(-1)!.name:stop.code==='B21'?'Bogor • Nambo':'Depok • '+stops.at(-1)!.name;
   return canvasTexture(768,186,c=>{
     c.fillStyle='#13273e';c.fillRect(0,0,768,186);
     c.fillStyle='#f6c455';c.font='bold 74px Arial';c.textAlign='center';c.fillText(label,112,105,194);
     c.font='bold 23px Arial';c.fillText('JALUR',112,145);
     c.fillStyle='#94a0a8';c.fillRect(227,31,2,126);
     c.fillStyle='#fff7e8';c.font='bold 57px Arial';c.textAlign='left';c.fillText(end,260,89,483);
-    c.fillStyle='#c6d5d8';c.font='27px Arial';c.fillText(express?'Kereta Api Indonesia':isPriuk?'Commuter Line   /   Lin Tanjung Priuk':isLoop?'Commuter Line   /   Lin Cikarang':gmr?'Keberangkatan':'Commuter Line   /   Lin Bogor',263,142,476);
+    c.fillStyle='#c6d5d8';c.font='27px Arial';c.fillText(otherLine?'Transit   /   Transfer':west?'Commuter Line   /   '+lineName():express?'Kereta Api Indonesia':isPriuk?'Commuter Line   /   Lin Tanjung Priuk':isLoop?'Commuter Line   /   Lin Cikarang':gmr?'Keberangkatan':'Commuter Line   /   Lin Bogor',263,142,476);
   });
 }
 function mapCase(m:Model,x:number,z:number,map:T.Texture,ad:T.Texture){
@@ -245,7 +249,7 @@ const clockWarning=canvasTexture(448,100,c=>{
   c.fillStyle='#eee';c.font='32px Arial';c.fillText('Exit',345,69);
 });
 export function concourse(m:Model,stop:Stop,compact:boolean){
-  const n=isPriuk?60+Number(stop.code.slice(2)):isLoop?30+Number(stop.code.slice(1)):Number(stop.code.slice(1)),map=diagram(stop),crowd=passengers(m);
+  const n=west?70+Number(stop.code.slice(1)):isPriuk?60+Number(stop.code.slice(2)):isLoop?30+Number(stop.code.slice(1)):Number(stop.code.slice(1)),map=diagram(stop),crowd=passengers(m);
   const art=posters[n===1?0:n<=8?1:n===17||n===18?2:n>=19?4:3];
   const randomize=random(1859+n*761);
   const walk=(x:number,z:number,f:number,staff=false)=>{
@@ -277,7 +281,7 @@ export function concourse(m:Model,stop:Stop,compact:boolean){
         }
         m.box(frame,[x,2.89,next],[2.285,.435,.094],2);
       }
-      const busy=isLoop?['C10','C13','C15','C21','C26','C12'].includes(stop.code):n===1||n===5||n===6||n===10||n===11||n===14||n===19||n===20||n===22||n===25;
+      const busy=west?['R01','R02','R03','R06','R08','R09','R12','R20','T01','T09','T11'].includes(stop.code):isLoop?['C10','C13','C15','C21','C26','C12'].includes(stop.code):n===1||n===5||n===6||n===10||n===11||n===14||n===19||n===20||n===22||n===25;
       if((idx%2===0||busy)&&d<28&&d>-158){
         const pos=next+(randomize()-.5)*1.43;
         walk(x+s*(.909+randomize()*.42),pos,s,idx===22&&s===1);

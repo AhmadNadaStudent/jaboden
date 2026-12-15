@@ -1,4 +1,4 @@
-import { isPriuk,isLoop,passes,stops, noseZ, trainLength, manggarai, gambir, marker } from './line';
+import { isRegional,isPriuk,isLoop,passes,stops, noseZ, trainLength, manggarai, gambir, marker } from './line';
 import { elevation } from './geometry';
 import { platformSide, ease } from './layout';
 import { departures,speedLimit } from './operations';
@@ -34,7 +34,7 @@ export class Driving {
     if(!stops[origin] || !stops[end] || end===origin) throw new Error('Rute tidak tersedia');
     this.direction=Math.sign(end-origin);
     if(passes(stops[origin],this.direction)||passes(stops[end],this.direction))throw new Error(isPriuk?'JIS hanya dilayani ke arah Jakarta Kota':'Pasar Senen hanya dilayani ke arah Kemayoran');
-    this.service=isLoop?departures(origin,end).find(t=>t.time===startTime)?.id??'':'';
+    this.service=isRegional?departures(origin,end).find(t=>t.time===startTime)?.id??'':'';
     this.previous=origin;
     this.next=this.following(origin);
     this.doorSide=platformSide(this.target,this.direction);
@@ -174,7 +174,7 @@ export class Driving {
     if(this.speed*3.6>this.limit+.5)return 'Kurangi kecepatan';
     if(isLoop&&this.direction>0&&Math.abs(this.position-stops[22].z+45)<150)return 'Pasar Senen · lewat langsung';
     if(isPriuk&&this.direction>0&&Math.abs(this.position-stops[3].z+45)<150)return 'JIS · lewat langsung';
-    if(!isLoop&&!isPriuk&&Math.abs(this.position-gambir.z+45)<150)return 'Gambir · lewat langsung';
+    if(!isRegional&&Math.abs(this.position-gambir.z+45)<150)return 'Gambir · lewat langsung';
     if(this.remaining<240)return 'Mendekati peron';
     if(this.notch<0)return 'Pengereman';
     return this.notch>0?'Tenaga':'Meluncur';

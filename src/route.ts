@@ -4,7 +4,7 @@ import { Model, paint, random } from './model';
 import { catenary, foliage } from './details';
 import { rooftop, airUnit, panes } from './urban';
 import {loopScenery} from './loopScene';
-import { isPriuk,isLoop,stops, onLineChange, isNambo, terminus, type Stop, gambir, northJoin, noseZ, trainX } from './line';
+import { west,isRegional,isPriuk,isLoop,stops, onLineChange, isNambo, terminus, type Stop, gambir, northJoin, noseZ, trainX } from './line';
 import { joint, trackSpan, secondX, track, viaduct, limitsAt } from './track';
 
 import {byCrossing} from './crossings';
@@ -45,12 +45,12 @@ function alongLine(m: Model, z: number, rand: () => number, station:boolean, gro
   for(const side of [-1,1]) {
     if(otherLead){
       if(side!==(isNambo?-1:1))continue;
-    }else if(!isLoop&&!isPriuk&&world>branchStart-40&&world<branchStart+578&&side===(isNambo?-1:1))continue;
+    }else if(!isRegional&&world>branchStart-40&&world<branchStart+578&&side===(isNambo?-1:1))continue;
     if (side<0 && z>-366 && z<220) continue;
     const nominal = (side < 0 ? -9.25-rand()*7 : 21+rand()*6) + side*margin + (station ? side*4.3 : 0);
     const width = 6+rand()*5;
     const boundary=Math.max(...bounds.map(pair=>side*pair[side>0?1:0]));
-    const x=side*Math.max(side*nominal,boundary+width*.5+2.2);
+    const x=side*Math.max(side*nominal,boundary+width*.5+(west&&station?margin+3:2.2));
     const height = 4+rand()*10;
     const wall = facade[Math.floor(rand()*facade.length)];
     const top = height-(ground?4:10);
@@ -316,9 +316,10 @@ export function createRun(env?:Environment,compact=false) {
     return group;
   }
   const loop=loopScenery(alongLine),port=loopScenery(alongLine);
+  const western={rangkas:loopScenery(alongLine),tangerang:loopScenery(alongLine)};
   let current=NaN;
   onLineChange(()=>{
-    all=isLoop||isPriuk?stops:[...stops.filter(s=>s.z!==noseZ),gambir];
+    all=isRegional?stops:[...stops.filter(s=>s.z!==noseZ),gambir];
     current=NaN;
   });
   function update(z:number) {
@@ -333,7 +334,8 @@ export function createRun(env?:Environment,compact=false) {
       active.add(group);
       root.add(group);
     }
-    if(isPriuk)port(root,focus);
+    if(west)western[west](root,focus);
+    else if(isPriuk)port(root,focus);
     else if(isLoop)loop(root,focus);
     else {
       for(let at=joint;at<=focus+486;at+=span){

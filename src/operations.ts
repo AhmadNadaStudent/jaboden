@@ -6,8 +6,11 @@ import {branchStart} from './layout';
 import workings from './traffic-cikarang.json';
 import priukData from './timetable-priuk.json';
 import loopData from './timetable-cikarang.json';
-import {isPriuk,isLoop,currentLine,isNambo} from './line';
+import rangkas from './timetable-rangkas.json';
+import tangerang from './timetable-tangerang.json';
+import {west,isWest,isPriuk,isLoop,currentLine,isNambo} from './line';
 type Trip={id:string;start:number;end:string;dir:number;times:number[];dwell:Record<number,number|undefined>;pass?:number};
+const westernTrips:{rangkas:Trip[];tangerang:Trip[]}={rangkas,tangerang};
 // Short workings via Manggarai are separate from the linked full loops.
 // Do not add their mirrored NPC projections to the departure picker.
 const loopChoices:Trip[]=[...loopData,...workings.filter(t=>Number(t.id)<5500)];
@@ -19,7 +22,7 @@ export function clockLabel(seconds:number){
 export function departures(from:number,to:number,branch=currentLine()){
   const dir=Math.sign(to-from);
   if(branch==='priuk'&&dir>0&&(from===3||to===3))return [];
-  return (branch==='priuk'?priukData:branch==='cikarang'?loopChoices:branch?namboData:data).flatMap(t=>{
+  return (isWest(branch)?westernTrips[branch]:branch==='priuk'?priukData:branch==='cikarang'?loopChoices:branch?namboData:data).flatMap(t=>{
     const i=(from-t.start)*dir,j=(to-t.start)*dir;
     if(dir!==t.dir||i<0||j>=t.times.length)return [];
     return [{id:t.id,time:Math.round(t.times[i]*60),end:t.end}];
@@ -101,12 +104,13 @@ for(const trip of workings as Trip[]){
 
 export function approaching(seconds:number,dir:number,viewZ:number){
   const traffic:Service[]=[];
-  for(const trip of isPriuk?priukData:isLoop?loopTraffic:isNambo?namboData:data){
+  for(const trip of west?westernTrips[west]:isPriuk?priukData:isLoop?loopTraffic:isNambo?namboData:data){
     if(trip.dir===dir)continue;
     const front=servicePosition(trip,seconds);
     if(front===undefined)continue;
     const center=front-79*trip.dir;
     // Avoid head-on encounters when the player runs off timetable.
+    if(west==='tangerang'&&viewZ<stops[0].z+405&&center<stops[0].z+280)continue;
     if(isNambo&&center>branchStart-210&&!(center>stops[22].z-93&&center<stops[22].z-5))continue;
     if(Math.abs(center-viewZ)>=580+79)continue;
     // A truncated projection may dwell alongside its connecting service.
@@ -124,6 +128,14 @@ export const lineLimit=80;
 // Each row is the speed OUT of its station. Opposite tracks can differ,
 // notably the eastbound exit from Bekasi on both projections of the DDT.
 export function speedLimit(z:number,dir=1,service=''){
+  if(west==='rangkas'){
+    if(service==='1615'&&dir<0&&z<=marker(stops[11],dir)&&z>marker(stops[10],dir))return 80;
+    return 70;
+  }
+  if(west==='tangerang'){
+    const batuceper=marker(stops[8],dir);
+    return (dir>0?z>=batuceper:z>batuceper)?75:90;
+  }
   if(isPriuk)return 40;
   if(!isLoop){
     if(!isNambo)return lineLimit;

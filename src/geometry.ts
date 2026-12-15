@@ -2,24 +2,42 @@ import * as T from 'three';
 import {parallelX,branchStart,branchClear,crossingOffset,ease} from './layout';
 import cikarang from './cikarang.json';
 import priuk from './priuk.json';
-import {isPriuk,type LineChoice,isLoop,loopStart,alignmentFor,itinerary,isNambo} from './line';
+import {isWest,westData,west,isPriuk,type LineChoice,isLoop,loopStart,alignmentFor,itinerary,isNambo} from './line';
 import { gambir, trainX, noseZ, manggarai } from './line';
 
 // Source chainage and coordinates are in metres along relation 16877210.
 // Altitude is a separate estimate. The public 13 m figure is for Manggarai
 // station, so allow another 14 m here for the elevated Bogor platforms.
 const start=Math.floor(itinerary(false)[0].z/2)*2-900;
+// Local east/south metres. The atlas and 3D track use identical chainages.
+export function surveyFor(branch:LineChoice){
+  const data=isWest(branch)?westData[branch]:branch==='priuk'?priuk:branch==='cikarang'?cikarang:alignmentFor(branch);
+  const points=data.geometry;
+  function measured(z:number) {
+    const d=typeof branch==='string'?z-loopStart:z+data.chainage[manggarai]-noseZ;
+    let a=0,b=points.length-1;
+    while(b-a>1) {
+      const mid=(a+b)>>1;
+      if(points[mid][0]<d)a=mid;else b=mid;
+    }
+    const t=(d-points[a][0])/(points[b][0]-points[a][0]);
+    return new T.Vector2(T.MathUtils.lerp(points[a][1],points[b][1],t),
+      T.MathUtils.lerp(points[a][2],points[b][2],t));
+  }
+  return {points,measured};
+}
+
 function buildAlignment(branch:LineChoice,bearing=0){
   const loop=branch==='cikarang';
   const port=branch==='priuk';
-  const data=port?priuk:loop?cikarang:alignmentFor(branch);
   const stations=itinerary(branch);
   // Representative heights above sea level, not a survey of the rail head.
-  const stationLevels=port?[4,12,3,3,4]:loop?[18,18,19,19,19,19,18,18,11,11,10,16,26,13,6,6,9,9,3,3,5,4,4.7,7,10,14,16,10,11,11,18,18,19,19,19,19,18,18]:[4,13,14,15,15,17,20,27,17,13,26,37,36,44,57,57,74,74,93,93,120,...(branch?[121,155,220]:[140,171,246])];
+  const stationLevels=branch==='rangkas'?[9,13,4.2,24,25,40,40,46,48,47,56,54,53,50,52,50,53,40,48,22]:
+    branch==='tangerang'?[9,4,5,12,6,6,7,7,11,11,15]:port?[4,12,3,3,4]:loop?[18,18,19,19,19,19,18,18,11,11,10,16,26,13,6,6,9,9,3,3,5,4,4.7,7,10,14,16,10,11,11,18,18,19,19,19,19,18,18]:[4,13,14,15,15,17,20,27,17,13,26,37,36,44,57,57,74,74,93,93,120,...(branch?[121,155,220]:[140,171,246])];
   const heights=stations.map((s,i)=>({at:s.z,h:stationLevels[i]}));
-  if(!loop&&!port)heights.splice(5,0,{at:gambir.z,h:16});
+  if(typeof branch==='boolean')heights.splice(5,0,{at:gambir.z,h:16});
   // Both leads lie on the same formation at the crossover.
-  if(!loop&&!port)heights.splice(22,0,{at:stations[20].z+550,h:120});
+  if(typeof branch==='boolean')heights.splice(22,0,{at:stations[20].z+550,h:120});
   function elevation(z:number) {
     let last=heights[0];
     for(let i=1;i<heights.length;i++){
@@ -33,20 +51,9 @@ function buildAlignment(branch:LineChoice,bearing=0){
     return last.h;
   }
 
-  const points=data.geometry;
-  function measured(z:number) {
-    const d=port||loop?z-loopStart:z+data.chainage[manggarai]-noseZ;
-    let a=0,b=points.length-1;
-    while(b-a>1) {
-      const mid=(a+b)>>1;
-      if(points[mid][0]<d)a=mid;else b=mid;
-    }
-    const t=(d-points[a][0])/(points[b][0]-points[a][0]);
-    return new T.Vector2(T.MathUtils.lerp(points[a][1],points[b][1],t),
-      T.MathUtils.lerp(points[a][2],points[b][2],t));
-  }
+  const {measured}=surveyFor(branch);
   const initial=measured(70).sub(measured(-130));
-  const azimuth=port||loop?bearing:Math.atan2(initial.x,initial.y);
+  const azimuth=typeof branch==='string'?bearing:Math.atan2(initial.x,initial.y);
 
   // The two platform levels share a rigid structural grid. Preserve the
   // measured chord of C13, easing off it beyond the platform ends.
@@ -58,7 +65,7 @@ function buildAlignment(branch:LineChoice,bearing=0){
   for(let z=start;z<=end;z+=2) {
     const direction=measured(z+19).sub(measured(z-19)).normalize().rotateAround(new T.Vector2(),azimuth);
     // The hand-built platform and its joins are straight; ease into the survey line.
-    if(!loop&&!port)direction.lerp(new T.Vector2(0,1),1-T.MathUtils.smoothstep(Math.abs(z+64),184,298)).normalize();
+    if(typeof branch==='boolean')direction.lerp(new T.Vector2(0,1),1-T.MathUtils.smoothstep(Math.abs(z+64),184,298)).normalize();
     else if(axis)direction.lerp(axis,1-T.MathUtils.smoothstep(Math.abs(z-stations[13].z+50),132,225)).normalize();
     east.addScaledVector(direction,2);
     samples.push(new T.Vector3(east.x,elevation(z)-27,east.y));
@@ -70,6 +77,10 @@ function buildAlignment(branch:LineChoice,bearing=0){
 // Both survey polylines are ready on first load. Selecting a service just
 // changes which frame drives the camera, the train and the streaming scenery.
 const main=buildAlignment(false),spur=buildAlignment(true),loop=buildAlignment('cikarang',main.azimuth),port=buildAlignment('priuk',main.azimuth);
+const western={
+  rangkas:buildAlignment('rangkas',main.azimuth),
+  tangerang:buildAlignment('tangerang',main.azimuth),
+};
 // Smooth the surveyed crossover against the other track. This avoids
 // zig-zags between closely spaced switch nodes and keeps the toe coincident.
 for(let i=0;i<spur.samples.length;i++){
@@ -85,9 +96,9 @@ for(let i=0;i<spur.samples.length;i++){
   spur.samples[i].lerp(crossover,1-ease(z,branchClear,branchClear+158));
 }
 export const azimuth=main.azimuth;
-export const elevation=(z:number)=>(isPriuk?port:isLoop?loop:isNambo?spur:main).elevation(z);
+export const elevation=(z:number)=>(west?western[west]:isPriuk?port:isLoop?loop:isNambo?spur:main).elevation(z);
 export function locationAt(z:number,out=new T.Vector3(),branch=isNambo){
-  const samples=(isPriuk?port:isLoop?loop:branch?spur:main).samples;
+  const samples=(west?western[west]:isPriuk?port:isLoop?loop:branch?spur:main).samples;
   const k=T.MathUtils.clamp((z-start)/2,0,samples.length-1.001),i=Math.floor(k);
   return out.lerpVectors(samples[i],samples[i+1],k-i);
 }

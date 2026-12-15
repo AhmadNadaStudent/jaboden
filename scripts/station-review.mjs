@@ -78,6 +78,19 @@ try{
     report[name]=stats;
     await writeFile(dir+'/'+name+'.jpg',Buffer.from(image.split(',')[1],'base64'));
   }
+  const west=process.argv.includes('--west');
+  if(west){
+    for(const [name,branch,index,view,hour] of [
+      ['thb','rangkas',0,[-23,24,-171,9,5,-60,66],15],
+      ['jatake','rangkas',10,[35,16,27,7,3,-67,58],15],
+      ['cisadane','rangkas',7,[5.55,2,631,5.55,2,735,58],15],
+      ['citeras','rangkas',18,[5.55,2,1280,5.55,2,1380,65],15],
+      ['fields','rangkas',18,[36,18,1220,3,0,1300,61],15],
+      ['duri','tangerang',0,[24,22,-186,6,0,-54,62],15],
+      ['poris','tangerang',7,[5.55,2,-720,5.55,2,-615,62],16],
+      ['night','tangerang',8,[5.55,2,-190,5.55,2,-75,60],20]
+    ])await shot(name,branch,index,view,hour);
+  }else{
   const views={
     fore:null,rail:[5.55,2,-245,5.55,2,-115,52],east:[9.8,2,155,9.8,2,32,56],
     canal:[7,5,-1175,7,4,-1050,56],across:[3,2,-51,62,8,-86,65],
@@ -102,8 +115,9 @@ try{
   await shot('ckr-river-back','cikarang',37,[5.55,2,-488,5.55,2,-373,67],16);
   await shot('tlm-bridge','cikarang',0,[-40,18,1865,7,-1,1941,65],16);
   await shot('tlm','cikarang',1,null,16);
+  }
   if(!process.argv.includes('--quick')){
-    const sets=[[false,'b',0,23],[true,'n',21,23],['cikarang','c',0,25],['priuk','p',0,4]];
+    const sets=west?[['rangkas','r',0,19],['tangerang','t',0,10]]:[[false,'b',0,23],[true,'n',21,23],['cikarang','c',0,25],['priuk','p',0,4]];
     const sheet=await browser.newPage({viewport:{width:1280,height:1200}});
     for(const [branch,prefix,start,end] of sets){
       const photos=[];
@@ -121,6 +135,6 @@ try{
     }
   }
   await writeFile(dir+'/stats.json',JSON.stringify(report,null,2));
-  console.log('Frames',Object.keys(report).length,report.fore,report.canal);
+  console.log('Frames',Object.keys(report).length,west?report.thb:report.fore,west?report.duri:report.canal);
   assert.deepEqual(errors,[]);
 }finally{await browser.close()}

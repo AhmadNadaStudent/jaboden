@@ -33,7 +33,7 @@ try{
   await p.goto(base+'/');
   await p.locator('#drive:enabled').waitFor();
   await p.click('#visit');
-  assert.equal(await p.locator('#station-list button').count(),58);
+  assert.equal(await p.locator('#station-list button').count(),89);
   await p.click('[data-filter=C]');
   assert.equal(await p.locator('#station-list button').count(),26);
   await shot('picker');

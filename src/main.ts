@@ -5,8 +5,9 @@ import { stationFilm, sunDir, updateDaylight } from './optics';
 import { createCab } from './cab';
 import { Driving } from './driving';
 import {stationPicker} from './picker';
+import {createAtlas} from './atlas';
 import {routeMap} from './minimap';
-import { stops, marker, manggarai, noseZ, trainX, isNambo, itinerary, selectLine, isPriuk, isLoop, currentLine, passes, type LineChoice } from './line';
+import { stops, marker, platformBounds, manggarai, west, isRegional, isWest, lineName, noseZ, trainX, isNambo, itinerary, selectLine, isPriuk, isLoop, currentLine, passes, type LineChoice } from './line';
 import {crossingScene} from './crossingScene';
 import {nightLighting} from './night';
 import { serviceBoard, setDestination } from './series205';
@@ -112,8 +113,8 @@ const branchSelect=document.querySelector<HTMLSelectElement>('#branch')!;
 const visitors=document.querySelector<HTMLButtonElement>('#visit')!;
 const picker=stationPicker();
 const map=routeMap(document.querySelector<HTMLCanvasElement>('#route-map')!);
-const lineKey=(branch:LineChoice)=>branch==='priuk'?'priuk':branch==='cikarang'?'cikarang':branch?'nambo':'bogor';
-const choice=(value:string|null):LineChoice=>value==='priuk'?'priuk':value==='cikarang'?'cikarang':value==='nambo';
+const lineKey=(branch:LineChoice)=>typeof branch==='string'?branch:branch?'nambo':'bogor';
+const choice=(value:string|null):LineChoice=>value==='rangkas'||value==='tangerang'||value==='priuk'||value==='cikarang'?value:value==='nambo';
 const requested=choice(params.get('line'));
 const initial=itinerary(requested);
 const stationAt=(key:string,fallback:number)=>{
@@ -138,14 +139,24 @@ const branchChoice=()=>choice(branchSelect.value);
 const lastIndex=()=>itinerary(branchChoice()).length-1;
 const originButton=document.querySelector<HTMLButtonElement>('#choose-origin')!;
 const endButton=document.querySelector<HTMLButtonElement>('#choose-end')!;
+function practicePair(branch:LineChoice){
+  if(branch==='rangkas')return [9,10];
+  if(branch==='tangerang')return [1,2];
+  if(branch==='priuk')return [2,1];
+  if(branch==='cikarang')return [5,6];
+  return [manggarai,manggarai+1];
+}
 function routeOptions(branch:LineChoice){
   const loop=branch==='cikarang';
   branchSelect.value=lineKey(branch);
+  routeDialog.dataset.west=isWest(branch)?branch:'';
+  const start=itinerary(branch)[0].name;
   routeDialog.classList.toggle('loop',loop);
   routeDialog.classList.toggle('priuk',branch==='priuk');
-  document.querySelector('#whole-line')!.textContent=loop?'Via Manggarai':'Dari Jakarta Kota';
-  document.querySelector('#reverse')!.textContent=loop?'Via Pasar Senen':'Ke Jakarta Kota';
-  document.querySelector('#practice')!.textContent=branch==='priuk'?'Ancol → Kampung Bandan':loop?'Bekasi → Kranji':'Manggarai → Tebet';
+  document.querySelector('#whole-line')!.textContent=loop?'Via Manggarai':'Dari '+start;
+  document.querySelector('#reverse')!.textContent=loop?'Via Pasar Senen':'Ke '+start;
+  const list=itinerary(branch);
+  document.querySelector('#practice')!.textContent=practicePair(branch).map(i=>list[i].name).join(' → ');
   for(const select of [originSelect,endSelect]){
     select.replaceChildren(...itinerary(branch).map((s,i)=>new Option(s.code+'  '+s.name,String(i))));
   }
@@ -163,7 +174,8 @@ function updateStationName(){
 }
 function stationLabel(){
   const stop=stops[visit];
-  const key=isPriuk?'p'+visit:isLoop?'c'+stops.findIndex(s=>s.name===stop.name):(isNambo&&visit>20?'n':'b')+visit;
+  visitors.dataset.west=west??'';
+  const key=west?west[0]+visit:isPriuk?'p'+visit:isLoop?'c'+stops.findIndex(s=>s.name===stop.name):(isNambo&&visit>20?'n':'b')+visit;
   visitors.value=key;
   visitors.classList.toggle('loop',isLoop);
   visitors.classList.toggle('priuk',isPriuk);
@@ -171,9 +183,9 @@ function stationLabel(){
   visitors.querySelector('.line-mark span')!.textContent=stop.code.slice(-2);
   updateStationName();
   const tracks=layout(stop).numbers;
-  document.querySelector('.track-mark')!.textContent=!isLoop&&visit===manggarai?'11 · 12':tracks.length===1?String(tracks[0]):Math.min(...tracks)+' – '+Math.max(...tracks);
+  document.querySelector('.track-mark')!.textContent=!isRegional&&visit===manggarai?'11 · 12':tracks.length===1?String(tracks[0]):Math.min(...tracks)+' – '+Math.max(...tracks);
   const footer=document.querySelector('.place')!;
-  footer.lastElementChild!.textContent=(isPriuk?'Lin Tanjung Priuk':isLoop?'Lin Cikarang':'Lin Bogor')+' · JR 205-46';
+  footer.lastElementChild!.textContent=lineName()+' · JR 205-46';
   footer.removeAttribute('aria-label');
   viewport.setAttribute('aria-label','Peron '+stop.name);
 }
@@ -231,7 +243,10 @@ branchSelect.onchange=()=>{
 };
 document.querySelector('#whole-line')!.addEventListener('click',()=>preset(0,lastIndex()));
 document.querySelector('#reverse')!.addEventListener('click',()=>preset(lastIndex(),0));
-document.querySelector('#practice')!.addEventListener('click',()=>branchChoice()==='priuk'?preset(2,1):branchChoice()==='cikarang'?preset(5,6):preset(manggarai,manggarai+1));
+document.querySelector('#practice')!.addEventListener('click',()=>{
+  const [a,b]=practicePair(branchChoice());
+  preset(a,b);
+});
 document.querySelector('#route-choice')!.addEventListener('click',()=>{
   departureSelect.replaceChildren();
   routeOptions(currentLine());
@@ -292,12 +307,12 @@ function setMode(next: typeof mode) {
   drive.textContent = !run ? 'Jadi masinis' : run.finished ? 'Coba lagi' : 'Lanjutkan mengemudi';
   reset.hidden ||= Boolean(run?.finished);
   const hints = walking
-    ? [['WASD', 'Jalan'], ['Mouse', 'Lihat'], ['M', 'Masinis'], ['Esc', 'Jeda']]
+    ? [['WASD', 'Jalan'], ['Mouse', 'Lihat'], ['B', 'Masinis'], ['M', 'Peta'], ['Esc', 'Jeda']]
     : [['WASD', 'Jalan'], ['Mouse', 'Lihat'], ['Shift', 'Cepat']];
   if (touch) {
     controls.textContent = walking ? 'Geser untuk melihat' : 'Kontrol sentuh';
   } else if (usesDrag && walking) {
-    controls.textContent = 'WASD jalan · Seret untuk melihat · M masinis · Esc jeda';
+    controls.textContent = 'WASD jalan · Seret untuk melihat · B masinis · M peta · Esc jeda';
   } else {
     controls.replaceChildren();
     for (const [key, label] of hints) {
@@ -372,7 +387,22 @@ async function start() {
   const walkPos=new T.Vector2();
   const walkFrame=new T.Matrix4();
   const facing=new T.Quaternion();
-  const platformX=()=>stops[visit].code==='TP04'?parallelX(stops[visit].z)+4.35:trainX+platformSide(stops[visit],1)*(stops[visit].code==='C14'?4.175:4.35);
+  function parkedDirection(){
+    const {code}=stops[visit];
+    return code==='TP04'||((west||code==='B22')&&to<visit)?-1:1;
+  }
+  function platformSign(){
+    const dir=parkedDirection();
+    return platformSide(stops[visit],dir)*dir;
+  }
+  function platformX(){
+    const stop=stops[visit],track=parkedDirection()<0?parallelX(stop.z):trainX;
+    return track+platformSign()*(stop.code==='C14'?4.175:4.35);
+  }
+  function onDeck(z:number){
+    const stop=stops[visit],{lo,hi}=platformBounds(stop);
+    return T.MathUtils.clamp(z,stop.z+Math.max(lo+3,parkedDirection()<0||west?-163:-158),stop.z+Math.min(hi-4,58));
+  }
   function goToSpawn() {
     zoom(0);
     walkElapsed=0;
@@ -381,11 +411,11 @@ async function start() {
     step = 0;
     keys.clear();
     camera.position.set(spawn.x, eyeHeight, spawn.z);
-    if(isLoop||visit!==manggarai){
-      const stop=stops[visit],sign=platformSide(stop,1);
-      const dir=stop.code==='TP04'?-1:1;
+    if(isRegional||visit!==manggarai){
+      const stop=stops[visit],sign=platformSign();
+      const dir=parkedDirection();
       const front=marker(stop,dir);
-      walkPos.set(platformX()-sign*1.18,front+dir*6.36);
+      walkPos.set(platformX()-sign*1.18,onDeck(front+dir*6.36));
       yaw=dir<0?Math.PI-sign*.398:sign*.398;pitch=-.069;
       place(front,train,0,dir);
     }
@@ -487,7 +517,7 @@ async function start() {
     } else {
       camera.rotation.set(pitch, yaw, 0);
       line.update(focus);
-      if(isLoop||visit!==manggarai){
+      if(isRegional||visit!==manggarai){
         pose(walkPos.y,walkFrame);
         camera.position.set(walkPos.x-trainX,eyeHeight,0).applyMatrix4(walkFrame);
         camera.quaternion.premultiply(facing.setFromRotationMatrix(walkFrame));
@@ -495,12 +525,12 @@ async function start() {
     }
     if(!run)liveTraffic=intercityTraffic(startTime+walkElapsed,1,focus);
     showExpress(liveTraffic);
-    const lightZ = run ? focus + 14*run.direction : (!isLoop&&visit===manggarai)?camera.position.z:walkPos.y;
-    updateGates(focus,run?.clock??startTime+walkElapsed,run?.position??marker(stops[visit],1),run?.direction??1,liveTraffic);
-    night(sunDir.y,run,run?focus:lightZ,(!isLoop&&visit===manggarai)?noseZ:marker(stops[visit],1));
+    const lightZ = run ? focus + 14*run.direction : (!isRegional&&visit===manggarai)?camera.position.z:walkPos.y;
+    updateGates(focus,run?.clock??startTime+walkElapsed,run?.position??marker(stops[visit],parkedDirection()),run?.direction??parkedDirection(),liveTraffic);
+    night(sunDir.y,run,run?focus:lightZ,(!isRegional&&visit===manggarai)?noseZ:marker(stops[visit],parkedDirection()));
     if (previousSun.distanceToSquared(sunDir)>1e-12 || Math.abs(lightZ - shadowZ) > 30 || (run && run.distance !== 0 && shadowZ !== lightZ)) {
       shadowZ = lightZ;
-      if(run||isLoop||visit!==manggarai)locationAt(shadowZ,sun.target.position);
+      if(run||isRegional||visit!==manggarai)locationAt(shadowZ,sun.target.position);
       else sun.target.position.set(0,0,shadowZ);
       sun.position.copy(sunDir).setY(Math.abs(sunDir.y)).multiplyScalar(130).add(sun.target.position);
       renderer.shadowMap.needsUpdate = true;
@@ -543,7 +573,10 @@ async function start() {
   };
   visitors.onclick=()=>picker.open('Pindah stasiun',visitors.value,id=>{
     const index=Number(id.slice(1));
-    const branch=id[0]==='p'?'priuk':id[0]==='c'?'cikarang':index<=20?isNambo:id[0]==='n';
+    const branch=id[0]==='r'?'rangkas':id[0]==='t'?'tangerang':id[0]==='p'?'priuk':id[0]==='c'?'cikarang':index<=20?isNambo:id[0]==='n';
+    visitStation(branch,index);
+  });
+  function visitStation(branch:LineChoice,index:number){
     const dest=validEnd(branch,index,itinerary(branch).length-1);
     const time=selectedTime(index,dest,startTime,branch);
     selectLine(branch);
@@ -551,7 +584,7 @@ async function start() {
     visit=from=index;to=dest;startTime=time;
     summary();stationLabel();relocate();
     visitors.blur();
-  });
+  }
 
   function startDrive(restart = false) {
     if (run && restart) {
@@ -661,11 +694,55 @@ async function start() {
     }
   }
 
+  const atlas=createAtlas(()=>{
+    updated=true;
+    if(mode==='walking')walk();
+    else if(mode==='driving'){
+      // Return Space to the pedal even if the minimap had keyboard focus.
+      renderer.domElement.focus({preventScroll:true});
+      sound.setActive(true,run);
+    }
+  },(line,index)=>{
+    if(run)return;
+    const exploring=mode==='walking';
+    visitStation(line,index);
+    if(exploring)walk();
+  });
+  function toggleMap(){
+    if(atlas.dialog.open)return atlas.close();
+    sound.closeMixer();
+    keys.clear();
+    clearDrag();
+    stick.reset();
+    if(pedalHeld){pedalHeld=false;sound.pedal(false)}
+    if(mode==='driving'||mode==='walking')sound.setActive(false,run);
+    const local=!isRegional&&visit===manggarai;
+    const z=run?.position??(local?camera.position.z:walkPos.y);
+    const x=run?(run.direction<0?parallelX(z):trainX):(local?camera.position.x:walkPos.x);
+    locked=false;
+    if(document.pointerLockElement)document.exitPointerLock();
+    atlas.open({canVisit:!run,z,offset:x-trainX,yaw:run?(run.direction>0?Math.PI:0):yaw,
+      clock:clockLabel(run?.clock??startTime+walkElapsed),here:run?.last??stops[visit],
+      next:run&&!run.finished?run.target:undefined,remaining:run?.remaining});
+  }
+  const mapButton=document.querySelector<HTMLButtonElement>('#map-toggle')!;
+  mapButton.disabled=false;
+  mapButton.onclick=toggleMap;
+  const miniMap=document.querySelector<HTMLCanvasElement>('#route-map')!;
+  miniMap.onclick=toggleMap;
+  miniMap.onkeydown=event=>{
+    if(event.code==='Enter'||event.code==='Space'){
+      event.preventDefault();
+      event.stopPropagation();
+      if(!event.repeat)toggleMap();
+    }
+  };
+
   entry.addEventListener('click', walk);
   reset.addEventListener('click', () => run ? startDrive(true) : goToSpawn());
   document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement === renderer.domElement) {
-      if (mode !== 'walking') {
+      if (mode !== 'walking'||atlas.dialog.open) {
         document.exitPointerLock();
         return;
       }
@@ -674,7 +751,7 @@ async function start() {
       setMode('walking');
     } else if (locked) {
       locked = false;
-      if (mode === 'walking') pause();
+      if (mode === 'walking'&&!atlas.dialog.open) pause();
     }
   });
   document.addEventListener('pointerlockerror', useDrag);
@@ -686,7 +763,23 @@ async function start() {
 
   document.addEventListener('keydown', (event) => {
     if (routeDialog.open || picker.dialog.open || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (event.code==='Escape'||event.key==='Escape') {
+    const escape=event.code==='Escape'||event.key==='Escape';
+    if(atlas.dialog.open){
+      if(escape||event.code==='KeyM'){
+        // Consume the key before the browser cancels another dialog or
+        // propagates the same press into the normal pause handler.
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if(!event.repeat)atlas.close();
+      }
+      return;
+    }
+    if(event.code==='KeyM'){
+      event.preventDefault();
+      if(!event.repeat)toggleMap();
+      return;
+    }
+    if (escape) {
       // Native dialogs and the mixer consume Escape first. Resuming must
       // preserve the existing trip and never restart a completed service.
       if(event.repeat||mode==='intro'||run?.finished)return;
@@ -703,7 +796,7 @@ async function start() {
       zoom(event.code.endsWith('0')?0:event.code==='Equal'||event.code==='NumpadAdd'?1.16:1/1.16);
       return;
     }
-    if (event.code === 'KeyM' && !event.repeat) return run ? walk() : startDrive();
+    if (event.code === 'KeyB' && !event.repeat) return run ? walk() : startDrive();
     if(event.code==='KeyR'&&!run&&!event.repeat)return goToSpawn();
     if (mode === 'driving') {
       if (['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown', 'KeyC','KeyN','Space','KeyH','KeyP','KeyQ','KeyF','KeyR','KeyX','Digit1','Digit2','Digit3'].includes(event.code)) {
@@ -734,9 +827,9 @@ async function start() {
   });
   window.addEventListener('blur', () => {
     keys.clear();
-    if (mode === 'driving' || mode === 'walking') pause(false);
+    if (!atlas.dialog.open) pause(false);
   });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(false); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden&&!atlas.dialog.open) pause(false); });
   window.addEventListener('resize', resize);
   renderer.domElement.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();
@@ -751,6 +844,7 @@ async function start() {
     const lastDriveTick = previous;
     const delta = Math.min((now - previous) / 1000, .09);
     previous = now;
+    if(atlas.dialog.open)return;
     const pressed = (primary: string, secondary: string) => Number(keys.has(primary) || keys.has(secondary));
     if(mode==='walking'){
       const prev=Math.floor(walkElapsed);
@@ -777,19 +871,19 @@ async function start() {
         const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 4.2 : 2.65;
         direction.set(across, -forward).clampLength(0,1).rotateAround(origin, -yaw).multiplyScalar(speed * delta);
         const pos = camera.position;
-        if(!isLoop&&visit===manggarai){
+        if(!isRegional&&visit===manggarai){
           if(canWalk(pos.x+direction.x,pos.z))pos.x+=direction.x;
           if(canWalk(pos.x,pos.z+direction.y))pos.z+=direction.y;
         }else{
-          const s=platformSide(stops[visit],1);
+          const s=platformSign();
           walkPos.x=platformX()-s*T.MathUtils.clamp((platformX()-walkPos.x-direction.x)*s,.78,2.27);
-          walkPos.y=T.MathUtils.clamp(walkPos.y+direction.y,stops[visit].z-158,stops[visit].z+(visit===0?43:58));
+          walkPos.y=onDeck(walkPos.y+direction.y);
         }
         step += direction.length() * 3.85;
         pos.y = eyeHeight + (reduceMotion.matches ? 0 : Math.sin(step) * .022);
         updated = true;
       }
-    } else if (!run && (!isLoop&&visit===manggarai) && camera.position.y !== eyeHeight) {
+    } else if (!run && (!isRegional&&visit===manggarai) && camera.position.y !== eyeHeight) {
       camera.position.y = eyeHeight;
       updated = true;
     }

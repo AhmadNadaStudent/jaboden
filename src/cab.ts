@@ -2,7 +2,7 @@ import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Model, canvasTexture, paint } from './model';
 import type { Driving } from './driving';
-import {stops,isPriuk,isLoop,passes} from './line';
+import {stops,west,westColor,lineName,passes} from './line';
 
 const black=paint(0x121719,.55,.07), graphite=paint(0x242e2f,.62,.13);
 const metal=paint(0x9ba5a0,.37,.57), ivory=paint(0xd6d4c0), trim=paint(0x708880,.66,.2);
@@ -321,7 +321,7 @@ export function createCab(){
       lastTrip=key;
       const c=card.image.getContext('2d')!;
       c.fillStyle='#e4ded0';c.fillRect(0,0,420,620);
-      c.fillStyle='#932536';c.font='bold 27px Arial';c.fillText(isPriuk?'LIN TANJUNG PRIUK   /   205-46':isLoop?'LIN CIKARANG  /  205-46':'LIN BOGOR   /   205-46',24,72);
+      c.fillStyle=west?westColor():'#932536';c.font='bold 27px Arial';c.fillText(lineName().toUpperCase()+'  /  205-46',24,72,338);
       c.fillStyle='#20282b';c.font='bold 23px Arial';c.fillText('STASIUN',93,115);c.fillText('KM',341,115);
       const first=Math.max(0,Math.min(stops.length-11,run.next-(run.direction>0?4:6)));
       const rows=stops.slice(first,first+11);

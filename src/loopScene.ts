@@ -4,8 +4,10 @@ import {metlandApproach,paddyScenery} from './paddies';
 import * as T from 'three';
 import {canvasTexture,Model,paint,random} from './model';
 import {depotScenery} from './depot';
-import {isPriuk,depotSites,stops,trainX,type Stop} from './line';
-import {layout,loopSection,platforms} from './layout';
+import {westScenery} from './westScenery';
+import {westInsideHall} from './westArchitecture';
+import {isLoop,west,isPriuk,depotSites,stops,trainX,type Stop} from './line';
+import {layout,loopSection,parallelX,platforms} from './layout';
 import {track,secondX,viaduct,limitsAt} from './track';
 import {waysideLamp} from './night';
 import {catenary,foliage} from './details';
@@ -238,17 +240,22 @@ function harbour(m:Model,stop:Stop,center:number,span:number){
 
 type Neighborhood=(m:Model,z:number,rand:()=>number,station:boolean,ground:boolean,margin:number)=>void;
 export function loopScenery(alongLine:Neighborhood){
-  const showDepot=depotScenery();
+  let showDepot:ReturnType<typeof depotScenery>|undefined;
   const pool=new Map<number,T.Group>();
   function section(at:number){
     const existing=pool.get(at);
     if(existing)return existing;
     const m=new Model(),rand=random(at*29+19),end=at+108;
-    const elevated=isPriuk?Math.abs(at+54-stops[1].z)<378:at>stops[12].z-610&&at<stops[12].z+380;
+    const elevated=west?false:isPriuk?Math.abs(at+54-stops[1].z)<378:at>stops[12].z-610&&at<stops[12].z+380;
     viaduct(m,at,end,false,!elevated);
     const first=isPriuk?Math.max(at,stops[0].z-180):at;
-    const last=isPriuk?Math.min(end,stops[4].z+74):end;
-    track(m,trainX,first,last);
+    const last=isPriuk||west==='tangerang'?Math.min(end,stops.at(-1)!.z+74):end;
+    const duri=west==='tangerang'&&first<stops[0].z+205;
+    track(m,trainX,duri?Math.max(first,stops[0].z-173):first,last);
+    if(duri){
+      const a=Math.max(first,stops[0].z+76),b=Math.min(last,stops[0].z+205);
+      if(b>a)track(m,trainX,a,b,parallelX,true);
+    }
     track(m,secondX,first,last,z=>loopSection(z).other);
     // Shared longitudinal slices prevent seams where the relief lines
     // merge or the paired tracks spread around a single island.
@@ -269,7 +276,7 @@ export function loopScenery(alongLine:Neighborhood){
         }
       }
     }
-    if(!isPriuk)for(const i of [5,32]){
+    if(isLoop)for(const i of [5,32]){
       const a=Math.max(at,stops[i].z-305),b=Math.min(end,stops[i].z+194);
       const offset=(z:number)=>{
         const s=loopSection(z);
@@ -278,14 +285,14 @@ export function loopScenery(alongLine:Neighborhood){
       if(b>a)track(m,offset(a),a,b,offset,true);
     }
     // Connect the inner express track to the far running line at each throat.
-    if(!isPriuk)for(const i of [5,11,26,32]){
+    if(isLoop)for(const i of [5,11,26,32]){
       const z=stops[i].z,enter=i===5||i===26,dir=i<=11?-1:1;
       const a=Math.max(at,z+(enter?-379:164)),b=Math.min(end,z+(enter?-269:269));
       if(b>a)track(m,intercityX(a,dir),a,b,t=>intercityX(t,dir),true);
     }
     for(let z=at;z<end;z+=18){
-      if(isPriuk&&(z<stops[0].z-180||z>stops[4].z+74))continue;
-      if(!isPriuk&&(Math.abs(z-stops[13].z+50)<133||insideHall(z)))continue; // soffit-mounted contact lines
+      if(z<first||z>last||west&&stops.some(s=>westInsideHall(s,z)))continue;
+      if(isLoop&&(Math.abs(z-stops[13].z+50)<133||insideHall(z)))continue; // soffit-mounted contact lines
       if(!byCrossing(z,5)){
         const [l,r]=limitsAt(z),[l2,r2]=limitsAt(z+18);
         catenary(m,z,l,r,l2,r2);
@@ -293,9 +300,13 @@ export function loopScenery(alongLine:Neighborhood){
       if(!byCrossing(z+9,5))waysideLamp(m,z+9,z+9);
     }
     for(let z=at;z<end;z+=9){
-      if(!isPriuk&&paddyScenery(m,z))continue;
+      if(west){
+        westScenery(m,z,rand,alongLine);
+        continue;
+      }
+      if(isLoop&&paddyScenery(m,z))continue;
       const crossing=byCrossing(z,12);
-      if(!isPriuk&&z>stops[13].z+292&&z<stops[16].z-194){
+      if(isLoop&&z>stops[13].z+292&&z<stops[16].z-194){
         const [left,right]=limitsAt(z);
         canalReach(m,z,left,right,crossing);
         continue;
@@ -305,9 +316,9 @@ export function loopScenery(alongLine:Neighborhood){
       const depot=depotSites.find(site=>Math.abs(z-site.z)<384);
       const industrial=isPriuk?z>stops[3].z+280:z<stops[3].z+450||z>stops[34].z-450;
       const [left,right]=limitsAt(z);
-      if(!isPriuk&&metlandApproach(m,z,left,right))continue;
+      if(isLoop&&metlandApproach(m,z,left,right))continue;
       if(isPriuk&&Math.abs(z-stops[1].z-99)<29)continue;
-      if(!isPriuk&&Math.abs(z-stops[13].z+50)<273)continue; // shared station district
+      if(isLoop&&Math.abs(z-stops[13].z+50)<273)continue; // shared station district
       if(depot){
         const x=depot.side<0?right:left;
         m.box(road,[x-depot.side*6,-1.17,z],[10,.17,9.23],2);
@@ -329,7 +340,7 @@ export function loopScenery(alongLine:Neighborhood){
             for(let t=-1;t<=1;t+=.2)m.box(frame,[bx-3.119,.38,bz+t],[.039,2.645,.044],0);
           }
         }
-      }else if(!isPriuk||Math.abs(z-stops[3].z)>186)alongLine(m,z,rand,station,!elevated,station?7:1);
+      }else if(isLoop||Math.abs(z-stops[3].z)>186)alongLine(m,z,rand,station,!elevated,station?7:1);
       for(const side of [-1,1]){
         if(depot&&side===depot.side)continue;
         const x=side<0?left:right;
@@ -371,7 +382,7 @@ export function loopScenery(alongLine:Neighborhood){
     return group;
   }
   return (root:T.Group,focus:number)=>{
-    if(!isPriuk)showDepot(root,focus);
+    if(isLoop)(showDepot??=depotScenery())(root,focus);
     const first=Math.floor((focus-486)/108)*108,limit=focus+486;
     for(const [key,group] of pool)if(key<first||key>limit){
       for(const child of group.children)if(child instanceof T.InstancedMesh){child.dispose();child.geometry.dispose()}

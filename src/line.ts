@@ -1,13 +1,22 @@
 import bogor from './alignment.json';
 import nambo from './nambo.json';
-
 import priuk from './priuk.json';
 import cikarang from './cikarang.json';
+import rangkas from './rangkas.json';
+import tangerang from './tangerang.json';
 
-export type LineChoice=boolean|'cikarang'|'priuk';
+export const westData={rangkas,tangerang};
+export type WestLine=keyof typeof westData;
+export const isWest=(branch:LineChoice):branch is WestLine=>branch==='rangkas'||branch==='tangerang';
+export let west:WestLine|null=null;
+// All corridors except the original Bogor/Nambo pair use the general station renderer.
+export let isRegional=false;
+export type LineChoice=WestLine|boolean|'cikarang'|'priuk';
 export let isPriuk=false;
 export let isLoop=false;
-export const currentLine=():LineChoice=>isPriuk?'priuk':isLoop?'cikarang':isNambo;
+export const currentLine=():LineChoice=>west??(isPriuk?'priuk':isLoop?'cikarang':isNambo);
+export const lineName=(line:LineChoice=currentLine())=>line==='rangkas'?'Lin Rangkasbitung':line==='tangerang'?'Lin Tangerang':line==='priuk'?'Lin Tanjung Priuk':line==='cikarang'?'Lin Cikarang':'Lin Bogor';
+export const westColor=()=>west==='rangkas'?'#008054':'#a45c27';
 export let isNambo=new URLSearchParams(location.search).get('line')==='nambo';
 export const alignmentFor=(branch:boolean)=>branch?nambo:bogor;
 const data=bogor;
@@ -85,8 +94,27 @@ export const loopStops:Stop[]=cikarang.names.map((name,i)=>({
 export const priukStops:Stop[]=priuk.names.map((name,i)=>({
   name,code:'TP0'+(i+1),z:loopStart+priuk.chainage[i],color:[0x405773,0x365567,0x588c70,0x4e6774,0x487261][i],
 }));
+function westernStops(line:WestLine):Stop[]{
+  const {names,chainage}=westData[line];
+  const prefix=line==='rangkas'?'R':'T';
+  return names.map((name,i)=>({
+    name,code:prefix+String(i+1).padStart(2,'0'),
+    z:loopStart+chainage[i]+52.5,
+    color:(line==='rangkas'?[0x368573,0x397473,0x627d52,0x49866f]:[0xac6944,0xad7743,0x925837,0x885d41])[i%4],
+  }));
+}
+export const westStops={rangkas:westernStops('rangkas'),tangerang:westernStops('tangerang')};
+export const westBridge=(z:number)=>west?westData[west].bridges.find(([a,b])=>z>=loopStart+a&&z<loopStart+b):undefined;
+// Approximate transitions. Keep the suburban cores and approaches built up.
+export function openCountry(z:number){
+  if(west!=='rangkas')return false;
+  const d=z-loopStart;
+  return (d>26720&&d<33100||d>35500&&d<70800)&&
+    !stops.some(s=>Math.abs(z-s.z+52.5)<(['R12','R16','R18'].includes(s.code)?780:335));
+}
 export const passes=(stop:Stop,dir:number)=>dir>0&&(stop.code==='C04'||stop.code==='TP04');
 export function itinerary(branch:LineChoice):Stop[]{
+  if(isWest(branch))return westStops[branch];
   if(branch==='priuk')return priukStops;
   if(branch==='cikarang')return loopStops;
   const km=(i:number)=>(branch?nambo:bogor).chainage[i]-data.chainage[manggarai]+noseZ;
@@ -106,10 +134,12 @@ const subscribers=new Set<()=>void>();
 export function onLineChange(refresh:()=>void){subscribers.add(refresh)}
 export function selectLine(branch:LineChoice){
   if(branch===currentLine())return;
+  west=isWest(branch)?branch:null;
+  isRegional=typeof branch==='string';
   isPriuk=branch==='priuk';
   isLoop=branch==='cikarang';
   isNambo=branch===true;
-  stops=isPriuk?priukStops:isLoop?loopStops:isNambo?spurLine:mainLine;
+  stops=west?westStops[west]:isPriuk?priukStops:isLoop?loopStops:isNambo?spurLine:mainLine;
   terminus=stops.length-1;
   subscribers.forEach(refresh=>refresh());
 }
@@ -119,6 +149,20 @@ export type Stop = {code:string;name:string;z:number;color:number};
 export let terminus = stops.length-1;
 export const stopDistance = stops[manggarai+1].z - noseZ;
 
+// Deck limits relative to stop.z. Keep the walking bounds and the stop
+// board tied to the same geometry, especially at the Citayam crossing.
+const standardDeck={lo:-166,hi:62};
+const customDecks:Record<string,typeof standardDeck>={
+  B01:{lo:-179,hi:47},B22:{lo:-166,hi:51},C14:{lo:-187,hi:63},
+};
+export const platformBounds=(stop:Stop)=>customDecks[stop.code]??standardDeck;
+
 // Stop markers refer to the driving end. Both directions must keep all
 // eight cars alongside the same platform, including Kota's buffer stops.
-export const marker=(stop:Stop,dir:number)=>stop.z+(dir<0?-155:stop===gambir?0:stop.code==='B01'?36:50);
+export function marker(stop:Stop,dir:number){
+  if(dir<0)return stop.z-155;
+  if(stop===gambir)return stop.z;
+  // Leave room for the 8 m stopping tolerance and the platform camera.
+  const margin=stop.code==='B01'?11:12;
+  return stop.z+Math.min(50,platformBounds(stop).hi-margin);
+}

@@ -1,9 +1,9 @@
-import {isPriuk,priukStops,isLoop,loopStops,onLineChange,isNambo, stops, gambir, trainX, type Stop} from './line';
+import {west,westStops,isRegional,isPriuk,priukStops,isLoop,loopStops,onLineChange,isNambo, stops, gambir, trainX, type Stop} from './line';
 
 export const doubleTrack = trainX+4.25;
 export const islandPitch = 8.7;
 export const yards=[stops[0],gambir,stops[12],stops[18],stops[19],stops[20],stops[23]];
-onLineChange(()=>{if(!isPriuk&&!isLoop)yards[yards.length-1]=stops[23]});
+onLineChange(()=>{if(!isRegional)yards[yards.length-1]=stops[23]});
 // Cross-sections are ordered from the driver's right towards the left.
 // The outbound rail stays on the map alignment. Other tracks fan out.
 export function layout(stop:Stop){
@@ -52,7 +52,7 @@ export function crossingOffset(z:number){
   const m=Math.max(0,z-branchStart);
   return 4.25*(m<16?m*m/32:m-8)/50;
 }
-export const inFork=(z:number)=>!isPriuk&&!isLoop&&z>=branchStart-15&&z<branchStart+347;
+export const inFork=(z:number)=>!isRegional&&z>=branchStart-15&&z<branchStart+347;
 function pairs(){return isNambo?[
   [-Infinity,branchStart],
   [stops[22].z-315,stops[22].z+207],
@@ -60,7 +60,11 @@ function pairs(){return isNambo?[
 export let pairedRanges=pairs();
 onLineChange(()=>{pairedRanges=pairs()});
 export function parallelX(z:number){
-  if(isLoop||isPriuk)return loopSection(z).other;
+  if(west==='tangerang'&&z<stops[0].z+205){
+    // Both Tangerang directions share platform track 5 at Duri.
+    return trainX+(loopSection(z).other-trainX)*ease(z-stops[0].z,76,205);
+  }
+  if(isRegional)return loopSection(z).other;
   if(isNambo&&z>stops[20].z+110){
     const separation=Math.max(0,1-crossingOffset(z)/4.25)
       +ease(z-stops[22].z,-315,-170)*(1-ease(z-stops[22].z,75,207));
@@ -113,6 +117,13 @@ function section(count:number,pair:number,islands:number[],edges=''):Profile{
 const side=section(2,0,[],'rl'),island=section(2,0,[0]);
 const hub=section(8,2,[0,2,4,6]),ddt=section(4,2,[2]);
 const profiles:Record<string,Profile>={
+  R01:section(6,1,[0,2,4],'l'),R02:side,R03:section(3,0,[1],'rl'),
+  R04:side,R05:side,R06:section(3,0,[1],'rl'),R07:side,R08:section(4,1,[0,2],'r'),
+  R09:side,R10:side,R11:side,R12:section(4,1,[0,2],'r'),R13:side,
+  R14:section(3,1,[0],'l'),R15:section(2,0,[0],'l'),R16:section(4,1,[0,2],'r'),R17:side,
+  R18:section(3,0,[1],'r'),R19:section(3,0,[0,1]),R20:section(9,2,[0,2,4,6]),
+  T01:section(5,0,[0,2],'l'),T02:side,T03:side,T04:side,T05:side,T06:section(3,0,[1],'r'),
+  T07:side,T08:side,T09:section(4,2,[1],'rl'),T10:side,T11:section(4,0,[1],'rl'),
   TP01:section(11,3,[0,2,4,6,8],'l'),TP02:side,TP03:side,
   TP04:section(2,0,[],'l'),TP05:section(8,5,[0,2,4,6]),
   C26:hub,C25:side,C24:island,C23:section(4,1,[0,2]),C22:island,C21:section(8,4,[0,2,4,6]),
@@ -130,7 +141,7 @@ function loopLayout(stop:Stop){
   if(flip)positions.reverse();
   const center=positions[flip?count-2-pair:pair];
   const rails=positions.map(n=>trainX+(n-center)*(flip?-1:1));
-  const numbers=positions.map((_,i)=>stop.code==='TP02'?8-i:flip||isPriuk?count-i:i+1);
+  const numbers=positions.map((_,i)=>stop.code==='TP02'?8-i:flip||stop.code.startsWith('TP')||['T01','T10','R01','R05','R11','R15'].includes(stop.code)?count-i:i+1);
   return {rails,numbers,sides:false};
 }
 function yard(stop:Stop,index:number){
@@ -142,10 +153,14 @@ function yard(stop:Stop,index:number){
     right:gaps(rails.slice(0,p+1).reverse()),left:gaps(rails.slice(p+1))};
 }
 export const loopYards=loopStops.map(yard),priukYards=priukStops.map(yard);
-export const priukSwitches=priukYards.flatMap(({stop,right,left})=>right.length+left.length?[stop.z-314,stop.z+210]:[]);
-export const loopSwitches=loopYards.flatMap(({stop,right,left})=>right.length+left.length?[stop.z-314,stop.z+210]:[]);
+const westYards={rangkas:westStops.rangkas.map(yard),tangerang:westStops.tangerang.map(yard)};
+const switchSites=(list:ReturnType<typeof yard>[])=>list.flatMap(({stop,right,left})=>
+  right.length+left.length?[stop.z-314,stop.z+210]:[]);
+export const westSwitches={rangkas:switchSites(westYards.rangkas),tangerang:switchSites(westYards.tangerang)};
+export const priukSwitches=switchSites(priukYards);
+export const loopSwitches=switchSites(loopYards);
 export function loopSection(z:number){
-  const station=(isPriuk?priukYards:loopYards).find(s=>z>=s.stop.z-389&&z<=s.stop.z+280);
+  const station=(west?westYards[west]:isPriuk?priukYards:loopYards).find(s=>z>=s.stop.z-389&&z<=s.stop.z+280);
   const d=station?z-station.stop.z:Infinity;
   const width=ease(d,-382,-184)*(1-ease(d,74,273));
   const other=doubleTrack+((station?.pitch??4.25)-4.25)*width;
@@ -155,7 +170,7 @@ export function loopSection(z:number){
     for(let j=0;j<Math.max(gaps.length,through?2:0);j++){
       // Keep all tracks parallel alongside the entire platform, even
       // for the outermost roads in Jakarta Kota's eleven-track fan.
-      const step=isPriuk?j*.48:j;
+      const step=isPriuk||west?j*.48:j;
       const scale=ease(d,-379+27*step,-269+24*step)*(1-ease(d,164-step*24,269-step*26));
       const base=through&&j<2?4.25:0;
       const gap=base+((gaps[j]??0)-base)*scale;
@@ -164,8 +179,8 @@ export function loopSection(z:number){
     return xs;
   }
   // The intercity pair is north of the KRL pair on the eastern trunk.
-  const rightTracks=rails('right',trainX,-1,!isPriuk&&z>=loopStops[5].z&&z<=loopStops[11].z);
-  const leftTracks=rails('left',other,1,!isPriuk&&z>=loopStops[26].z&&z<=loopStops[32].z);
+  const rightTracks=rails('right',trainX,-1,isLoop&&z>=loopStops[5].z&&z<=loopStops[11].z);
+  const leftTracks=rails('left',other,1,isLoop&&z>=loopStops[26].z&&z<=loopStops[32].z);
   // Bekasi, north to south: 1 / 2-3 through intercity / 4 /
   // 5-6 commuter / 7 / 8 storage. Track 4 splits from the inner
   // intercity rail, rather than displacing the through pair at a switch.

@@ -233,7 +233,7 @@ try{
     if(process.argv.includes('--all-stations')){
       await p.locator('#visit').click();
       const options=await p.locator('#station-list button').evaluateAll(items=>items.map(e=>[e.dataset.value,e.querySelector('span').textContent]));
-      assert.equal(options.length,58);
+      assert.equal(options.length,89);
       await p.keyboard.press('Escape');
       for(const [value,label] of options){
         await visit(value);
@@ -279,6 +279,10 @@ try{
     await p.locator('#select-route').click();await p.locator('#drive').click();
     await p.waitForFunction(()=>window.rig().origin===0&&window.rig().end===23);
     await p.keyboard.press('m');
+    assert.ok(await p.locator('#atlas').isVisible());
+    await p.keyboard.press('Escape');
+    assert.equal(await mode(),'driving');
+    await p.keyboard.press('b');
     assert.equal(await mode(),'walking');
     await p.keyboard.press('Escape');
     assert.equal(await mode(),'paused');

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { Model, paint } from './model';
-import { cikarangReach,dukuhOrigin,depotSites,isPriuk,isLoop,isNambo, trainX, span, southJoin, stops, gambir } from './line';
+import { westBridge,openCountry,cikarangReach,dukuhOrigin,depotSites,isRegional,isLoop,isNambo, trainX, span, southJoin, stops, gambir } from './line';
 import {byCrossing} from './crossings';
 import {loopSection,doubleTrack,parallelX,ease,inFork,branchStart} from './layout';
 import type { Environment } from './surfaces';
@@ -86,7 +86,7 @@ export function track(m:Model,x:number,from:number,to:number,alignment?:(z:numbe
 // Boundaries depend on the world chainage, never on whether a 108 m
 // chunk merely touches a platform. Widen *before* each turnout or ramp.
 export function limitsAt(z:number,branch=isNambo) {
-  if(isLoop||isPriuk){
+  if(isRegional){
     const {left,right}=loopSection(z);
     return [left,right];
   }
@@ -121,7 +121,8 @@ export function viaduct(m:Model,from:number,to:number,inside:boolean,ground=fals
     // Lineside walkways bridge the gap between the parapet and the rails.
     const wide=Math.max(x2-x0,x3-x1);
     const site=isLoop?cikarangReach(z+1.5):null;
-    const river=site&&Math.abs(z+1.5-site.river)<29;
+    const span=westBridge(z+1.5),fields=openCountry(z+1.5);
+    const river=span||site&&Math.abs(z+1.5-site.river)<29;
     if(wide<32)m.box(slab,[(x0+x1+x2+x3)/4,river?-1.43:-2.25,(a+b)/2],[wide+.36,river?.71:2.35,b-a+.002],2);
     else {
       // The terminal apron spans several sidings. Keep the gravel below
@@ -138,8 +139,8 @@ export function viaduct(m:Model,from:number,to:number,inside:boolean,ground=fals
         const d=z+1.5-dukuhOrigin;
         if(d>226&&d<737||d>73&&d<125||ax===x2&&d>=737&&d<973)continue;
       }
-      if(site&&(site.u>=960&&site.u<3480||river)){
-        const bridge=Math.abs(z+1.5-site.weir)<5.5||river;
+      if(span||fields||site&&(site.u>=960&&site.u<3480||river)){
+        const bridge=river||site&&Math.abs(z+1.5-site.weir)<5.5;
         strip(m,slab,ax,bx,a,b,-1.32,.29,.72);
         for(const y of [-.58,-.27,.06])strip(m,trim,ax,bx,a,b,y,.049,.054);
         m.box(trim,[ax,-.48,a],[.105,1.22,.107],2);

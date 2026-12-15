@@ -1,6 +1,6 @@
 import {Vector3} from 'three';
 import {azimuth,trackPoint} from './geometry';
-import {stops,passes,isPriuk,isLoop,marker} from './line';
+import {stops,passes,west,isPriuk,isLoop,marker} from './line';
 import {crossings,type Movement} from './crossings';
 import type {Driving} from './driving';
 
@@ -73,7 +73,7 @@ export function routeMap(canvas:HTMLCanvasElement){
     c.save();
     c.beginPath();c.rect(0,24,198,124);c.clip();
     path(lo,hi,ink,8);path(lo,hi,'#a6bbd2',3);
-    path(z,dir>0?hi:lo,isPriuk?'#ff86bc':isLoop?blue:'#ff7882',4);
+    path(z,dir>0?hi:lo,west==='rangkas'?'#52ecab':west?'#ffc584':isPriuk?'#ff86bc':isLoop?blue:'#ff7882',4);
     for(const gate of crossings()){
       if(gate.z<lo||gate.z>hi)continue;
       const [x,y]=project(gate.z);

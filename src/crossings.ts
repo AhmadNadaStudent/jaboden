@@ -1,6 +1,6 @@
 import port from './priuk.json';
 import data from './cikarang.json';
-import { isPriuk,isLoop, loopStart, isNambo, stops, trainLength } from './line';
+import { west,westData,isPriuk,isLoop, loopStart, isNambo, stops, trainLength } from './line';
 import { ease } from './layout';
 
 // Sound is local to the listener. Gate approach and tail clearance use
@@ -20,7 +20,8 @@ const priuk=sites(port.crossings,loopStart);
 const loop=sites(data.crossings,loopStart);
 // Both halves of a full loop visit the same five sites east of Bekasi.
 for(let i=0;i<5;i++)loop[loop.length-1-i].sample=loop[i].sample;
-export const crossings=()=>isPriuk?priuk:isLoop?loop:isNambo?branch:main;
+const western={rangkas:sites(westData.rangkas.crossings,loopStart),tangerang:sites(westData.tangerang.crossings,loopStart)};
+export const crossings=()=>west?western[west]:isPriuk?priuk:isLoop?loop:isNambo?branch:main;
 export const byCrossing=(z:number,radius:number)=>crossings().some(site=>Math.abs(site.z-z)<radius);
 export type Movement={front:number;dir:number;length?:number;right?:boolean;stock?:string;independent?:boolean};
 

@@ -34,7 +34,7 @@ try{
   await p.goto(base+'/');
   await p.locator('#drive:enabled').waitFor();
   await p.click('#visit');
-  await p.click('[data-filter=T]');
+  await p.click('[data-filter=TP]');
   assert.equal(await p.locator('#station-list button').count(),5);
   await p.fill('#station-query','Priok');
   await p.click('[data-value=p4]');

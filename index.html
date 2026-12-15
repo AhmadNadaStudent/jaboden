@@ -48,6 +48,7 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
         </button>
         <div class="hud-actions">
+          <button id="map-toggle" class="hud-button" aria-label="Peta jaringan (M)" aria-haspopup="dialog" aria-controls="atlas" title="Peta jaringan (M)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17"/></svg></button>
           <div class="settings-menu">
             <button class="hud-button" id="settings-toggle" type="button" aria-label="Pengaturan simulator" aria-pressed="true" aria-haspopup="true" aria-expanded="false" title="Pengaturan Audio, Announcer PA, Goyangan & Kemiringan Belok">
               <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="17" r="2"/></svg>
@@ -105,7 +106,7 @@
       </section>
 
       <section id="cab-hud" hidden aria-label="Panel perjalanan">
-        <canvas id="route-map" width="396" height="296" role="img" aria-label="Peta perjalanan"></canvas>
+        <canvas id="route-map" width="396" height="296" role="button" tabindex="0" aria-label="Buka peta jaringan (M)" aria-haspopup="dialog" aria-controls="atlas" title="Peta jaringan (M)"></canvas>
         <div class="readout">
           <div class="speed"><strong id="speed">0</strong> km/jam</div>
           <div class="traction"><span id="gear">F</span><strong id="notch">N</strong></div>
@@ -157,6 +158,43 @@
         </div>
       </footer>
 
+      <dialog id="atlas" aria-labelledby="atlas-title">
+        <div class="atlas-bar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17"/></svg>
+          <h2 id="atlas-title">Peta jaringan</h2>
+          <span id="atlas-line"></span>
+          <time id="atlas-clock"></time>
+          <button id="atlas-close" aria-label="Tutup peta" title="Tutup (M atau Esc)" autofocus>
+            <kbd>Esc</kbd><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg>
+          </button>
+        </div>
+        <div class="atlas-body">
+          <canvas id="atlas-map" aria-label="Peta rel. Geser dengan tombol panah, perbesar dengan tombol plus, perkecil dengan minus, Home untuk kembali ke posisi kamu."></canvas>
+          <div class="atlas-tools">
+            <div class="compass" aria-label="Utara">U<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 1 21 22 12 17 3 22z"/></svg></div>
+            <button id="atlas-plus" aria-label="Perbesar" title="Perbesar (+)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg></button>
+            <button id="atlas-minus" aria-label="Perkecil" title="Perkecil (−)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16"/></svg></button>
+            <button id="atlas-fit" aria-label="Seluruh jaringan" title="Seluruh jaringan (0)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/></svg></button>
+            <button id="atlas-locate" aria-label="Posisi saya" title="Posisi saya (Home)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></button>
+          </div>
+          <div class="atlas-info" aria-live="polite">
+            <span id="atlas-tag"></span>
+            <strong id="atlas-name"></strong>
+            <span id="atlas-detail"></span>
+          </div>
+          <div id="atlas-scale"></div>
+          <div class="atlas-credit"><a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></div>
+        </div>
+      </dialog>
+      <dialog id="atlas-confirm" aria-labelledby="transfer-title">
+        <span class="transfer-tag">Jelajah peron</span>
+        <h2 id="transfer-title"></h2>
+        <div id="transfer-lines" role="radiogroup" aria-label="Pilih lin tujuan"></div>
+        <div class="transfer-actions">
+          <button type="button" id="transfer-cancel" autofocus>Batal</button>
+          <button type="button" id="transfer-go">Pindah ke sini</button>
+        </div>
+      </dialog>
       <dialog id="stations" aria-labelledby="station-title">
         <div class="picker-head">
           <h2 id="station-title">Pindah stasiun</h2>
@@ -170,14 +208,16 @@
           <button type="button" data-filter="all">Semua</button>
           <button type="button" data-filter="B">Lin Bogor</button>
           <button type="button" data-filter="C">Lin Cikarang</button>
-          <button type="button" data-filter="T">Tj. Priuk</button>
+          <button type="button" data-filter="TP">Tj. Priuk</button>
+          <button type="button" data-filter="R">Rangkas</button>
+          <button type="button" data-filter="T">Tangerang</button>
         </div>
         <div id="station-list"></div>
       </dialog>
       <dialog id="routes" aria-labelledby="trip-title">
         <form method="dialog" class="route-close"><button class="hud-button" aria-label="Tutup pilihan rute">Tutup</button></form>
         <h2 id="trip-title">Pilih perjalanan</h2>
-        <label class="branch">Lintas<select id="branch"><option value="bogor">Lin Bogor · Bogor</option><option value="nambo">Lin Bogor · Nambo</option><option value="cikarang">Lin Cikarang · Loop Line</option><option value="priuk">Lin Tanjung Priuk</option></select></label>
+        <label class="branch">Lintas<select id="branch"><option value="bogor">Lin Bogor · Bogor</option><option value="nambo">Lin Bogor · Nambo</option><option value="cikarang">Lin Cikarang · Loop Line</option><option value="priuk">Lin Tanjung Priuk</option><option value="rangkas">Lin Rangkasbitung</option><option value="tangerang">Lin Tangerang</option></select></label>
         <div class="presets">
           <button id="whole-line" type="button">Dari Jakarta Kota</button>
           <button id="reverse" type="button">Ke Jakarta Kota</button>

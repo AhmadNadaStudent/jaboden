@@ -3,7 +3,7 @@
 # 🚆 Jaboden
 
 **Simulator KRL Jabodetabek 3D Berbasis Web (WebGL 2 · Three.js)**
-*Lin Bogor · Lin Cikarang Loop Line · Lin Tanjung Priuk · JR East Seri 205-46 · Peron Layang Manggarai · GAPEKA 2026*
+*Lin Bogor · Lin Cikarang Loop Line · Lin Tanjung Priuk · Lin Rangkasbitung · Lin Tangerang · JR East Seri 205-46 · Peron Layang Manggarai · GAPEKA 2026*
 
 [![Three.js](https://img.shields.io/badge/Three.js-0.182-000000?logo=threedotjs&logoColor=white)](https://threejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -20,9 +20,9 @@
 
 ---
 
-**Jaboden** adalah simulasi 3D berbasis browser untuk menjelajahi peron layang 11–12 **Stasiun Manggarai** dan mengemudikan rangkaian delapan kereta **KRL Commuter Line JR East Seri 205 (205-46)** di **Lin Bogor**, **Lin Cikarang** dan **Lin Tanjung Priuk** dalam dua arah dengan pencahayaan yang mengikuti waktu perjalanan. Dibangun menggunakan **Three.js**, **TypeScript**, dan **Vite** tanpa perlu instalasi engine tambahan.
+**Jaboden** adalah simulasi 3D berbasis browser untuk menjelajahi peron layang 11–12 **Stasiun Manggarai** dan mengemudikan rangkaian delapan kereta **KRL Commuter Line JR East Seri 205 (205-46)** di **Lin Bogor**, **Lin Cikarang**, **Lin Tanjung Priuk**, **Lin Rangkasbitung** dan **Lin Tangerang** dalam dua arah dengan pencahayaan yang mengikuti waktu perjalanan. Dibangun menggunakan **Three.js**, **TypeScript**, dan **Vite** tanpa perlu instalasi engine tambahan.
 
-> **English Summary:** *Jaboden* is an interactive 3D WebGL 2 KRL Jabodetabek (Jakarta Commuter Line) train simulator and Manggarai elevated station walkthrough built with Three.js, TypeScript, and Vite. Drive an 8-car JR East Series 205 EMU across 58 selectable platform scenes on the Bogor, Cikarang and Tanjung Priuk lines with GAPEKA 2026 timetables, live opposing traffic, three-aspect block signaling, automatic platform-side doors, authentic bilingual PA/conductor announcements, and realistic cab & traction audio.
+> **English Summary:** *Jaboden* is an interactive 3D WebGL 2 KRL Jabodetabek (Jakarta Commuter Line) train simulator and Manggarai elevated station walkthrough built with Three.js, TypeScript, and Vite. Drive an 8-car JR East Series 205 EMU across 89 selectable platform scenes on the Bogor, Cikarang, Tanjung Priuk, Rangkasbitung and Tangerang lines with GAPEKA 2026 timetables, live opposing traffic, three-aspect block signaling, automatic platform-side doors, authentic bilingual PA/conductor announcements, and realistic cab & traction audio.
 
 ---
 
@@ -115,7 +115,9 @@ Buka URL lokal yang ditampilkan Vite (default `http://localhost:5173`).
 | **Masinis** | `P` / `Shift + P` | Putar pengumuman PA manual / ganti gaya PA (`Campur` · `Kondektur` · `Otomatis` · `Mati`) |
 | **Masinis** | `1` / `2` / `3` | Kabin / orbit kereta / peron berikutnya. Tekan `2` lagi untuk berganti antara kepala dan ekor |
 | **Masinis** | Seret mouse / sentuh | Menoleh atau menggeser sudut pandang kamera |
-| **Umum** | `M` | Berpindah antara mode masinis dan jelajah peron Manggarai |
+| **Umum** | `M` | Buka atau tutup peta jaringan. Klik peta kecil di kabin atau ikon peta di peron. Waktu simulasi berhenti selama peta terbuka. |
+| **Peta** | Seret / panah · roda mouse / cubit / `+` `−` | Geser dan ubah skala. Pilih stasiun untuk melihat jarak lurus. Di peron, pilih lin tujuan bila tersedia dan konfirmasi dengan **Pindah ke sini**. Saat mengemudi, perpindahan stasiun dinonaktifkan. `Home` kembali ke posisi kamu, `0` tampilkan seluruh jaringan, `Esc` batalkan konfirmasi atau tutup peta. |
+| **Umum** | `B` | Berpindah antara mode masinis dan jelajah peron |
 | **Umum** | `Esc` | Jeda atau lanjutkan permainan. Saat pengaturan terbuka, tutup pengaturan dulu. |
 | **Semua kamera** | Roda mouse, `+`, `-` atau cubit dua jari | Perbesar atau perkecil tampilan. Tombol `0` mengembalikan zoom awal |
 
@@ -156,6 +158,17 @@ Pengumuman stasiun berikutnya memakai 30 potongan suara dari [rekaman pertama](h
 ### Lin Tanjung Priuk
 
 Pilih **Lin Tanjung Priuk** atau cari **JIS**, **Priuk** atau **Priok** di pemilih stasiun. Tersedia 32 keberangkatan per arah sejauh sekitar 7,93 km. Kereta dari Jakarta Kota singgah di Kampung Bandan dan Ancol lalu melewati JIS. Dari Tanjung Priuk, kereta juga berhenti di JIS. Lihat [jadwal 168Railway](https://168railway.com/gapeka-2026/krl/tanjungpriuk) dan [catatan pemodelan](STATIONS.md#posisi-peron-dan-lintas-pelabuhan).
+
+### Lin Rangkasbitung dan Lin Tangerang
+
+Buka **Pindah stasiun** dan pilih **Rangkas** atau **Tangerang**. Di menu perjalanan, pilih arah, pasangan stasiun, dan jam keberangkatan. Untuk mencoba satu petak pendek, pilih Cicayur–Jatake atau Grogol–Pesing.
+
+| Koridor | Stasiun | Jarak simulasi | Perjalanan reguler dalam game |
+| --- | ---: | ---: | ---: |
+| Tanah Abang–Rangkasbitung | 20 | 72,84 km | 193 termasuk relasi pendek |
+| Duri–Tangerang | 11 | 19,46 km | 121 |
+
+Jarak diukur dari pusat peron ke pusat peron. Buka [catatan lintas barat](docs/west-stations.md) untuk sumber, cakupan, dan batas rekonstruksi.
 
 ### Lin Bogor
 
@@ -199,6 +212,8 @@ Hentikan rangkaian dalam jarak **±8 meter** dari penanda 8 kereta di setiap per
 
 ## Pengujian
 
+- Dengan server Vite aktif, jalankan `node scripts/west-check.mjs` untuk menguji kedua lintas barat. Jalankan `node scripts/station-review.mjs west --west` untuk menghasilkan 39 gambar di `work/stations-west`.
+
 Jalankan `npm run dev` dan buka terminal kedua di direktori proyek. Tes menggunakan Chrome terpasang dan server Vite di `http://127.0.0.1:5173`. Atur `CHROME_PATH` atau `JABODEN_URL` untuk lokasi lain.
 
 - `npm run build` memeriksa TypeScript dan membuat bundel produksi.
@@ -226,7 +241,7 @@ Jalankan `npm run dev` dan buka terminal kedua di direktori proyek. Tes mengguna
 ## 📜 Kredit & Lisensi
 
 - **Shader Senja & Optik Kamera:** Diadaptasi dari [Tokyo Platform](https://github.com/norio/tokyo-platform) oleh norio (Lisensi MIT di [public/TOKYO-PLATFORM-LICENSE.txt](public/TOKYO-PLATFORM-LICENSE.txt)).
-- **Data Peta & Lintasan:** © OpenStreetMap contributors (ODbL 1.0).
+- **Data Peta & Lintasan:** © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL 1.0). Latar peta dari [OpenFreeMap](https://openfreemap.org/) dan © [OpenMapTiles](https://openmaptiles.org/). Data turunan [jalur air, jalan dan ruang hijau](public/jabodetabek-map.json) tersedia dengan lisensi ODbL 1.0. Lihat [skrip impor](scripts/import-atlas.mjs).
 - **Audio, Tekstur Lingkungan, Jadwal & Referensi Stasiun:** Rincian sumber dan lisensi lengkap tercantum di [public/CREDITS.txt](public/CREDITS.txt) dan [STATIONS.md](STATIONS.md).
 
 ---
