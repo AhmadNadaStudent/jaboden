@@ -9,6 +9,10 @@ p.on('pageerror',e=>{errors.push(e.message);console.log(e.stack?.slice(0,450))})
 p.on('console',e=>{if(e.type()==='error'){console.log(e.text().slice(0,350));errors.push(e.text().slice(0,120))}});
 const shot=async name=>{
   await p.waitForTimeout(220);
+  if(['reverse','mobile-map','wide'].includes(name)){
+    const rect=await p.locator('#route-map').boundingBox();
+    assert.ok(rect&&Math.abs((rect.width-2)/(rect.height-2)-198/148)<.02,'Stretched map '+name);
+  }
   await p.screenshot({path:'work/loop-'+name+'.png'});
   console.log(name);
 };

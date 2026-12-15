@@ -73,9 +73,13 @@ try{
         check(announcerClips[key],key);
       }
       check(!isNambo||parallelX(stops[21].z)===5.55,'Nambo single track');
-      const {closure,crossings}=await import('/src/crossings.ts');
+      const {closure,crossings,warningGain}=await import('/src/crossings.ts');
       const {locationAt}=geometry;
       const {branchStart}=layout;
+      for(const sign of [-1,1]){
+        check(warningGain(sign*66)===0&&warningGain(sign*80)===0,'audible outside 66 m');
+        check(warningGain(sign*32)>0&&warningGain(sign*32)<1&&warningGain(0)===1,'gate sound fade');
+      }
       const gate=crossings()[0].z;
       check(crossings().length===(isNambo?5:6),'barrier count');
       for(const d of [1,-1]){
@@ -134,6 +138,24 @@ try{
     };
     const sound=trainAudio(document.createElement('button'));
     sound.setAnnouncerMode('off');
+    const {crossings}=await import('/src/crossings.ts');
+    const heard=new Set();
+    const delay=ms=>new Promise(ok=>setTimeout(ok,ms));
+    for(const gate of crossings()){
+      if(heard.has(gate.sample))continue;
+      const ride=new Driving(20,23);
+      ride.speed=13;ride.distance+=gate.z-ride.position;
+      sound.setActive(true,ride);
+      const channel=(await find(gate.sample)).node;
+      const gain=dest.get(channel).gain;
+      await delay(300);
+      if(!channel.loop||gain.value<.25)throw Error('No warning at gate '+gate.sample);
+      ride.distance+=66;sound.mix(ride);await delay(550);
+      if(gain.value>.001)throw Error('Warning still audible at 66 m '+gate.sample);
+      heard.add(gate.sample);
+      sound.setActive(false);
+    }
+    if(heard.size!==3)throw Error('Missing crossing variant');
     const pans=[];
     for(const dir of [1,-1]){
       const r=dir>0?new Driving(20,23):new Driving(23,0);
@@ -186,7 +208,7 @@ try{
     await endSequence();
     await find('ext-pondok-rajeg',before);
     sound.setActive(false);
-    return {decoded:Object.keys(seconds).length,pans,spots:2,reminders:2};
+    return {decoded:Object.keys(seconds).length,gates:heard.size,pans,spots:2,reminders:2};
   }));
   if(!process.argv.includes('--logic')){
     await p.route(/\/src\/main\.ts(\?.*)?$/,async r=>{

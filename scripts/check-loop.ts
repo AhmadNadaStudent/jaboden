@@ -1,7 +1,7 @@
 import * as network from '../src/line';
 import * as g from '../src/geometry';
 import {platforms,parallelX,layout,loopSection} from '../src/layout';
-import {northAngle} from '../src/minimap';
+import {northAngle,routeMap} from '../src/minimap';
 import {Driving} from '../src/driving';
 import {crossings,closure} from '../src/crossings';
 import {departures} from '../src/operations';
@@ -13,6 +13,26 @@ export function checkLoop(){
     const sin=Math.sin(g.azimuth),cos=Math.cos(g.azimuth);
     for(const [x,z,expected] of [[sin,-cos,0],[cos,sin,-Math.PI/2],[-sin,cos,Math.PI],[-cos,-sin,Math.PI/2]]){
       if(Math.cos(northAngle(x,z)-expected)<.99999)throw Error('Incorrect compass');
+    }
+    // Measure the actual ruler against the marker drawn on the same canvas.
+    const canvas=document.createElement('canvas');
+    canvas.width=396;canvas.height=296;
+    const ctx=canvas.getContext('2d')!,draw=routeMap(canvas);
+    const dots:number[]=[],line=ctx.lineTo.bind(ctx),arc=ctx.arc.bind(ctx);
+    let width=0;
+    ctx.lineTo=(x,y)=>{if(y===136)width=x-10;line(x,y)};
+    ctx.arc=(x,y,r,a,b,ccw)=>{
+      if(r===4.6)dots.push(Math.hypot(x-99,y-94));
+      arc(x,y,r,a,b,ccw);
+    };
+    for(const dir of [-1,1])for(const [distance,unit] of [[75,100],[250,250],[500,500],[1100,1000]]){
+      const ride=new Driving(10,10+dir);
+      ride.distance+=dir*(ride.remaining-distance);
+      dots.length=0;width=0;draw(ride,[]);
+      const offset=g.trackPoint(ride.targetZ,dir).sub(g.trackPoint(ride.position,dir));
+      const expected=Math.hypot(offset.x,offset.z);
+      if(Math.abs(width-42)>.01||!dots.some(r=>Math.abs(r*unit/width-expected)<.01))
+        throw Error('Map metres do not match track position '+dir+' '+distance);
     }
     for(const s of stops){
       const cross=loopSection(s.z);

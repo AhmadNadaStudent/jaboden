@@ -2,14 +2,22 @@ import data from './cikarang.json';
 import { isLoop, loopStart, isNambo, stops, trainLength } from './line';
 import { ease } from './layout';
 
+// Sound is local to the listener. Gate approach and tail clearance use
+// separate train distances in closure().
+export const warningRadius=66;
+export const warningGain=(distance:number)=>1-ease(Math.abs(distance),3.2,warningRadius);
+
 // Metres from Jakarta Kota along OSM relations 16877210 / 16877211.
 // Only full barriers (crossing:barrier=full), not informal footpaths.
 const shared=[34637,35755,36181,37740];
+const alarms=['crossingTetot','crossingBell','crossingTetot','crossingPulse'] as const;
 const sites=(metres:number[],origin=stops[0].z)=>metres.map((d,i)=>({
-  z:origin+d, sample:(['crossingTetot','crossingBell','crossingPulse'] as const)[i%3],
+  z:origin+d, sample:alarms[i%alarms.length],
 }));
 const main=sites([...shared,40266,50887]),branch=sites([...shared,41423]);
 const loop=sites(data.crossings,loopStart);
+// Both halves of a full loop visit the same five sites east of Bekasi.
+for(let i=0;i<5;i++)loop[loop.length-1-i].sample=loop[i].sample;
 export const crossings=()=>isLoop?loop:isNambo?branch:main;
 export const byCrossing=(z:number,radius:number)=>crossings().some(site=>Math.abs(site.z-z)<radius);
 export type Movement={front:number;dir:number;length?:number;right?:boolean;stock?:string;independent?:boolean};

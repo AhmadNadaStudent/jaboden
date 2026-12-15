@@ -39,10 +39,19 @@ ad-wifi-data.mp3 dan amb-cabin.mp3 — https://youtu.be/W5lcP20zNv0
 amb-platform.mp3 — https://youtu.be/NjALNRzhoTI
 Nomor kereta dan izin distribusi ulang rekaman video belum terverifikasi.
 
-SFX tambahan (berpapasan & palang pintu JPL)
-passby-whoosh.wav dan passby-body.wav (efek angin & deru KRL berpapasan lawan arah),
-serta 3 varian palang pintu kereta Jabodetabek siap pakai (crossing-1-tetot.wav,
-crossing-2-bell.wav, crossing-3-pulse.wav) dibuat lokal lewat work/build-sfx-polish.mjs.
+SFX berpapasan
+passby-whoosh.wav dan passby-body.wav dibuat lokal lewat work/build-sfx-polish.mjs.
+
+Palang pintu JPL
+crossing-1-tetot.wav — Daud, perlintasan Indonesia
+https://www.youtube.com/watch?v=SMv18yp55aM
+crossing-2-bell.wav — Ender Bean TV, perlintasan Jepang
+https://www.youtube.com/watch?v=PCqxD8q6GjU
+crossing-3-pulse.wav — NI-LAB JAPAN, perlintasan Jepang
+https://www.youtube.com/shorts/NEyaHBt58zw
+Klip dipotong, disaring, disamakan levelnya dan disambung untuk pemutaran
+berulang dengan scripts/prepare-crossings.py. Izin distribusi ulang rekaman
+belum terverifikasi. Variasi per lokasi adalah pilihan untuk simulasi.
 
 Pengumuman kereta (PA)
 Klip di SFX/announcer/ diekstrak dan dibersihkan secara lokal dari rekaman referensi
@@ -126,3 +135,19 @@ https://www.inka.co.id/produk/kereta-kelas-eksekutif-stainless-steel-new-generat
 https://www.kai.id/publikasi/siaran-pers/6763-kai-akan-hadirkan-rangkaian-new-generation-di-ka-gumarang-dan-tegal-bahari
 Model dan tekstur dibuat secara prosedural. Varian sarana dan jumlah kereta
 disederhanakan untuk simulasi dan dapat berbeda dari dinasan aktual.
+
+Lokomotif CC 206 dan kereta antarkota
+Dimensi lokomotif CC 206 13 48, KNKT.17.10.05.02, tabel 2
+https://knkt.go.id/Repo/Files/Laporan/Perkeretaapian/2017/KNKT.17.10.05.02.pdf#page=20
+Jarak sumbu bogie dan jarak gandar, lampiran PTDI-STTD
+https://digilib.ptdisttd.ac.id/10403/2/LAMPIRAN.pdf#page=4
+Acuan visual 168Railway untuk kabin ganda, tampak samping dan pelat CC 206 13 41
+https://168railway.com/galeri/foto/locomotive/4861
+https://168railway.com/galeri/foto/locomotive/11188
+https://168railway.com/galeri/foto/locomotive/11682
+Acuan visual 168Railway untuk ekonomi Mild Steel dan eksekutif NGSS
+https://168railway.com/galeri/foto/rolling_stock/2459
+https://168railway.com/galeri/foto/rolling_stock/2463
+https://168railway.com/galeri/foto/rolling_stock/2420
+https://168railway.com/galeri/foto/rolling_stock/2421
+Foto referensi tidak disertakan sebagai tekstur.

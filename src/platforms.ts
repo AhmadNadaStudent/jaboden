@@ -1,5 +1,8 @@
 import * as T from 'three';
 import {canvasTexture,Model,paint} from './model';
+import {pose} from './geometry';
+import {coach} from './intercityModel';
+import {coachPitch} from './intercity';
 import {loopArchitecture} from './loopScene';
 import {isLoop,gambir,stops,trainX,marker as stopMarker,type Stop} from './line';
 import {parallelX,platforms,layout,platformSide} from './layout';
@@ -12,7 +15,7 @@ import {weatherSurface,type Environment} from './surfaces';
 const cement=paint(0x908d85), bone=paint(0xe3e1d3), navy=paint(0x132944), yellow=paint(0xf0bb35);
 const grey=paint(0x636764), red=paint(0xb43a31), sill=paint(0xafa99c), steel=paint(0x566264,.56,.25);
 const glass=paint(0x384951,.32,.29), rail=paint(0xa6a69d,.5,.38);
-const orange=paint(0xd6631f), soot=paint(0x22272c);
+const soot=paint(0x22272c);
 const light=new T.MeshStandardMaterial({color:0xfffae5,emissive:0xfff4d6,emissiveIntensity:3.6});
 const translucent=new T.MeshStandardMaterial({color:0xc4ccc4,emissive:0x796f5a});
 const colors:Record<string,number>={
@@ -45,29 +48,38 @@ function stationBoard(stop:Stop){
     c.textAlign='right';c.fillText(stop.code===gambir.code?'Kereta antarkota':stop.name==='Citayam'?'Bojong Gede / Pondok Rajeg →':stops[i+1]?stops[i+1].name+' →':'Stasiun akhir',874,184,399);
   });
 }
-// A low-detail rake on a siding, batched with its station. Short sections
-// keep the sides and bogies on the diverging rail through the curve.
-function standingCars(m:Model,x:number,front:number,count:number,intercity:boolean){
-  const stripe=intercity?orange:red;
-  const skin=intercity?bone:rail;
-  const logo=plaque(intercity?'KAI':'KAI Commuter',intercity?'#eeefe5':'#a81d2b',intercity?'#273569':'white');
+// Pose each long-distance coach as a rigid body on the siding. Only the
+// batched commuter rake is bent with the platform geometry below.
+function parkedCoaches(m:Model,x:number,front:number,count:number,ng:boolean){
+  const shift=new T.Matrix4().makeTranslation(x-trainX,0,0);
+  for(let i=0;i<count;i++){
+    const car=coach(ng,i===count-1);
+    car.matrixAutoUpdate=false;
+    pose(front-(i+.5)*coachPitch,car.matrix).multiply(shift);
+    car.matrixWorldNeedsUpdate=true;
+    m.root.add(car);
+  }
+}
+
+function standingCars(m:Model,x:number,front:number,count:number){
+  const logo=plaque('KAI Commuter','#a81d2b','white');
   for(let c=0;c<count;c++){
     const center=front-10-20*c;
     for(let j=0;j<7;j++){
       const z=center+(j-3)*2.81;
       m.box(soot,[x,.035,z],[2.53,.328,2.825],2);
-      m.box(skin,[x,1.507,z],[2.837,2.73,2.825]);
+      m.box(rail,[x,1.507,z],[2.837,2.73,2.825]);
       m.box(grey,[x,2.92,z],[2.64,.179,2.825],2);
       m.box(rail,[x,3.061,z],[2.196,.136,2.825],2);
-      const entry=intercity?j===0||j===6:j%2===0;
+      const entry=j%2===0;
       for(const s of [-1,1]){
         const side=x+1.43*s;
-        m.box(stripe,[side,intercity ? 0.72:1.059,z],[.036,intercity ? 0.176:.314,2.824],2);
-        m.box(intercity?grey:red,[side,intercity ? 0.91:2.619,z],[.036,.071,2.824],2);
+        m.box(red,[side,1.059,z],[.036,.314,2.824],2);
+        m.box(red,[side,2.619,z],[.036,.071,2.824],2);
         if(entry){
           m.box(soot,[side+s*.027,1.328,z],[.051,2.135,1.257],2);
           for(const dir of [-1,1]){
-            m.box(intercity?orange:skin,[side+s*.065,1.322,z+dir*.312],[.037,2.062,.581],2);
+            m.box(rail,[side+s*.065,1.322,z+dir*.312],[.037,2.062,.581],2);
             m.box(glass,[side+s*.084,1.773,z+dir*.312],[.042,.777,.387],2);
           }
         }
@@ -88,19 +100,7 @@ function standingCars(m:Model,x:number,front:number,count:number,intercity:boole
     }
     m.box(soot,[x,1.28,center-9.924],[1.184,2.28,.35],2);
   }
-  for(const side of [-1,1]){
-    const z=side>0?front-.093:front-count*20+.093;
-    if(!intercity)continue;
-    m.box(steel,[x,1.363,z],[2.697,2.583,.088],2);
-    m.box(soot,[x,1.29,z+side*.051],[1.243,2.362,.105],2);
-    m.box(grey,[x,1.289,z+side*.118],[.913,2.196,.058],2);
-    m.box(glass,[x,1.775,z+side*.154],[.68,.723,.036],2);
-    for(const d of [-1,1]){
-      m.cylinder(red,[x+d*1.036,1.257,z+side*.118],.141,.135,[Math.PI/2,0,0]);
-      m.box(soot,[x+d*.495,-.062,z+side*.215],[.287,.199,.442],2);
-    }
-  }
-  if(!intercity)for(const s of [-1,1]){
+  for(const s of [-1,1]){
     const z=s>0?front+.162:front-count*20-.162;
     m.box(soot,[x,1.95,z],[2.78,1.737,.177],2);
     for(const d of [-1,1]){
@@ -157,15 +157,16 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
   const {rails}=layout(stop);
   if(isLoop&&rails.length>=6){
     const siding=(code==='C21'||code==='C15')&&stops.indexOf(stop)>25?rails[0]:rails.at(-1)!;
-    standingCars(m,siding,end+22,7,['C21','C15','C04','C26'].includes(code));
+    if(['C21','C15','C04','C26'].includes(code))parkedCoaches(m,siding,end+22,7,code!=='C21');
+    else standingCars(m,siding,end+22,7);
   }
-  if(kota)standingCars(m,rails[5],end+42,9,true);
-  if(n===14)standingCars(m,rails[3],end+4,8,false);
+  if(kota)parkedCoaches(m,rails[5],end+42,9,false);
+  if(n===14)standingCars(m,rails[3],end+4,8);
   if(stop.name==='Bogor'){
-    standingCars(m,rails[3],end+41,9,false);
-    standingCars(m,rails[6],end+36,8,false);
+    standingCars(m,rails[3],end+41,9);
+    standingCars(m,rails[6],end+36,8);
   }
-  if(n===21)standingCars(m,rails[1],end+28,8,false);
+  if(n===21)standingCars(m,rails[1],end+28,8);
   const access=plaque(n===11?'LRT Cikoko  ↗':n===19?'↓   Depok · Nambo · Bogor':
     n===20?'2   KA Bandara   ✈':n===15?'↗   Pintu keluar':kota?'↓   Depok · Bogor':'Keluar   ↗');
   const information=(north:boolean)=>canvasTexture(512,164,c=>{

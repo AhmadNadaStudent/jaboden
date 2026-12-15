@@ -9,7 +9,7 @@ export type Service={
 };
 type Point={at:number;arr:number;dep:number;stop:boolean};
 type Slot={id:string;end:string;dir:number;stock:Stock;length:number;points:Point[]};
-export const locoLength=16.8,coachPitch=20.92;
+export const locoLength=15.849,coachPitch=20.92;
 const south=itinerary(false),c=loopStops;
 const bogorRuns:Slot[]=[],loopRuns:Slot[]=[];
 // Two visual families, not a guarantee of a specific day's rolling stock.

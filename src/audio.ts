@@ -1,6 +1,6 @@
 import {trainLength} from './line';
 import {curvature} from './geometry';
-import {crossings,closure} from './crossings';
+import {crossings,closure,warningRadius,warningGain} from './crossings';
 import {isLoop} from './line';
 import {loopSwitches,ease,junctions,branchStart,branchClear} from './layout';
 import {adList,ads,braking,motors,samples,traction,type AdId,type Clip} from './sfx';
@@ -401,9 +401,13 @@ export function trainAudio(
     // Opposing train pass-by Doppler rush & aerodynamic nose slap using TRUE relative speed.
     // Stopped opposing trains produce ZERO high-speed rush when the player is stopped/crawling!
     const listenerZ=run.viewZ;
-    const site=crossings().find(s=>Math.abs(s.z-listenerZ)<165);
+    let nearest=warningRadius,site:ReturnType<typeof crossings>[number]|undefined;
+    for(const s of crossings()){
+      const d=Math.abs(s.z-listenerZ);
+      if(d<nearest){nearest=d;site=s}
+    }
     const audible=site?closure(site.z,run.position,run.direction,traffic)*
-      (1-ease(Math.abs(site.z-listenerZ),8,165))*(run.outside?.63:.34):0;
+      warningGain(nearest)*(run.outside?.63:.34):0;
     for(const id of ['crossingBell','crossingPulse','crossingTetot'] as const)
       if(layers.has(id)||site?.sample===id)layer(id,site?.sample===id?audible:0);
     // Opposing traffic is on the driver's left. Orbiting to the other side
@@ -502,7 +506,7 @@ export function trainAudio(
     if(playing&&enabled){
       start();
       if(!context)return;
-      if(run)for(const id of ['horn','alarm','openDoor','closeDoor','points','pedalDown','pedalUp','pedalReset','passbyWhoosh'] as const)void load(id);
+      if(run)for(const id of ['horn','alarm','openDoor','closeDoor','points','pedalDown','pedalUp','pedalReset','passbyWhoosh','crossingTetot','crossingBell','crossingPulse'] as const)void load(id);
       mix(run);
     }else if(context)void context.suspend();
   }

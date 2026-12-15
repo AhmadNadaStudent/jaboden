@@ -1,3 +1,4 @@
+import {writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
 const base=process.env.JABODEN_URL||'http://127.0.0.1:5173';
@@ -22,6 +23,17 @@ try{
         run.camera=cam;
         setMode('driving');yaw=angle;pitch=-.17;draw();
         const model=scene.children.find(o=>o.visible&&o.name.startsWith(id+' '));
+        window.trackside=(part,x,y,z,tx,ty,tz,fov)=>{
+          const transform=model.children[part].matrixWorld;
+          const point=(a,b,c)=>camera.position.clone().set(a,b,c).applyMatrix4(transform);
+          const prev=camera.fov;
+          camera.fov=fov;camera.updateProjectionMatrix();
+          camera.position.copy(point(x,y,z));camera.lookAt(point(tx,ty,tz));
+          film.draw(0,false,run.viewZ,0);
+          const image=renderer.domElement.toDataURL('image/png');
+          camera.fov=prev;camera.updateProjectionMatrix();
+          return image;
+        };
         return [model?.name,model?.children.length,liveTraffic.map(o=>o.id),express.right];
       };
       function draw() {`);
@@ -61,6 +73,10 @@ try{
     await p.waitForTimeout(220);
     await p.screenshot({path:'work/ka-'+name+'.png'});
   };
+  const preview=async(name,...view)=>{
+    const data=await p.evaluate(a=>window.trackside(...a),view);
+    await writeFile('work/ka-'+name+'.png',Buffer.from(data.split(',')[1],'base64'));
+  };
   await shot('ddt',10,37,29602,'KA 2',32000,17,-.21,1);
   await shot('ng',10,37,29602,'KA 2',32000,-40,-.76,1);
   await shot('senen',24,0,33600,'KA 316',59600,14,.24,1);
@@ -68,6 +84,13 @@ try{
   await shot('east',28,37,28860,'KA 315',70000,26,.23,1);
   await shot('ng-side',10,37,29602,'KA 2',32000,-29,1.03,2);
   await shot('mild-side',24,0,33600,'KA 316',59600,-29,-.32,2);
+  await preview('k3',1,-2.82,1.68,12.74,0,1.32,5.813,38);
+  await preview('cc-mild',0,-2.47,1.5,14.9,0,1.26,5.82,29);
+  await shot('trackside',10,37,29602,'KA 2',32000,22,-.21,2);
+  await preview('cc',0,6.08,1.04,15.5,0,1.28,3.67,26);
+  await preview('cc-low',0,6.24,.45,14.6,0,1.42,4.35,29);
+  await preview('cc-front',0,1.65,1.48,18.42,0,1.32,6.11,21);
+  await preview('k1',1,6.45,1.38,16.2,0,1.4,5.456,29);
   await load(false);
   await shot('gambir',5,0,28892,'KA 2',-3720,24,.19,1);
   for(const [from,to,time,id] of [[9,10,30720,'KA 16'],[25,24,36420,'KA 318']]){

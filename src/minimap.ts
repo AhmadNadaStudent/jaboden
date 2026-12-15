@@ -1,11 +1,24 @@
 import {Vector3} from 'three';
-import {azimuth,locationAt} from './geometry';
-import {stops,passes,isLoop} from './line';
+import {azimuth,trackPoint} from './geometry';
+import {stops,passes,isLoop,marker} from './line';
 import {crossings,type Movement} from './crossings';
 import type {Driving} from './driving';
 
 export function northAngle(dx:number,dz:number){
   return Math.PI+Math.atan2(dx,dz)+azimuth;
+}
+
+// Ruler, grid and projection share one metric transform. Hold a fixed
+// scale on open line and ease between zoom levels during the approach.
+export function mapScale(remaining:number){
+  const distance=Math.abs(remaining);
+  const zoom=(lo:number,hi:number)=>{
+    const t=Math.min(1,Math.max(0,(distance-lo)/(hi-lo)));
+    return t*t*(3-2*t);
+  };
+  const metres=(100+150*zoom(95,210)+250*zoom(310,480)+500*zoom(700,1040))/42;
+  const unit=metres<3.8?100:metres<8.4?250:metres<16.8?500:1000;
+  return {metres,unit,step:unit/metres};
 }
 
 // Same centreline and chainage as the train. +X points left in cab space.
@@ -21,11 +34,11 @@ export function routeMap(canvas:HTMLCanvasElement){
     previous=run;last=z;
     const ink='#071d41',blue='#65d6ff',gold='#ffc261';
     const ox=99,oy=94;
-    const metres= Math.max(8,Math.min(27,Math.abs(run.remaining)/47));
-    locationAt(z,center);
-    locationAt(z+dir*15,heading).sub(locationAt(z-dir*15,point));heading.y=0;heading.normalize();
+    const {metres,unit,step}=mapScale(run.remaining);
+    trackPoint(z,dir,center);
+    trackPoint(z+dir*15,dir,heading).sub(trackPoint(z-dir*15,dir,point));heading.y=0;heading.normalize();
     const project=(at:number)=>{
-      locationAt(at,point).sub(center);
+      trackPoint(at,dir,point).sub(center);
       return [ox+(point.z*heading.x-point.x*heading.z)/metres,oy-point.dot(heading)/metres] as const;
     };
     c.shadowBlur=0;
@@ -47,9 +60,15 @@ export function routeMap(canvas:HTMLCanvasElement){
     const north=northAngle(heading.x,heading.z);
     c.rotate(north);
     c.strokeStyle='#d4f1ff33';c.lineWidth=.7;
-    for(let n=-160;n<=160;n+=32){
-      c.beginPath();c.moveTo(n,-160);c.lineTo(n,160);c.moveTo(-160,n);c.lineTo(160,n);c.stroke();
+    // Anchor the grid to the survey origin, so the train moves across it.
+    const east=center.x*Math.cos(azimuth)+center.z*Math.sin(azimuth);
+    const south=center.z*Math.cos(azimuth)-center.x*Math.sin(azimuth);
+    c.beginPath();
+    for(let n=-Math.ceil(150/step)-1;n<=Math.ceil(150/step)+1;n++){
+      const x=n*step-(east%unit)/metres,y=n*step-(south%unit)/metres;
+      c.moveTo(x,-160);c.lineTo(x,160);c.moveTo(-160,y);c.lineTo(160,y);
     }
+    c.stroke();
     c.restore();
     c.save();
     c.beginPath();c.rect(0,24,198,124);c.clip();
@@ -61,8 +80,9 @@ export function routeMap(canvas:HTMLCanvasElement){
       c.strokeStyle=gold;c.lineWidth=2;c.beginPath();c.moveTo(x-5,y-2);c.lineTo(x+5,y+2);c.stroke();
     }
     for(const stop of stops){
-      if(stop.z<lo||stop.z>hi)continue;
-      const [x,y]=project(stop.z);
+      const at=marker(stop,dir);
+      if(at<lo||at>hi)continue;
+      const [x,y]=project(at);
       dot(x,y,4.6,passes(stop,dir)?ink:'#ffffff',ink);
       if(Math.hypot(x-ox,y-oy)<17||y<29||y>135)continue;
       c.font='bold 11px Bahnschrift, sans-serif';c.textAlign=x<99?'left':'right';
@@ -72,7 +92,11 @@ export function routeMap(canvas:HTMLCanvasElement){
     }
     for(const train of traffic){
       const [x,y]=project(train.front);
-      dot(x+(train.right?7:-7),y,train.stock?4.5:3.6,train.stock?'#ff8d51':gold,ink);
+      // Pin the marker to chainage, with a side tick for the adjacent line.
+      const color=train.stock?'#ff8d51':gold;
+      c.beginPath();c.moveTo(x,y);c.lineTo(x+(train.right?8:-8),y);
+      c.lineWidth=2.3;c.strokeStyle=color;c.stroke();
+      dot(x,y,train.stock?4.5:3.6,color,ink);
     }
     dot(ox,oy,13,'#2e94ff88','#9cdbff60');
     c.beginPath();c.moveTo(ox,oy-11);c.lineTo(ox+7,oy+7);c.lineTo(ox,oy+4);c.lineTo(ox-7,oy+7);c.closePath();
@@ -81,8 +105,19 @@ export function routeMap(canvas:HTMLCanvasElement){
     c.shadowColor='#00132b';c.shadowBlur=5;
     c.font='bold 12px Bahnschrift, sans-serif';c.textAlign='left';c.fillStyle=blue;c.fillText(run.target.code,9,16);
     c.fillStyle='white';c.fillText(run.target.name,42,16,146);
-    c.strokeStyle='#fff';c.lineWidth=1.3;c.beginPath();c.moveTo(10,133);c.lineTo(10,136);c.lineTo(10+250/metres,136);c.lineTo(10+250/metres,133);c.stroke();
-    c.font='11px Bahnschrift, sans-serif';c.fillText('250 m',10,129);
+    c.save();
+    c.shadowBlur=0;c.lineCap='butt';c.beginPath();
+    c.moveTo(10,136);c.lineTo(10+step,136);
+    for(const f of [0,.5,1]){
+      const x=10+step*f;
+      c.moveTo(x,f===.5?133:131);c.lineTo(x,138);
+    }
+    c.strokeStyle=ink;c.lineWidth=4;c.stroke();
+    c.strokeStyle='white';c.lineWidth=1.8;c.stroke();
+    const label=unit===1000?'1 km':unit+' m';
+    c.textAlign='center';c.font='bold 12px Bahnschrift, sans-serif';
+    c.lineWidth=3;c.strokeStyle=ink;c.strokeText(label,10+step/2,127);c.fillText(label,10+step/2,127);
+    c.restore();
     c.textAlign='center';c.fillText('N',179,139);
     c.save();c.translate(179,117);c.rotate(north);
     c.beginPath();c.moveTo(0,-9);c.lineTo(4,6);c.lineTo(0,3);c.lineTo(-4,6);c.closePath();c.fillStyle=gold;c.fill();c.restore();

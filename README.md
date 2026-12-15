@@ -63,7 +63,7 @@ Kedua rekaman menampilkan perjalanan menuju Jayakarta dari kamera luar dan kabin
 - **Sistem Audio Kereta, Ambience Hidup & Announcer KRL Jabodetabek Autentik**:
   - **Menu Pengaturan Terpadu & Mixer 5 Kanal:** Kontrol volume `Master`, `SFX Kereta`, `Environment`, `Announcer PA`, dan `Iklan KRL`, pemilihan gaya PA, serta pengaturan gerakan kereta dalam satu menu HUD ringkas (tersimpan otomatis di browser).
   - **PA Announcer KRL (4 Mode):** `Campur` (template jernih + mic PA kondektur), `Kondektur` (tipikal suara mic PA), `Otomatis` (pengumuman dwibahasa ID/EN jernih + jingle KRL), dan `Mati`, dilengkapi lima spot audio. Mode Campur dan Kondektur juga memutar imbauan barang bawaan, kebersihan dan emisi bila masih cukup waktu sebelum tiba.
-  - **Audio Traksi, Ambience & Kabin:** Suara motor mengikuti tabel `MOTOR_P1/P2/B1/B2`, roda lintas kecepatan, gesekan flens tikungan, benturan wesel, **efek Doppler & hempasan angin KRL berpapasan sesuai kecepatan relatif asli**, klakson 2 nada, pintu pneumatik, melodi **Westminster KAI** utuh 16 nada + suasana peron & senja kota *gapless*, **SFX mekanis deadman pedal**, serta 3 varian aset **SFX palang pintu JPL Jabodetabek** siap pakai (`tet-tot`, lonceng mekanis, dan sirine elektronik).
+  - **Audio Traksi, Ambience & Kabin:** Suara motor mengikuti tabel `MOTOR_P1/P2/B1/B2`, roda lintas kecepatan, gesekan flens tikungan, benturan wesel, **efek Doppler & hempasan angin KRL berpapasan sesuai kecepatan relatif asli**, klakson 2 nada, pintu pneumatik, melodi **Westminster KAI** utuh 16 nada + suasana peron & senja kota *gapless*, **SFX mekanis deadman pedal**, serta tiga rekaman palang pintu. Suara palang memudar hingga senyap pada jarak 66 m. Rekaman utama berasal dari Indonesia, dua variasi dari Jepang. Sumber dan status izin ada di [kredit audio](public/CREDITS.txt).
   - **Akustik Kamera Adaptif:** Suara PA, iklan, mesin, dan kabin otomatis berubah antara sudut pandang dalam kabin (`1`), luar rangkaian (`2`), dan peron stasiun berikutnya (`3`).
 - **Jelajah peron dan siklus waktu** memakai pencahayaan HDR dari pagi hingga malam, bayangan kontak, berkas cahaya matahari (*sun shafts*), *bloom*, dan dukungan kontrol desktop maupun layar sentuh.
 
@@ -129,6 +129,14 @@ Rute Bogor dan Nambo dapat dipilih tanpa memuat ulang halaman. Percabangan selat
 
 ### Berpapasan dengan kereta jarak jauh
 
+![CC 206 dengan kereta eksekutif NGSS pada lintas empat jalur](docs/media/cc206.png)
+
+Model dua kabin memakai nomor [CC 206 13 41, Depo Induk YK](https://168railway.com/galeri/foto/locomotive/11682). Panjang 15,849 m, lebar 2,743 m, dan tinggi 3,695 m dari kepala rel mengikuti [tabel 2 KNKT untuk CC 206 13 48](https://knkt.go.id/Repo/Files/Laporan/Perkeretaapian/2017/KNKT.17.10.05.02.pdf#page=20). Bentuk kaca, ceruk hidung, posisi komponen dan detail bogie ditaksir dari foto. Kamera pengujian di tepi jalur digunakan untuk cuplikan ini.
+
+| [Ekonomi K3 Mild Steel](https://168railway.com/galeri/foto/rolling_stock/2459) | [Eksekutif K1 Stainless Steel New Generation](https://168railway.com/galeri/foto/rolling_stock/2421) |
+| --- | --- |
+| ![Pintu oranye dan jendela K3](docs/media/ekonomi-k3.png) | ![Panel magenta dan layar tujuan K1](docs/media/eksekutif-k1.png) |
+
 Mode masinis menampilkan KA dari arah berlawanan mengikuti 144 perjalanan reguler pada [GAPEKA Jawa 2026](https://djka.kemenhub.go.id/uploads/202611/KP%20DJKA%20116%20TAHUN%202026%20GAPEKA%20JAWA.pdf). KA Gambir melintasi Manggarai dan Matraman, sedangkan KA Pasar Senen melintasi Kramat dan Pondok Jati. Keduanya melewati Jatinegara, Bekasi, Tambun dan Cikarang. Pada petak empat jalur, lihat juga sisi kanan. Titik jingga di peta menandai KA jarak jauh.
 
 Untuk mencoba, pilih Lin Cikarang dari Buaran menuju Klender pukul 08.32 atau Pondok Jati menuju Kramat pukul 10.07 WIB. Masuk ke mode masinis dan lihat kereta yang mendekat. Waktu di antara stasiun diinterpolasi. Penempatan wesel, model Mild Steel dan NGSS2 serta susunan sembilan atau sebelas kereta di belakang lokomotif merupakan pendekatan untuk simulasi. Perpindahan antarlintas di Manggarai dan Jatinegara dimodelkan per petak.
@@ -140,7 +148,7 @@ Buka pemilih perjalanan lalu pilih **Lin Cikarang · Loop Line**. Gunakan **Via 
 - Satu putaran mengikuti sekitar **92,18 km** geometri [OSM](https://www.openstreetmap.org/relation/15094545). Ada 26 stasiun berbeda. Pasar Senen hanya melayani arah Kemayoran dalam pola ini.
 - Ada 79 pasangan perjalanan dari [GAPEKA Jawa 2026](https://djka.kemenhub.go.id/uploads/202611/KP%20DJKA%20116%20TAHUN%202026%20GAPEKA%20JAWA.pdf), termasuk 11 putaran penuh dari Cikarang. Waktu perhentian tanpa angka menit diestimasi berdasarkan jarak. Ini bukan jadwal langsung. Lihat juga [jadwal Cikarang di 168Railway](https://www.168railway.com/gapeka-2026/krl/stasiun/cikarang).
 - Palang muncul di 26 titik sepanjang putaran, termasuk kunjungan ulang ke perlintasan ruas timur. Posisi sinyal, wesel, tinggi rel, lingkungan, waktu palang dan tata bangunan merupakan pendekatan. [Catatan per stasiun](STATIONS.md#perbandingan-lin-cikarang) merinci sumber dan perbedaan.
-- Peta masinis mengikuti arah jalan kereta. Panah kuning menunjukkan utara, garis kuning melintang menunjukkan perlintasan. Geser tuas tenaga dan rem atau gunakan tombol dan pintasan yang tersedia.
+- Peta masinis mengikuti arah jalan kereta. Skala berubah saat mendekati penanda berhenti. Panjang penggaris di kiri bawah sama dengan satu sisi kotak kisi, dari 100 m hingga 1 km. Panah kuning menunjukkan utara, garis kuning melintang menunjukkan perlintasan. Geser tuas tenaga dan rem atau gunakan tombol dan pintasan yang tersedia.
 - Lintas ini masih memakai rangkaian delapan kereta yang sama. Pengumuman di stasiun tanpa rekaman nama memakai bunyi tanda serta rekaman pintu.
 
 ### Lin Bogor
@@ -189,8 +197,9 @@ Jalankan `npm run dev` dan buka terminal kedua di direktori proyek. Tes mengguna
 
 - `npm run build` memeriksa TypeScript dan membuat bundel produksi.
 - `npm test -- --logic` memeriksa kedua arah, jadwal, penanda berhenti, pintu, posisi matahari, batas dinding, dan Web Audio.
+- `node scripts/stock-check.mjs` mengukur panjang, lebar, tinggi dan lebar kaca CC 206 pada dua ketinggian. Hasil render depan, samping, dan serong serta K1, K3 dan kereta pembangkit disimpan di `work/stock-*.png`.
 - `node scripts/intercity-check.mjs` memeriksa waktu lintas Bekasi, sambungan jalur KA jarak jauh, waktu bebas palang dan dua pertemuan dari menu perjalanan.
-- `node scripts/loop-check.mjs` memeriksa geometri, kompas, palang, pintu, kendali, dan pemberhentian kedua arah Cikarang.
+- `node scripts/loop-check.mjs` memeriksa geometri, kompas, skala peta pada kedua arah, palang, pintu, kendali, dan pemberhentian kedua arah Cikarang.
 - `npm test` juga menguji antarmuka di desktop dan ponsel.
 - `node scripts/touch-check.mjs` menguji analog, zoom, kamera ekor, perpindahan rute tanpa muat ulang, dan tampilan simpang lewat emulasi sentuh Chrome.
 - `npm test -- --all-stations` menambahkan kunjungan ke setiap peron dan menyimpan screenshot di `work/`.
