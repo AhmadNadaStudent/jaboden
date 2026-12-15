@@ -136,7 +136,7 @@ export function platformDetails(m: Model) {
   });
   for (let z = 32.5; z >= -61; z -= 7) {
     for (const side of [-1, 1]) {
-      const px = side * .9;
+      const px = side * (Math.abs(z+26.4)<5||Math.abs(z+47.8)<5?1.67:.9);
       for (const y of [.72, 2.54, 3.12, 4.17, 5.76]) {
         m.box(iron, [px, y, z], [.375, .046, .375]);
       }
@@ -292,8 +292,8 @@ export function trackside(m: Model) {
   for (let i = 0; i < 32; i++) {
     const z = -106 + i*5.5;
     if (i%3!==1) {
-      const treeX = 14.85+roll()*2;
-      const treeTop = -1.798 + roll()*1.56;
+      const treeX = 31.85+roll()*2;
+      const treeTop = -6.798 + roll()*1.56;
       m.box(bronze, [treeX, treeTop-4.2, z], [.27, 7.6, .29], 0);
       for (let j = 0; j < 10; j++) {
         const leaves=foliage[Math.floor(roll()*foliage.length)];

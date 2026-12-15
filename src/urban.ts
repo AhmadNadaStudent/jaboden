@@ -101,7 +101,7 @@ function palm(m:Model,x:number,y:number,z:number,rand:()=>number){
 }
 
 function district(m:Model) {
-  for (const [x,z,w,height] of [[39,-53,13,17],[60,-35,16,21],[34,23,9,11],[-41,-37,11,15],[-36,8,14,8]]){
+  for (const [x,z,w,height] of [[39,-53,13,17],[60,-35,16,21],[34,23,9,11],[-65,-37,11,15],[-64,8,14,8]]){
     m.box(cement,[x,height*.5-5,z],[w,height+10,14],2);
     m.box(trim,[x,height+.24,z],[w+.42,.48,14.58],2);
     m.box(cement,[x-2,height+1.06,z],[4.83,2.12,6.25],2);
@@ -194,6 +194,6 @@ export function neighborhood(m:Model,env:Environment) {
     m.box(trim,[13.071,2.685,z],[.51,.077,.612]);
     m.beam(dark,[13.35,2.923,z],[17,2.31,z+3.683],.023,.023,0);
   }
-  for(const [x,y,z] of [[14,3.58,6],[14.63,1.256,22.7],[13,3.21,-19],[14.16,3.87,46],[14,2.754,-67],[-29,3.72,-33],[-29,2,9]])
+  for(const [x,y,z] of [[14,3.58,6],[14.63,1.256,22.7],[13,3.21,-19],[14.16,3.87,46],[14,2.754,-67],[-45,3.72,-33],[-45,2,9]])
     palm(m,x,y,z,roll);
 }

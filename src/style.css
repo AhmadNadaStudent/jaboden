@@ -592,3 +592,17 @@ dialog li { margin-bottom: .85rem; }
   #cab-hud .service-strip {top:4.79rem}
   #cab-hud #pedal-alert:not([hidden]) {top:7.1rem}
 }
+#routes.priuk #stops li {min-height:2rem;margin-bottom:0}
+#routes.priuk #stops li:not(:last-child)::after {left:1.14rem;top:72%;height:56%}
+@media (min-height:660px) {
+  #routes.priuk #stops {max-height:12rem}
+}
+.location.priuk .line-mark,#routes.priuk #stops b {background:#b32873}
+.location.priuk .line-mark span {color:#a02064}
+#routes.priuk #stops li::after,#stations #line-filters button[data-filter=T]:not([data-filter=all])::before {background:#ff82bd}
+#station-list button[data-line=T] {--rail:#b32873}
+.location.priuk strong {max-width:44vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:460px){
+  #line-filters {display:grid;grid-template-columns:1fr 1fr}
+  #line-filters[hidden] {display:none}
+}

@@ -2,10 +2,10 @@ import {itinerary,type Stop} from './line';
 
 type Entry={id:string;stop:Stop;note?:string;disabled?:boolean};
 const directory:Entry[]=[];
-for(const [prefix,branch] of [['b',false],['n',true],['c','cikarang']] as const){
+for(const [prefix,branch] of [['b',false],['n',true],['c','cikarang'],['p','priuk']] as const){
   for(const [i,stop] of itinerary(branch).entries()){
     if(branch===true&&i<=20||branch==='cikarang'&&i>25)continue;
-    const note=branch===true?'Nambo':stop.name==='Manggarai'?(branch==='cikarang'?'Lin Cikarang':'Lin Bogor'):
+    const note=branch==='priuk'?(i===3?'Ke Jakarta Kota':'Lin Tanjung Priuk'):branch===true?'Nambo':stop.name==='Manggarai'?(branch==='cikarang'?'Lin Cikarang':'Lin Bogor'):
       stop.code==='C04'?'Ke Kemayoran':stop.name==='Citayam'?'Cabang Nambo':'';
     directory.push({id:prefix+i,stop,note});
   }
@@ -24,7 +24,7 @@ export function stationPicker(){
     list.replaceChildren();
     for(const {stop,id,note,disabled} of entries){
       if(filter!=='all'&&filter!==stop.code[0])continue;
-      if(key&&!(stop.code+stop.name).toLowerCase().replaceAll(' ','').includes(key))continue;
+      if(key&&!(stop.code+stop.name).toLowerCase().replaceAll(' ','').replace('priuk','priok').concat(stop.code==='TP04'?'jis':'').includes(key.replace('priuk','priok')))continue;
       const row=document.createElement('button');
       row.type='button';row.dataset.value=id;row.dataset.line=stop.code[0];
       row.disabled=!!disabled;

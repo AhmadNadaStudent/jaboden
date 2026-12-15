@@ -1,5 +1,5 @@
 import table from './timetable-intercity.json';
-import {gambir,isLoop,itinerary,loopStops,trainX,trainLength} from './line';
+import {gambir,isPriuk,isLoop,itinerary,loopStops,trainX,trainLength} from './line';
 import {loopSection,parallelX,islandPitch,ease} from './layout';
 
 export type Stock='NGSS2'|'Mild Steel';
@@ -80,7 +80,7 @@ export function intercityX(z:number,dir:number){
   }
   const s=loopSection(z);
   const radial=(side:number)=>{
-    const lanes=side<0?s.rightTracks:s.leftTracks;
+    const lanes=side<0?s.runningRight:s.runningLeft;
     const k=dir===-side?1:0;
     if(!lanes.length)return x;
     const lane=lanes[k]??lanes[0];
@@ -100,18 +100,30 @@ export function intercityX(z:number,dir:number){
 }
 
 export function intercityTraffic(seconds:number,dir:number,focus:number,commuters:Service[]=[]){
+  if(isPriuk)return [];
   const out:Service[]=[];
   for(const slot of isLoop?loopRuns:bogorRuns){
-    if(slot.dir===dir)continue;
+    if(slot.dir===dir&&!isLoop)continue;
     const front=position(slot,seconds);
     if(front===undefined)continue;
     const center=front-slot.dir*slot.length/2;
-    if(Math.abs(center-focus)>580)continue;
+    // Stream as soon as either end is in range. A long consist can
+    // already have its leading cab in view when its centre is still far away.
+    if(Math.abs(center-focus)>580+slot.length/2)continue;
     const lateral=intercityX(front,slot.dir);
     const independent=Math.abs(lateral-(slot.dir>0?trainX:parallelX(front)))>3.3;
+    // Allow overtaking only when the entire consist is on the separate
+    // northern pair, clear of the two shared throats.
+    if(slot.dir===dir){
+      const tail=front-slot.dir*slot.length;
+      const lo=Math.min(front,tail),hi=Math.max(front,tail);
+      if(!independent||!((lo>c[5].z-190&&hi<c[11].z+74)||
+        (lo>c[26].z-181&&hi<c[32].z+75)))continue;
+    }
     // Interpolated passing times can overlap on the shared line. Don't
     // draw a second train through a consist already occupying its path.
     const conflict=(other:Service)=>{
+      if(other.dir!==slot.dir)return false;
       const lead=(other.front-front)*slot.dir;
       const length=other.length??trainLength;
       if(lead>length+12||lead< -slot.length-12)return false;

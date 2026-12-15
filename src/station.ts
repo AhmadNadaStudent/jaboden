@@ -9,7 +9,7 @@ import { series205 } from './series205';
 import { neighborhood } from './urban';
 import { amenities } from './amenities';
 import { track, joint, secondX, trackMaterial } from './track';
-import {northPlatform} from './platforms';
+import {interchange,manggaraiSidings,trainHall} from './manggarai';
 import { trainX } from './driving';
 
 const colors = {
@@ -64,11 +64,11 @@ function tileDeck(model: Model, x: number) {
     floor.position.set(px, 0, pz);
     floor.receiveShadow = true;
     model.root.add(floor);
-    model.box(colors.concrete, [px, -.47, pz], [w, .86, l]);
+    model.box(colors.concrete, [px, -1.234, pz], [w, 2.38, l]);
   }
   const farEnd = zMid - length / 2;
   const nearEnd = zMid + length / 2;
-  if (x === 0) {
+  {
     const left = stairwell.x - stairwell.width / 2;
     const right = stairwell.x + stairwell.width / 2;
     floorPiece(platform.left, left, farEnd, nearEnd);
@@ -79,8 +79,6 @@ function tileDeck(model: Model, x: number) {
       endOfFloor = z + stairwell.length / 2;
     }
     floorPiece(left, right, endOfFloor, nearEnd);
-  } else {
-    floorPiece(platform.left, platform.right, farEnd, nearEnd);
   }
   for (const side of [-1, 1]) {
     const edge = x + side * (width / 2 - .11);
@@ -109,6 +107,7 @@ function tileDeck(model: Model, x: number) {
 }
 
 
+const balustrade=new T.MeshStandardMaterial({color:0x8db7c3,roughness:.2,transparent:true,opacity:.46,depthWrite:false});
 const skylight = new T.MeshStandardMaterial({ color:0xb7c7c8,emissive:0x978f7a,roughness:.42 });
 function canopy(model: Model, x: number, main: boolean) {
   const minZ = -162;
@@ -117,28 +116,36 @@ function canopy(model: Model, x: number, main: boolean) {
   const eave = 6.0;
   const ridge = 7.38;
   const roofLength = Math.hypot(halfSpan, ridge - eave);
-  for (const side of [-1, 1]) {
-    const tilt = -side * Math.atan2(ridge - eave, halfSpan);
-    const inset=main ? 0.86:.54;
-    const height=(off:number)=>ridge-(ridge-eave)*off/halfSpan;
-    const center=(halfSpan+inset)/2;
-    model.box(colors.roof,[x+side*center,height(center),(minZ+maxZ)/2],[roofLength*(1-inset/halfSpan),.17,maxZ-minZ+2],3,[0,0,tilt]);
-    model.box(skylight,[x+side*inset/2,height(inset/2),(minZ+maxZ)/2],[roofLength*inset/halfSpan+.05,.094,maxZ-minZ+2],2,[0,0,tilt]);
-    for(let z=minZ;z<maxZ;z+=1.75)model.box(colors.steel,[x+side*inset/2,height(inset/2)-.078,z],[inset+.09,.107,.064],2,[0,0,tilt]);
-    model.box(colors.steel, [x + side * halfSpan, eave - .06, (minZ + maxZ) / 2], [.18, .28, maxZ - minZ + 2]);
-  }
-  for (const offset of [-3.8, -2.55, -1.27, 0, 1.27, 2.55, 3.8]) {
-    const height = ridge - Math.abs(offset) / halfSpan * (ridge - eave) - .2;
-    model.box(colors.steel, [x + offset, height, (minZ + maxZ) / 2], [.15, .16, maxZ - minZ + 2]);
+  for(const [a,b] of [[minZ,-116],[16,maxZ]]){
+    for (const side of [-1, 1]) {
+      const tilt = -side * Math.atan2(ridge - eave, halfSpan);
+      const inset=main ? 0.86:.54;
+      const height=(off:number)=>ridge-(ridge-eave)*off/halfSpan;
+      const center=(halfSpan+inset)/2;
+      model.box(colors.roof,[x+side*center,height(center),(a+b)/2],[roofLength*(1-inset/halfSpan),.17,b-a+2],3,[0,0,tilt]);
+      model.box(skylight,[x+side*inset/2,height(inset/2),(a+b)/2],[roofLength*inset/halfSpan+.05,.094,b-a+2],2,[0,0,tilt]);
+      for(let z=a;z<b;z+=1.75)model.box(colors.steel,[x+side*inset/2,height(inset/2)-.078,z],[inset+.09,.107,.064],2,[0,0,tilt]);
+      model.box(colors.steel, [x + side * halfSpan, eave - .06, (a+b)/2], [.18, .28, b - a + 2]);
+    }
+    for (const offset of [-3.8, -2.55, -1.27, 0, 1.27, 2.55, 3.8]) {
+      const height = ridge - Math.abs(offset) / halfSpan * (ridge - eave) - .2;
+      model.box(colors.steel, [x + offset, height, (a+b)/2], [.15, .16, b - a + 2]);
+    }
   }
   for (let z = maxZ - 4.5; z >= minZ; z -= 7) {
     for (const side of [-1, 1]) {
-      const px = x + side * .9;
-      model.box(colors.darkConcrete, [px, .35, z], [.48, .7, .48]);
-      model.box(colors.post, [px, 3.15, z], [.32, 6.25, .32]);
-      model.beam(colors.post, [px, 4.2, z], [x + side * 3.73, 6.16, z], .15, .18);
-      model.beam(colors.post, [x + side * halfSpan, eave, z], [x, ridge, z], .17, .18);
-      if (!main) model.box(colors.lamp, [x + side * 2.45, 4.54, z - 1.65], [.12, .06, 2.71], 0);
+      const hall=z>=-116&&z<=16;
+      const offset=stairwell.centers.some(center=>Math.abs(z-center)<5)?1.67:.9;
+      const px=x+side*offset;
+      const top=hall?8.97:6.82;
+      model.cylinder(colors.concrete,[px,.27,z],.5,.54);
+      model.cylinder(colors.white,[px,top/2,z],.326,top);
+      model.beam(colors.white,[px,4.2,z],[x+side*3.73,hall?8.43:6.16,z],.21,.2);
+      if(hall){
+        model.beam(colors.white,[px,6.12,z],[x,9.19,z],.16,.18);
+        model.box(colors.post,[px,9,z],[.38,.24,.43]);
+      }else model.beam(colors.post,[x+side*halfSpan,eave,z],[x,ridge,z],.17,.18);
+      if (!main||z<-61||z>33) model.box(colors.lamp, [x + side * 2.45, 4.54, z - 1.65], [.12, .06, 2.71], 0);
       for (let i = 0; i < 4; i++) {
         const offset = i * halfSpan / 4;
         const step = halfSpan / 4;
@@ -152,7 +159,7 @@ function canopy(model: Model, x: number, main: boolean) {
 
 function overheadSign(first: number, second: number, destination: string) {
   return canvasTexture(1280, 254, (ctx) => {
-    ctx.fillStyle = '#182734';
+    ctx.fillStyle = '#123768';
     ctx.fillRect(0, 0, 1280, 254);
     ctx.fillStyle = '#f2c94f';
     ctx.fillRect(0, 245, 1280, 9);
@@ -169,11 +176,15 @@ function overheadSign(first: number, second: number, destination: string) {
     ctx.fillStyle = '#fff2d6';
     ctx.font = 'bold 43px sans-serif';
     ctx.fillText('B', 225, 86);
-    ctx.font = 'bold 55px sans-serif';
-    ctx.fillText(destination, 292, 92);
+    ctx.fillStyle = '#ffcd4a';
+    ctx.font = 'bold 58px sans-serif';
+    ctx.fillText(destination,292,92,770);
     ctx.fillStyle = '#decb9c';
     ctx.font = '30px sans-serif';
-    ctx.fillText('Commuter Line Bogor', 295, 146);
+    if(first>=11){
+      ctx.fillStyle='#ffcd4a';ctx.font='bold 53px sans-serif';
+      ctx.fillText('Nambo, Bogor',295,163);
+    }else ctx.fillText('Commuter Line Bogor',295,146);
     ctx.fillStyle = '#a7a199';
     ctx.fillRect(190, 25, 2, 170);
     ctx.fillRect(1090, 25, 2, 170);
@@ -181,11 +192,11 @@ function overheadSign(first: number, second: number, destination: string) {
 }
 
 function addSigns(model: Model, x: number, first: number, destination: string) {
-  const direction = overheadSign(first, first + 1, destination);
-  const reverse = overheadSign(first + 1, first, destination);
-  for (const z of [12.5, -23, -53]) {
-    const signX = x + (first === 11 ? 2.13 : 0);
-    const span = first === 11 ? 3.38 : 5.2;
+  const direction = overheadSign(first + 1, first, destination);
+  const reverse = overheadSign(first, first + 1, destination);
+  for (const z of [48,12.5,-23,-53,-94,-139]) {
+    const signX = x + (first === 11&&z===12.5?2.13:0);
+    const span = signX!==x ? 3.38 : 5.2;
     model.box(colors.dark, [signX, 3.67, z], [span, span / 5, .15]);
     for (const side of [-1, 1]) model.box(colors.steel, [signX + side * span * .36, 4.99, z], [.055, 2.05, .055]);
     model.sign(direction, [signX, 3.67, z + .082], [span, span / 5]);
@@ -222,24 +233,27 @@ function addSigns(model: Model, x: number, first: number, destination: string) {
   }
 }
 
-function stairs(model: Model, z: number) {
-  const { x, width, length } = stairwell;
-  model.box(colors.darkConcrete, [x, -2.94, z - 3.99], [width, .18, 1.02]);
-  for (let step = 0; step < 18; step++) {
-    const y = -.152 * (step + 1);
-    const zz = z + length / 2 - .444 * (step + .5);
-    model.box(colors.tileTrim, [x, y - .095, zz], [width, .19, .444]);
-    model.box(colors.coping, [x, y + .004, zz + .17], [width - .18, .021, .055]);
+function stairs(model: Model, z: number, center:number) {
+  const {width,length}=stairwell;
+  const x=center+stairwell.x;
+  for (let step=0;step<36;step++) {
+    const y=-5.96*(step+1)/36;
+    const zz=z+length/2-.25*(step+.5);
+    model.box(colors.tileTrim,[x,y-.095,zz],[width,.19,.25]);
+    model.box(colors.coping,[x,y+.004,zz+.09],[width-.18,.021,.055]);
   }
   for (const side of [-1, 1]) {
     const railX = x + side * width / 2;
-    model.box(colors.concrete, [railX, -1.16, z], [.24, 3.89, length]);
+    model.box(colors.concrete,[railX,-1.34,z],[.185,2.94,length]);
+    model.box(balustrade,[railX,.52,z],[.041,.82,length],2);
+    model.beam(colors.stainless,[railX,.97,z+4.5],[railX,-4.99,z-4.5],.081,.081);
+    model.beam(colors.concrete,[railX,-.14,z+4.5],[railX,-6.1,z-4.5],.14,.26);
     model.box(colors.stainless, [railX, .94, z], [.12, .075, length + .18]);
-    for (let rz = -4.5; rz <= 4.5; rz += .75) model.box(colors.stainless, [railX, .77, z + rz], [.047, .35, .047]);
+    for (let rz = -4.5; rz <= 4.5; rz += .75) model.box(colors.stainless, [railX, .51, z + rz], [.047, .91, .047]);
   }
   model.box(colors.post, [x, .51, z - length / 2], [width, .10, .075]);
   model.box(colors.stainless, [x, .95, z - length / 2], [width, .075, .075]);
-  preventWalkingThrough(x, z, width + .22, length + .13);
+  if(center===0)preventWalkingThrough(x, z, width + .22, length + .13);
 }
 
 function addClock(model: Model) {
@@ -345,31 +359,37 @@ export function createStation(lowPower: boolean, environment: Environment) {
   }
 
   const model = new Model();
-  model.box(colors.darkConcrete, [-6.5, -4.2, -14], [37.5, 2.2, 260]);
-  for (const center of [0, -16.7]) {
-    tileDeck(model, center);
-    canopy(model, center, center === 0);
+  const opposite=trainX+secondX;
+  for (const center of [0,opposite]) {
+    tileDeck(model,center);
+    canopy(model,center,center===0);
+    for(const z of stairwell.centers)stairs(model,z,center);
   }
-  for (const x of [-22.25,-11.15,-5.55,trainX,secondX]) track(model,x,-244,joint);
-  // Continuous upper deck below the tracks, including both approaches.
-  model.box(colors.concrete,[-3.95,-1.76,-64],[42.81,1.31,360],2);
-  for(const x of [-20,-8,5,14])model.box(colors.darkConcrete,[x,-2.74,-64],[1.34,1.67,360],2);
-  for(let z=-233;z<112;z+=18)for(const x of [-18,-3,11]){
-    model.box(colors.concrete,[x,-7.35,z],[1.97,10.6,2.17]);
-    model.box(colors.concrete,[x,-3.28,z],[13.55,1.46,2.41]);
+  trainHall(model,lowPower);
+  for(const x of [trainX,secondX])track(model,x,-244,joint);
+  manggaraiSidings(model,-244,joint);
+  // Fill between the four track beds, leaving the real stair slots open.
+  for(const [a,b] of [[-8.2,-3.86],[3.86,opposite-3.86],[opposite+3.86,23.55]]){
+    model.box(colors.concrete,[(a+b)/2,-1.76,-64],[b-a,1.31,360]);
+  }
+  for(const [a,b] of [[-244,-167],[65,116]]){
+    model.box(colors.concrete,[opposite/2,-1.76,(a+b)/2],[31.75,1.31,b-a]);
   }
   for (let z = -244; z < joint; z += 18) {
     waysideLamp(model,z+9,z+9);
-    catenary(model, z, -25.25, secondX+7.35);
+    if(z<-116||z>16)catenary(model,z,-8.2,23.55);
+    else for(const x of [-trainX,trainX,secondX,opposite+trainX]){
+      model.box(colors.steel,[x,7.65,z],[.062,2.98,.067]);
+      model.box(colors.steel,[x,6.18,z],[1.28,.055,.06]);
+    }
   }
-  for (const x of [-25.22, secondX+7.35]) {
+  for (const x of [-8.2,23.55]) {
     model.box(colors.concrete, [x, -.44, -64], [.24, 1.46, 360]);
     for(const y of [.34,.71])model.box(colors.post, [x, y, -64], [.063,.054,360]);
     for(let z=-244;z<joint;z+=3)model.box(colors.post,[x,.41,z],[.07,.72,.078]);
   }
-  addSigns(model, 0, 11, 'Depok · Bogor · Nambo');
-  addSigns(model, -16.7, 9, 'Jakarta Kota');
-  for (const z of stairwell.centers) stairs(model, z);
+  addSigns(model, 0, 11, 'Depok, Citayam');
+  addSigns(model, opposite, 9, 'Jakarta Kota');
   furniture(model);
   addClock(model);
   platformDetails(model);
@@ -378,13 +398,18 @@ export function createStation(lowPower: boolean, environment: Environment) {
   const east=new Model();
   neighborhood(east,environment);
   const row=east.finish();
-  row.position.x=5;
-  model.root.add(row,northPlatform(lowPower,environment));
+  row.position.set(18,-5,0);
+  model.root.add(row);
   for (const z of [18.5, -9.5, -37.5]) preventWalkingThrough(0, z, 2.13, .52);
   const {train,place,setDoors,reflect} = series205(environment,lowPower);
   scene.add(train);
-  addNeighborhood(model, random(187));
+  const district=new Model();
+  addNeighborhood(district,random(187));
+  const city=district.finish();
+  city.position.y=-5;
+  model.root.add(city);
   const precinct=model.finish();
+  const showManggarai=interchange(precinct,environment,lowPower,train);
   scene.add(precinct);
-  return { scene, sun, hemi, train, place, setDoors, reflect, precinct };
+  return { scene, sun, hemi, train, place, setDoors, reflect, showManggarai };
 }

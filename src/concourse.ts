@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {canvasTexture, Model, paint, random} from './model';
-import {isLoop,stops, marker, trainX, type Stop} from './line';
+import {isPriuk,isLoop,stops, marker, trainX, type Stop} from './line';
 import {weatherSurface, type Environment} from './surfaces';
 import {binLabels, drinks} from './amenities';
 import {passengers} from './commuters';
@@ -100,15 +100,15 @@ function diagram(stop:Stop){
     c.fillStyle='#f2f0e8';c.fillRect(0,0,512,720);
     c.fillStyle='#162d45';c.fillRect(0,0,512,81);c.fillRect(0,653,512,67);
     c.fillStyle='#fff';c.font='bold 36px Arial';c.fillText('Peta perjalanan',28,53);
-    c.font='bold 25px Arial';c.fillText(isLoop?'Lin Cikarang   /   Loop Line':'Lin Bogor    /    Jakarta Kota – '+stops.at(-1)!.name,23,695,465);
-    c.fillStyle=isLoop?'#1675b6':'#b62637';c.fillRect(110,109,9,519);
+    c.font='bold 25px Arial';c.fillText(isPriuk?'Lin Tanjung Priuk':isLoop?'Lin Cikarang   /   Loop Line':'Lin Bogor    /    Jakarta Kota – '+stops.at(-1)!.name,23,695,465);
+    c.fillStyle=isPriuk?'#b32873':isLoop?'#1675b6':'#b62637';c.fillRect(110,109,9,519);
     const list=isLoop?stops.slice(0,26):stops;
     list.forEach((s,i)=>{
       const y=100+i*520/(list.length-1),here=stop.code===s.code;
       if(here){c.fillStyle='#f3c455';c.fillRect(125,y-14,364,28)}
       c.fillStyle='#142841';c.font=(here?'bold ':'')+'23px Arial';c.fillText(s.name,139,y+8);
       c.font='bold 19px Arial';c.fillText(s.code,35,y+7);
-      c.fillStyle=here?'#ebad22':isLoop?'#146fab':'#91222c';c.beginPath();c.arc(114,y,here?12:7,0,pi*2);c.fill();
+      c.fillStyle=here?'#ebad22':isPriuk?'#b32873':isLoop?'#146fab':'#91222c';c.beginPath();c.arc(114,y,here?12:7,0,pi*2);c.fill();
       if(i===(isLoop?13:7)){c.fillStyle='#1877a3';c.fillRect(283,y-3,229,7)}
     });
   });
@@ -135,14 +135,15 @@ const posters=['Kota Tua','Ruang Kota','Rimbun','Kopi Sore','Senja'].map((title,
 export function destination(stop:Stop,side:number,label:string){
   const gmr=stop.code==='B06';
   const towardCity=side<0&&stop.code!=='B01'&&!(stop.code==='B21'&&label.includes('4'))&&!(stop.code==='B20'&&label.includes('3'));
-  const end=isLoop?loopDestination(stop,side>0):gmr?'Kereta antarkota':towardCity?'Jakarta Kota':stop===stops.at(-1)?'Peron kedatangan':stop.z>=stops[20].z?stops.at(-1)!.name:stop.code==='B21'?'Bogor • Nambo':'Depok • '+stops.at(-1)!.name;
+  const express=stop.code==='C21'&&/^[1-4]/.test(label);
+  const end=isPriuk?(stop.code==='TP01'||!towardCity&&stop.code!=='TP05'?'Tanjung Priuk':'Jakarta Kota'):express?'KA Jarak Jauh':isLoop?loopDestination(stop,side>0):gmr?'Kereta antarkota':towardCity?'Jakarta Kota':stop===stops.at(-1)?'Peron kedatangan':stop.z>=stops[20].z?stops.at(-1)!.name:stop.code==='B21'?'Bogor • Nambo':'Depok • '+stops.at(-1)!.name;
   return canvasTexture(768,186,c=>{
     c.fillStyle='#13273e';c.fillRect(0,0,768,186);
     c.fillStyle='#f6c455';c.font='bold 74px Arial';c.textAlign='center';c.fillText(label,112,105,194);
     c.font='bold 23px Arial';c.fillText('JALUR',112,145);
     c.fillStyle='#94a0a8';c.fillRect(227,31,2,126);
     c.fillStyle='#fff7e8';c.font='bold 57px Arial';c.textAlign='left';c.fillText(end,260,89,483);
-    c.fillStyle='#c6d5d8';c.font='27px Arial';c.fillText(isLoop?'Commuter Line   /   Lin Cikarang':gmr?'Keberangkatan':'Commuter Line   /   Lin Bogor',263,142,476);
+    c.fillStyle='#c6d5d8';c.font='27px Arial';c.fillText(express?'Kereta Api Indonesia':isPriuk?'Commuter Line   /   Lin Tanjung Priuk':isLoop?'Commuter Line   /   Lin Cikarang':gmr?'Keberangkatan':'Commuter Line   /   Lin Bogor',263,142,476);
   });
 }
 function mapCase(m:Model,x:number,z:number,map:T.Texture,ad:T.Texture){
@@ -244,7 +245,7 @@ const clockWarning=canvasTexture(448,100,c=>{
   c.fillStyle='#eee';c.font='32px Arial';c.fillText('Exit',345,69);
 });
 export function concourse(m:Model,stop:Stop,compact:boolean){
-  const n=isLoop?30+Number(stop.code.slice(1)):Number(stop.code.slice(1)),map=diagram(stop),crowd=passengers(m);
+  const n=isPriuk?60+Number(stop.code.slice(2)):isLoop?30+Number(stop.code.slice(1)):Number(stop.code.slice(1)),map=diagram(stop),crowd=passengers(m);
   const art=posters[n===1?0:n<=8?1:n===17||n===18?2:n>=19?4:3];
   const randomize=random(1859+n*761);
   const walk=(x:number,z:number,f:number,staff=false)=>{

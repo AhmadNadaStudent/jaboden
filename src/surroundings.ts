@@ -22,7 +22,7 @@ export function addNeighborhood(model: Model, roll: Roll) {
   for (const side of [-1, 1]) {
     for (let row = 0; row < 6; row++) {
       for (let column = 0; column < 22; column++) {
-        const x = side * (13 + row * 13 + roll() * 4) - (side < 0 ? 17 : 0);
+        const x = side * (42 + row * 13 + roll() * 4);
         const z = -158 + column * 10.1 + roll() * 3.4;
         const width = 4 + roll() * 4;
         const depth = 5.9 + roll() * 3;
@@ -55,7 +55,7 @@ export function addNeighborhood(model: Model, roll: Roll) {
   }
   for (let i = 0; i < 35; i++) {
     const rawX = (roll() - .51) * 410;
-    const x = Math.sign(rawX || 1)*Math.max(32,Math.abs(rawX));
+    const x = Math.sign(rawX || 1)*Math.max(55,Math.abs(rawX));
     const z = -145 - roll() * 130;
     const width = 8 + roll() * 18;
     const height = 10 + Math.pow(roll(), 2.4) * 63;

@@ -1,11 +1,13 @@
 import bogor from './alignment.json';
 import nambo from './nambo.json';
 
+import priuk from './priuk.json';
 import cikarang from './cikarang.json';
 
-export type LineChoice=boolean|'cikarang';
+export type LineChoice=boolean|'cikarang'|'priuk';
+export let isPriuk=false;
 export let isLoop=false;
-export const currentLine=():LineChoice=>isLoop?'cikarang':isNambo;
+export const currentLine=():LineChoice=>isPriuk?'priuk':isLoop?'cikarang':isNambo;
 export let isNambo=new URLSearchParams(location.search).get('line')==='nambo';
 export const alignmentFor=(branch:boolean)=>branch?nambo:bogor;
 const data=bogor;
@@ -52,15 +54,26 @@ const loopCodes=[26,25,24,23,22,21,20,19,18,17,16,15,14,13,12,11,10,9,8,7,6,5,4,
 export const loopStart=2000;
 // Projection of the Cipinang depot onto the outbound and returning tracks.
 export const depotSites=[{z:loopStart+30464,side:-1},{z:loopStart+61718,side:1}];
+// OSM stop_position nodes mark opposite ends of each trunk platform.
+// Average the two chainages measured from Cikarang. The stop object is
+// 52.5 m ahead of the midpoint between the two in-game cab markers.
+function loopStationAt(i:number){
+  const km=cikarang.chainage,last=km.length-1;
+  if(i<=11||i>=26)return (km[i]+km[last]-km[last-i])/2+52.5;
+  // Kemayoran and Gang Sentiong have a crossing beyond the platform.
+  return km[i]-([21,23].includes(i)?72:0);
+}
 export const loopStops:Stop[]=cikarang.names.map((name,i)=>({
   name, code:'C'+String(loopCodes[i]).padStart(2,'0'),
-  // OSM stop positions at Kemayoran, Gang Sentiong and eastbound Bekasi
-  // are close to the level crossings. Keep the platform on the near side.
-  z:loopStart+cikarang.chainage[i]-([21,23].includes(i)?72:i===32?32:0),
+  z:loopStart+loopStationAt(i),
   color:[0x237299,0x346483,0x466d72,0x315d8a,0xaa4737][loopCodes[i]%5],
 }));
-export const passes=(stop:Stop,dir:number)=>stop.code==='C04'&&dir>0;
+export const priukStops:Stop[]=priuk.names.map((name,i)=>({
+  name,code:'TP0'+(i+1),z:loopStart+priuk.chainage[i],color:[0x405773,0x365567,0x588c70,0x4e6774,0x487261][i],
+}));
+export const passes=(stop:Stop,dir:number)=>dir>0&&(stop.code==='C04'||stop.code==='TP04');
 export function itinerary(branch:LineChoice):Stop[]{
+  if(branch==='priuk')return priukStops;
   if(branch==='cikarang')return loopStops;
   const km=(i:number)=>(branch?nambo:bogor).chainage[i]-data.chainage[manggarai]+noseZ;
   return common.concat(branch?[
@@ -79,9 +92,10 @@ const subscribers=new Set<()=>void>();
 export function onLineChange(refresh:()=>void){subscribers.add(refresh)}
 export function selectLine(branch:LineChoice){
   if(branch===currentLine())return;
+  isPriuk=branch==='priuk';
   isLoop=branch==='cikarang';
   isNambo=branch===true;
-  stops=isLoop?loopStops:isNambo?spurLine:mainLine;
+  stops=isPriuk?priukStops:isLoop?loopStops:isNambo?spurLine:mainLine;
   terminus=stops.length-1;
   subscribers.forEach(refresh=>refresh());
 }

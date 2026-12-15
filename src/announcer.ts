@@ -45,7 +45,7 @@ function buildSteps(
     (mode === 'mixed' && (kind === 'doorOpen' || kind === 'doorClose'));
 
   // Only use recorded clips. Never splice a Bogor station into a loop PA.
-  if(code.startsWith('C')){
+  if(code.startsWith('C')||code.startsWith('TP')){
     if(kind==='doorClose')return [{clip:useKondektur?doorClosePool[variant%doorClosePool.length]:'chime-station'}];
     if(kind==='doorOpen'&&useKondektur)return [{clip:opts.side==='left'?'kon-door-open-left':'kon-door-open-right'}];
     return kind==='approach'?[{clip:opts.isTerminus?'chime-terminus':'chime-station'}]:[];
@@ -257,6 +257,18 @@ export function createAnnouncer() {
       return;
     }
     const id=isLoop?(run.target.code==='C13'?'B09':run.target.code):run.next>=20?'ext-'+run.target.name.toLowerCase().replaceAll(' ','-'):run.target.code;
+    if(isLoop&&kind==='next'){
+      const code=run.target.code;
+      const east=(run.next>=26)===(run.direction>0);
+      const best='next-'+code+(east?'-east':'-west');
+      const other='next-'+code+(east?'-west':'-east');
+      const clip=announcerClips[best]?best:other;
+      // The recording at the Cikarang end specifically says "stasiun akhir".
+      if(announcerClips[clip]&&(code!=='C26'||run.next===run.end)){
+        void playSequence([{clip,gain:.96}]);
+        return;
+      }
+    }
     const steps = buildSteps(kind, mode, id, {
       isTerminus: run.next === run.end,
       side: run.doorSide > 0 ? 'left' : 'right',

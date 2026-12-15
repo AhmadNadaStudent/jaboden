@@ -3,11 +3,14 @@ import {stops, marker, gambir} from './line';
 import data from './timetable.json';
 import namboData from './timetable-nambo.json';
 import {branchStart} from './layout';
+import workings from './traffic-cikarang.json';
+import priukData from './timetable-priuk.json';
 import loopData from './timetable-cikarang.json';
-import {isLoop,currentLine,isNambo} from './line';
+import {isPriuk,isLoop,currentLine,isNambo} from './line';
 type Trip={id:string;start:number;end:string;dir:number;times:number[];dwell:Record<number,number|undefined>;pass?:number};
-
-
+// Short workings via Manggarai are separate from the linked full loops.
+// Do not add their mirrored NPC projections to the departure picker.
+const loopChoices:Trip[]=[...loopData,...workings.filter(t=>Number(t.id)<5500)];
 
 export function clockLabel(seconds:number){
   const time=Math.floor(seconds/60)%1440;
@@ -15,10 +18,11 @@ export function clockLabel(seconds:number){
 }
 export function departures(from:number,to:number,branch=currentLine()){
   const dir=Math.sign(to-from);
-  return (branch==='cikarang'?loopData:branch?namboData:data).flatMap(t=>{
+  if(branch==='priuk'&&dir>0&&(from===3||to===3))return [];
+  return (branch==='priuk'?priukData:branch==='cikarang'?loopChoices:branch?namboData:data).flatMap(t=>{
     const i=(from-t.start)*dir,j=(to-t.start)*dir;
     if(dir!==t.dir||i<0||j>=t.times.length)return [];
-    return [{id:t.id,time:t.times[i]*60,end:t.end}];
+    return [{id:t.id,time:Math.round(t.times[i]*60),end:t.end}];
   }).sort((a,b)=>a.time-b.time);
 }
 
@@ -36,14 +40,15 @@ export function servicePosition(t:Trip,seconds:number){
     if(clock>end)continue;
     const start=times[i-1]*60, interval=end-start;
     const metres=Math.abs(at(i)-at(i-1));
-    const minimum=metres*3.6/(isLoop?90:lineLimit);
+    const minimum=metres*3.6/speedLimit((at(i)+at(i-1))*.5,t.dir,t.id);
     // 55xx services run through Pasar Senen. Use its published pass time
     // without a stop or a braking ramp at the platform.
-    if(isLoop&&t.dir===1){
-      const pass=t.times[22-t.start]*60;
-      const mid=marker(stops[22],1);
-      if(t.start+i===22)return at(i-1)+(mid-at(i-1))*(clock-start)/(pass-start);
-      if(t.start+i===23)return mid+(at(i)-mid)*(clock-pass)/(end-pass);
+    if((isLoop||isPriuk)&&t.dir===1){
+      const index=isPriuk?3:22;
+      const pass=t.times[index-t.start]*60;
+      const mid=marker(stops[index],1);
+      if(t.start+i===index)return at(i-1)+(mid-at(i-1))*(clock-start)/(pass-start);
+      if(t.start+i===index+1)return mid+(at(i)-mid)*(clock-pass)/(end-pass);
     }
     const passTime=(t.pass??0)*60;
     const freeTime=passTime>start&&passTime<end?
@@ -76,16 +81,37 @@ export function servicePosition(t:Trip,seconds:number){
   return at(n-1);
 }
 
+// JNG–CKR is one physical railway visited twice along the loop. Project
+// each short working onto the corresponding stations on the other leg,
+// preserving actual departure times rather than copying train frequencies.
+const loopTraffic:Trip[]=[];
+for(const trip of workings as Trip[]){
+  loopTraffic.push(trip);
+  const indices=trip.times.map((_,i)=>i).filter(i=>{
+    const station=trip.start+trip.dir*i;
+    return station<=11||station>=26;
+  });
+  if(indices.length<2)continue;
+  const first=indices[0],last=indices.at(-1)!;
+  const dwell:Trip['dwell']={};
+  for(const i of indices)if(trip.dwell[i])dwell[i-first]=trip.dwell[i];
+  loopTraffic.push({...trip,start:37-(trip.start+first*trip.dir),dir:-trip.dir,
+    times:trip.times.slice(first,last+1),dwell});
+}
+
 export function approaching(seconds:number,dir:number,viewZ:number){
   const traffic:Service[]=[];
-  for(const trip of isLoop?loopData:isNambo?namboData:data){
+  for(const trip of isPriuk?priukData:isLoop?loopTraffic:isNambo?namboData:data){
     if(trip.dir===dir)continue;
     const front=servicePosition(trip,seconds);
     if(front===undefined)continue;
     const center=front-79*trip.dir;
     // Avoid head-on encounters when the player runs off timetable.
     if(isNambo&&center>branchStart-210&&!(center>stops[22].z-93&&center<stops[22].z-5))continue;
-    if(Math.abs(center-viewZ)<530)traffic.push({id:trip.id,end:trip.end,front,dir:trip.dir});
+    if(Math.abs(center-viewZ)>=580+79)continue;
+    // A truncated projection may dwell alongside its connecting service.
+    if(isLoop&&traffic.some(t=>Math.abs(t.front-front)<169))continue;
+    traffic.push({id:trip.id,end:trip.end,front,dir:trip.dir});
   }
   traffic.push(...intercityTraffic(seconds,dir,viewZ,traffic));
   return traffic;
@@ -94,8 +120,23 @@ export function approaching(seconds:number,dir:number,viewZ:number){
 // GAPEKA Jawa 2026, Commuter Line Bogor. 0 at a terminus is the
 // end of service, not a speed restriction on the preceding section.
 export const lineLimit=80;
-// Section maxima from DJKA 5505/5506, before local operating restrictions.
-export const speedLimit=(z:number)=>isLoop?
-  z<stops[11].z||z>=stops[26].z?90:z<stops[13].z?60:z<stops[16].z?70:
-  z<stops[17].z?80:z<stops[19].z?50:70
-  :isNambo&&z>=stops[20].z+175?70:lineLimit;
+// KP DJKA 116/2026, service pairs 5505/5506 and 6001/6002.
+// Each row is the speed OUT of its station. Opposite tracks can differ,
+// notably the eastbound exit from Bekasi on both projections of the DDT.
+export function speedLimit(z:number,dir=1,service=''){
+  if(isPriuk)return 40;
+  if(!isLoop){
+    if(!isNambo)return lineLimit;
+    const citayam=marker(stops[20],dir);
+    return (dir>0?z>=citayam:z>citayam)?70:lineLimit;
+  }
+  const at=(i:number)=>marker(stops[i],dir);
+  if(dir>0?z>=at(32)&&z<at(33):z<=at(5)&&z>at(4))return 60;
+  const before=(i:number)=>dir>0?z<at(i):z<=at(i);
+  if(before(11)||!before(26))return service==='5002'&&dir===(before(11)?-1:1)?95:90;
+  if(before(13))return 60;
+  if(before(16))return 70;
+  if(before(17))return 80;
+  if(before(19))return 50;
+  return 70;
+}

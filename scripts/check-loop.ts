@@ -4,11 +4,49 @@ import {platforms,parallelX,layout,loopSection} from '../src/layout';
 import {northAngle,routeMap} from '../src/minimap';
 import {Driving} from '../src/driving';
 import {crossings,closure} from '../src/crossings';
-import {departures} from '../src/operations';
+import {intercityX} from '../src/intercity';
+import {departures,speedLimit,approaching} from '../src/operations';
 
 export function checkLoop(){
+    network.selectLine(false);
+    for(const dir of [-1,1])if(speedLimit((network.stops[0].z+network.stops[1].z)/2,dir)!==80)throw Error('JAKK–JAY');
+    network.selectLine(true);
+    for(const dir of [-1,1]){
+      const z=network.marker(network.stops[20],dir);
+      if(speedLimit(z-1,dir)!==80||speedLimit(z+1,dir)!==70)throw Error('Citayam boundary');
+    }
     network.selectLine('cikarang');
     const {stops}=network;
+    const fast=new Driving(13,0,4*3600+10*60);
+    fast.distance=stops[10].z-network.noseZ;
+    if(fast.service!=='5002'||fast.limit!==95)throw Error('KA 5002 at Klender');
+    fast.distance=(stops[5].z+stops[4].z)/2-network.noseZ;
+    if(Number(fast.limit)!==60)throw Error('KA 5002 at Bekasi');
+    for(let i=0;i<37;i++){
+      const z=(stops[i].z+stops[i+1].z)/2;
+      for(const dir of [-1,1]){
+        const expected=i===4&&dir<0||i===32&&dir>0?60:i<11||i>=26?90:i<13?60:i<16?70:i<17?80:i<19?50:70;
+        if(speedLimit(z,dir)!==expected)throw Error('Taspat '+i+' '+dir);
+      }
+    }
+    for(let i=0;i<=11;i++){
+      const distance=stops[i].z-stops[0].z;
+      if(Math.abs(stops[37].z-stops[37-i].z-distance)>.01)throw Error('Unpaired platform '+stops[i].name);
+    }
+    for(const i of [5,32]){
+      const b=stops[i],{rails,numbers}=layout(b),east=i===5?-1:1;
+      for(const dir of [-1,1]){
+        const x=intercityX(b.z,dir);
+        const number=numbers[rails.findIndex(v=>Math.abs(x-v)<.01)];
+        if(![2,3].includes(number))throw Error('Bekasi intercity lane '+number);
+      }
+      const after=(b.z+stops[i+east].z)*.5;
+      if(speedLimit(after,east)!==60||speedLimit(after,-east)!==90)throw Error('Bekasi exit limit');
+      if(speedLimit(b.z-east*600,east,'5002')!==95)throw Error('KA 5002');
+      let meetings=0;
+      for(let t=17*3600;t<18*3600;t+=15)if(approaching(t,east,b.z).some(r=>!r.stock))meetings++;
+      if(!meetings)throw Error('Missing Bekasi peak traffic');
+    }
     // Actual north in the scene after rotation from the East/South survey.
     const sin=Math.sin(g.azimuth),cos=Math.cos(g.azimuth);
     for(const [x,z,expected] of [[sin,-cos,0],[cos,sin,-Math.PI/2],[-sin,cos,Math.PI],[-cos,-sin,Math.PI/2]]){

@@ -233,7 +233,7 @@ try{
     if(process.argv.includes('--all-stations')){
       await p.locator('#visit').click();
       const options=await p.locator('#station-list button').evaluateAll(items=>items.map(e=>[e.dataset.value,e.querySelector('span').textContent]));
-      assert.equal(options.length,53);
+      assert.equal(options.length,58);
       await p.keyboard.press('Escape');
       for(const [value,label] of options){
         await visit(value);

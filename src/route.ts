@@ -3,11 +3,12 @@ import { Model, paint, random } from './model';
 import { catenary, foliage } from './details';
 import { rooftop, airUnit, panes } from './urban';
 import {loopScenery} from './loopScene';
-import { isLoop,stops, onLineChange, isNambo, terminus, type Stop, gambir, northJoin, noseZ, trainX } from './line';
-import { centre, joint, trackSpan, secondX, track, viaduct, limitsAt } from './track';
+import { isPriuk,isLoop,stops, onLineChange, isNambo, terminus, type Stop, gambir, northJoin, noseZ, trainX } from './line';
+import { joint, trackSpan, secondX, track, viaduct, limitsAt } from './track';
 
 import {byCrossing} from './crossings';
 import {parallelX, yards, pairedRanges, branchStart, inFork} from './layout';
+import {manggaraiSidings} from './manggarai';
 import {stationEnd,finishPlatforms} from './platforms';
 import type {Environment} from './surfaces';
 import {yardTracks} from './junction';
@@ -42,7 +43,7 @@ function alongLine(m: Model, z: number, rand: () => number, station:boolean, gro
   for(const side of [-1,1]) {
     if(otherLead){
       if(side!==(isNambo?-1:1))continue;
-    }else if(!isLoop&&world>branchStart-40&&world<branchStart+578&&side===(isNambo?-1:1))continue;
+    }else if(!isLoop&&!isPriuk&&world>branchStart-40&&world<branchStart+578&&side===(isNambo?-1:1))continue;
     if (side<0 && z>-366 && z<220) continue;
     const nominal = (side < 0 ? -9.25-rand()*7 : 21+rand()*6) + side*margin + (station ? side*4.3 : 0);
     const width = 6+rand()*5;
@@ -148,7 +149,7 @@ export function createRun(env?:Environment,compact=false) {
       const rand=random(392+slot*491+(ground?123:0));
       const m=new Model();
       const middle=z0+span*.5;
-      m.box(wood,[6,ground?-2.5:-10.7,middle],[220,1,span+24],0);
+      m.box(wood,[6,ground?-2.5:local?-15.78:-10.7,middle],[220,1,span+24],0);
       viaduct(m,z0,z0+span,false,ground,at);
       const first=kota?Math.max(z0,stops[0].z-179):z0;
       const last=Math.min(z0+span,end-at+z0);
@@ -157,7 +158,7 @@ export function createRun(env?:Environment,compact=false) {
         const a=Math.max(first,low-at+z0),b=Math.min(last,high-at+z0);
         if(b>a)track(m,secondX,a,b,yard||isNambo&&special||wideIsland?parallelX:undefined);
       }
-      if(local)for(const x of [-22.25,-11.15,-5.55])track(m,x,z0,z0+span);
+      if(local)manggaraiSidings(m,z0,z0+span);
       for(let z=z0;z<z0+span;z+=18) {
         if(kota&&z<stops[0].z-176||at+z-z0>end)continue;
         const world=at+z-z0;
@@ -179,17 +180,15 @@ export function createRun(env?:Environment,compact=false) {
           }else if(yard){
             const last=yard.name==='Bogor'?56:yard.name==='Nambo'?38:yard===stops[20]?18:yard===stops[19]?30:yard===stops[18]?28:21;
             catenary(m,z,yard===gambir?-5.5:yard===stops[12]?-11.6:yard===stops[18]||yard===stops[20]||yard===stops[23]?-2.33:1.2,last);
-          }else if(wideIsland)catenary(m,z,limitsAt(world)[0],limitsAt(world)[1]);
+          }else if(local||wideIsland)catenary(m,z,limitsAt(world)[0],limitsAt(world)[1]);
           else if(station&&z>station.z-167&&z<station.z+63)catenary(m,z,-2.13,17.48);
           else catenary(m,z,trainX-2.34,Math.max(trainX+2.34,parallelX(world)+2.34));
         }
-        if(local)catenary(m,z,centre(-22.25,z)-2.4,centre(-5.55,z)+2.4,
-          centre(-22.25,z+18)-2.4,centre(-5.55,z+18)+2.4);
       }
       for(let z=z0;z<z0+span;z+=9) {
         const world=at+z-z0;
         if(byCrossing(world,13))continue;
-        if(!kota&&!isPark&&(!green||rand()<.27))alongLine(m,z,rand,Boolean(station||yard),ground,yard?13:0,at+z-z0);
+        if(!kota&&!isPark&&(!green||rand()<.27))alongLine(m,z,rand,Boolean(station||yard),ground,local?23:yard?13:0,at+z-z0);
         if(kota||isPark||yard===stops[19]||yard===stops[12]||yard===stops[18]){
           // Low cover behind retaining walls and the western edge of the park.
           const broad=isPark||kota;
@@ -314,10 +313,10 @@ export function createRun(env?:Environment,compact=false) {
     leads.set(branch,group);
     return group;
   }
-  const loop=loopScenery(alongLine);
+  const loop=loopScenery(alongLine),port=loopScenery(alongLine);
   let current=NaN;
   onLineChange(()=>{
-    all=isLoop?stops:[...stops.filter(s=>s.z!==noseZ),gambir];
+    all=isLoop||isPriuk?stops:[...stops.filter(s=>s.z!==noseZ),gambir];
     current=NaN;
   });
   function update(z:number) {
@@ -332,7 +331,8 @@ export function createRun(env?:Environment,compact=false) {
       active.add(group);
       root.add(group);
     }
-    if(isLoop)loop(root,focus);
+    if(isPriuk)port(root,focus);
+    else if(isLoop)loop(root,focus);
     else {
       for(let at=joint;at<=focus+486;at+=span){
         if(at+span>=focus-486)show(section(at));
@@ -344,6 +344,7 @@ export function createRun(env?:Environment,compact=false) {
       if(focus>=-760&&focus<=720)show(mriPoints);
     }
     for(const stop of all) {
+      if(stop.code==='C13')continue; // Rendered with B09 as one station.
       if(stop.z<focus-748||stop.z>focus+824)continue;
       let station=stops3D.get(stop);
       if(!station) {

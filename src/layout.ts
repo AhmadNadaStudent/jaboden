@@ -1,14 +1,14 @@
-import {isLoop,loopStops,onLineChange,isNambo, stops, gambir, trainX, type Stop} from './line';
+import {isPriuk,priukStops,isLoop,loopStops,onLineChange,isNambo, stops, gambir, trainX, type Stop} from './line';
 
 export const doubleTrack = trainX+4.25;
 export const islandPitch = 8.7;
 export const yards=[stops[0],gambir,stops[12],stops[18],stops[19],stops[20],stops[23]];
-onLineChange(()=>{yards[yards.length-1]=stops[23]});
+onLineChange(()=>{if(!isPriuk&&!isLoop)yards[yards.length-1]=stops[23]});
 // Cross-sections are ordered from the driver's right towards the left.
 // The outbound rail stays on the map alignment. Other tracks fan out.
 export function layout(stop:Stop){
   const x=trainX, p=islandPitch, pair=4.25;
-  if(stop.code.startsWith('C'))return loopLayout(stop);
+  if(profiles[stop.code])return loopLayout(stop);
   if(stop.name==='Bogor'){
     const rails=Array.from({length:8},(_,i)=>x+Math.floor(i/2)*(p+pair)+(i%2)*pair);
     return {rails,numbers:[8,7,6,5,4,3,2,1],sides:true};
@@ -29,7 +29,7 @@ export function layout(stop:Stop){
 export function platforms(stop:Stop) {
   const {rails,numbers,sides}=layout(stop);
   const p:{x:number;side:number;island:boolean;label:string}[]=[];
-  const edges=stop.code.startsWith('C')?profiles[stop.code].edges:stop.name==='Nambo'?'r':undefined;
+  const edges=profiles[stop.code]?profiles[stop.code].edges:stop.name==='Nambo'?'r':undefined;
   if(sides||edges?.includes('r'))p.push({x:rails[0]-4.35,side:1,island:false,label:String(numbers[0])});
   for(let i=1;i<rails.length;i++)if(rails[i]-rails[i-1]>7){
     p.push({x:(rails[i-1]+rails[i])/2,side:-1,island:true,label:numbers[i]+'   |   '+numbers[i-1]});
@@ -52,7 +52,7 @@ export function crossingOffset(z:number){
   const m=Math.max(0,z-branchStart);
   return 4.25*(m<16?m*m/32:m-8)/50;
 }
-export const inFork=(z:number)=>!isLoop&&z>=branchStart-15&&z<branchStart+347;
+export const inFork=(z:number)=>!isPriuk&&!isLoop&&z>=branchStart-15&&z<branchStart+347;
 function pairs(){return isNambo?[
   [-Infinity,branchStart],
   [stops[22].z-315,stops[22].z+207],
@@ -60,7 +60,7 @@ function pairs(){return isNambo?[
 export let pairedRanges=pairs();
 onLineChange(()=>{pairedRanges=pairs()});
 export function parallelX(z:number){
-  if(isLoop)return loopSection(z).other;
+  if(isLoop||isPriuk)return loopSection(z).other;
   if(isNambo&&z>stops[20].z+110){
     const separation=Math.max(0,1-crossingOffset(z)/4.25)
       +ease(z-stops[22].z,-315,-170)*(1-ease(z-stops[22].z,75,207));
@@ -113,9 +113,11 @@ function section(count:number,pair:number,islands:number[],edges=''):Profile{
 const side=section(2,0,[],'rl'),island=section(2,0,[0]);
 const hub=section(8,2,[0,2,4,6]),ddt=section(4,2,[2]);
 const profiles:Record<string,Profile>={
-  C26:hub,C25:side,C24:island,C23:section(4,1,[0,2]),C22:island,C21:hub,
+  TP01:section(11,3,[0,2,4,6,8],'l'),TP02:side,TP03:side,
+  TP04:section(2,0,[],'l'),TP05:section(8,5,[0,2,4,6]),
+  C26:hub,C25:side,C24:island,C23:section(4,1,[0,2]),C22:island,C21:section(8,4,[0,2,4,6]),
   C20:ddt,C19:section(6,3,[2,4]),C18:ddt,C17:ddt,C16:ddt,C15:hub,
-  C14:island,C13:hub,C12:side,C11:side,C10:section(6,2,[0,2,4],'r'),
+  C14:island,C13:section(8,2,[1,3,5]),C12:side,C11:side,C10:section(6,2,[0,2,4],'r'),
   C09:section(5,2,[0,2],'l'),C08:section(3,1,[1],'r'),C07:section(6,2,[1,3]),
   C06:section(4,1,[1],'r'),C05:section(4,1,[0,2],'rl'),C04:section(6,2,[1,3],'rl'),
   C03:side,C02:side,C01:side,
@@ -128,20 +130,22 @@ function loopLayout(stop:Stop){
   if(flip)positions.reverse();
   const center=positions[flip?count-2-pair:pair];
   const rails=positions.map(n=>trainX+(n-center)*(flip?-1:1));
-  const numbers=positions.map((_,i)=>flip?count-i:i+1);
+  const numbers=positions.map((_,i)=>stop.code==='TP02'?8-i:flip||isPriuk?count-i:i+1);
   return {rails,numbers,sides:false};
 }
-export const loopYards=loopStops.map((stop,index)=>{
+function yard(stop:Stop,index:number){
   const {rails}=loopLayout(stop);
   const p=rails.indexOf(trainX);
   const {edges}=profiles[stop.code];
   const gaps=(xs:number[])=>xs.slice(1).map((x,i)=>Math.abs(x-xs[i]));
   return {stop,index,pitch:rails[p+1]-trainX,edges,
     right:gaps(rails.slice(0,p+1).reverse()),left:gaps(rails.slice(p+1))};
-});
+}
+export const loopYards=loopStops.map(yard),priukYards=priukStops.map(yard);
+export const priukSwitches=priukYards.flatMap(({stop,right,left})=>right.length+left.length?[stop.z-314,stop.z+210]:[]);
 export const loopSwitches=loopYards.flatMap(({stop,right,left})=>right.length+left.length?[stop.z-314,stop.z+210]:[]);
 export function loopSection(z:number){
-  const station=loopYards.find(s=>z>=s.stop.z-389&&z<=s.stop.z+280);
+  const station=(isPriuk?priukYards:loopYards).find(s=>z>=s.stop.z-389&&z<=s.stop.z+280);
   const d=station?z-station.stop.z:Infinity;
   const width=ease(d,-382,-184)*(1-ease(d,74,273));
   const other=doubleTrack+((station?.pitch??4.25)-4.25)*width;
@@ -149,7 +153,10 @@ export function loopSection(z:number){
     const gaps=station?.[side]??[],xs:number[]=[];
     let x=start;
     for(let j=0;j<Math.max(gaps.length,through?2:0);j++){
-      const scale=ease(d,-379+27*j,-269+24*j)*(1-ease(d,164-j*24,269-j*26));
+      // Keep all tracks parallel alongside the entire platform, even
+      // for the outermost roads in Jakarta Kota's eleven-track fan.
+      const step=isPriuk?j*.48:j;
+      const scale=ease(d,-379+27*step,-269+24*step)*(1-ease(d,164-step*24,269-step*26));
       const base=through&&j<2?4.25:0;
       const gap=base+((gaps[j]??0)-base)*scale;
       if(gap>.001)xs.push(x+=sign*gap);
@@ -157,10 +164,36 @@ export function loopSection(z:number){
     return xs;
   }
   // The intercity pair is north of the KRL pair on the eastern trunk.
-  const rightTracks=rails('right',trainX,-1,z>=loopStops[5].z&&z<=loopStops[11].z);
-  const leftTracks=rails('left',other,1,z>=loopStops[26].z&&z<=loopStops[32].z);
+  const rightTracks=rails('right',trainX,-1,!isPriuk&&z>=loopStops[5].z&&z<=loopStops[11].z);
+  const leftTracks=rails('left',other,1,!isPriuk&&z>=loopStops[26].z&&z<=loopStops[32].z);
+  // Bekasi, north to south: 1 / 2-3 through intercity / 4 /
+  // 5-6 commuter / 7 / 8 storage. Track 4 splits from the inner
+  // intercity rail, rather than displacing the through pair at a switch.
+  const bekasi=station?.stop.code==='C21';
+  const side=station?.index===5?-1:1;
+  let siding:number|undefined;
+  if(bekasi){
+    const lanes=side<0?rightTracks:leftTracks;
+    const through=side<0?d>=0:d<=0;
+    const fade=ease(d,-379,-269)*(1-ease(d,164,269));
+    const base=side<0?trainX:other;
+    const inner=base+side*(4.25*(through?1:fade)+8.7*width);
+    const outer=inner+side*4.25*(through?1:fade);
+    lanes.length=0;
+    if(through||fade>0){
+      lanes.push(inner,outer);
+      const fork=ease(d,-305,-185)*(1-ease(d,73,194));
+      if(fork>0){
+        siding=inner-side*8.7*fork;
+        lanes.push(outer+side*8.7*fork);
+      }
+    }
+  }
   const margin=(edge:string)=>2.8+(station?.edges.includes(edge)?5.32*width:0);
   const left=(rightTracks.at(-1)??trainX)-margin('r');
   const right=(leftTracks.at(-1)??other)+margin('l');
-  return {other,rightTracks,leftTracks,left,right};
+  return {other,left,right,siding,
+    rightTracks:siding!==undefined&&side<0?[siding,...rightTracks]:rightTracks,
+    leftTracks:siding!==undefined&&side>0?[siding,...leftTracks]:leftTracks,
+    runningRight:rightTracks,runningLeft:leftTracks};
 }

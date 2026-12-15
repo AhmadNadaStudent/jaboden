@@ -1,5 +1,6 @@
+import port from './priuk.json';
 import data from './cikarang.json';
-import { isLoop, loopStart, isNambo, stops, trainLength } from './line';
+import { isPriuk,isLoop, loopStart, isNambo, stops, trainLength } from './line';
 import { ease } from './layout';
 
 // Sound is local to the listener. Gate approach and tail clearance use
@@ -15,10 +16,11 @@ const sites=(metres:number[],origin=stops[0].z)=>metres.map((d,i)=>({
   z:origin+d, sample:alarms[i%alarms.length],
 }));
 const main=sites([...shared,40266,50887]),branch=sites([...shared,41423]);
+const priuk=sites(port.crossings,loopStart);
 const loop=sites(data.crossings,loopStart);
 // Both halves of a full loop visit the same five sites east of Bekasi.
 for(let i=0;i<5;i++)loop[loop.length-1-i].sample=loop[i].sample;
-export const crossings=()=>isLoop?loop:isNambo?branch:main;
+export const crossings=()=>isPriuk?priuk:isLoop?loop:isNambo?branch:main;
 export const byCrossing=(z:number,radius:number)=>crossings().some(site=>Math.abs(site.z-z)<radius);
 export type Movement={front:number;dir:number;length?:number;right?:boolean;stock?:string;independent?:boolean};
 

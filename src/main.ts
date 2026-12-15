@@ -6,7 +6,7 @@ import { createCab } from './cab';
 import { Driving } from './driving';
 import {stationPicker} from './picker';
 import {routeMap} from './minimap';
-import { stops, marker, manggarai, noseZ, trainX, isNambo, itinerary, selectLine, isLoop, currentLine, passes, type LineChoice } from './line';
+import { stops, marker, manggarai, noseZ, trainX, isNambo, itinerary, selectLine, isPriuk, isLoop, currentLine, passes, type LineChoice } from './line';
 import {crossingScene} from './crossingScene';
 import {nightLighting} from './night';
 import { serviceBoard, setDestination } from './series205';
@@ -15,7 +15,7 @@ import { approaching, clockLabel, departures } from './operations';
 import {intercityFleet} from './intercityModel';
 import {intercityTraffic} from './intercity';
 import { signalSystem } from './signals';
-import {layout,platformSide} from './layout';
+import {layout,platformSide,parallelX} from './layout';
 import { trainPose, trackPoint, locationAt, pose } from './geometry';
 import { trainAudio } from './audio';
 import { createTrainMotion, type MotionSetting } from './motion';
@@ -112,15 +112,15 @@ const branchSelect=document.querySelector<HTMLSelectElement>('#branch')!;
 const visitors=document.querySelector<HTMLButtonElement>('#visit')!;
 const picker=stationPicker();
 const map=routeMap(document.querySelector<HTMLCanvasElement>('#route-map')!);
-const lineKey=(branch:LineChoice)=>branch==='cikarang'?'cikarang':branch?'nambo':'bogor';
-const choice=(value:string|null):LineChoice=>value==='cikarang'?'cikarang':value==='nambo';
+const lineKey=(branch:LineChoice)=>branch==='priuk'?'priuk':branch==='cikarang'?'cikarang':branch?'nambo':'bogor';
+const choice=(value:string|null):LineChoice=>value==='priuk'?'priuk':value==='cikarang'?'cikarang':value==='nambo';
 const requested=choice(params.get('line'));
 const initial=itinerary(requested);
 const stationAt=(key:string,fallback:number)=>{
   const n=Number(params.get(key)??fallback);
   return Number.isInteger(n)&&initial[n]?n:fallback;
 };
-let visit=stationAt('station',requested==='cikarang'?0:manggarai);
+let visit=stationAt('station',typeof requested==='string'?0:manggarai);
 let from=stationAt('from',visit);
 let to=stationAt('to',params.get('start')==='manggarai'?manggarai+1:initial.length-1);
 function validEnd(branch:LineChoice,a:number,b:number){
@@ -142,9 +142,10 @@ function routeOptions(branch:LineChoice){
   const loop=branch==='cikarang';
   branchSelect.value=lineKey(branch);
   routeDialog.classList.toggle('loop',loop);
+  routeDialog.classList.toggle('priuk',branch==='priuk');
   document.querySelector('#whole-line')!.textContent=loop?'Via Manggarai':'Dari Jakarta Kota';
   document.querySelector('#reverse')!.textContent=loop?'Via Pasar Senen':'Ke Jakarta Kota';
-  document.querySelector('#practice')!.textContent=loop?'Bekasi → Kranji':'Manggarai → Tebet';
+  document.querySelector('#practice')!.textContent=branch==='priuk'?'Ancol → Kampung Bandan':loop?'Bekasi → Kranji':'Manggarai → Tebet';
   for(const select of [originSelect,endSelect]){
     select.replaceChildren(...itinerary(branch).map((s,i)=>new Option(s.code+'  '+s.name,String(i))));
   }
@@ -154,18 +155,25 @@ function travelUrl(branch:LineChoice,a:number,b:number,t:number,platform:number)
   url.search=new URLSearchParams({line:lineKey(branch),from:String(a),to:String(b),time:String(t),station:String(platform)}).toString();
   return url;
 }
+function updateStationName(){
+  const stop=stops[visit];
+  const label=visitors.querySelector('strong')!;
+  label.textContent=stop.code==='TP04'&&viewport.clientWidth<600?'JIS':stop.name;
+  label.title=stop.name;
+}
 function stationLabel(){
   const stop=stops[visit];
-  const key=isLoop?'c'+stops.findIndex(s=>s.name===stop.name):(isNambo&&visit>20?'n':'b')+visit;
+  const key=isPriuk?'p'+visit:isLoop?'c'+stops.findIndex(s=>s.name===stop.name):(isNambo&&visit>20?'n':'b')+visit;
   visitors.value=key;
   visitors.classList.toggle('loop',isLoop);
-  visitors.querySelector('.line-mark b')!.textContent=stop.code[0];
-  visitors.querySelector('.line-mark span')!.textContent=stop.code.slice(1);
-  visitors.querySelector('strong')!.textContent=stop.name;
+  visitors.classList.toggle('priuk',isPriuk);
+  visitors.querySelector('.line-mark b')!.textContent=stop.code.slice(0,-2);
+  visitors.querySelector('.line-mark span')!.textContent=stop.code.slice(-2);
+  updateStationName();
   const tracks=layout(stop).numbers;
   document.querySelector('.track-mark')!.textContent=!isLoop&&visit===manggarai?'11 · 12':tracks.length===1?String(tracks[0]):Math.min(...tracks)+' – '+Math.max(...tracks);
   const footer=document.querySelector('.place')!;
-  footer.lastElementChild!.textContent=(isLoop?'Lin Cikarang':'Lin Bogor')+' · JR 205-46';
+  footer.lastElementChild!.textContent=(isPriuk?'Lin Tanjung Priuk':isLoop?'Lin Cikarang':'Lin Bogor')+' · JR 205-46';
   footer.removeAttribute('aria-label');
   viewport.setAttribute('aria-label','Peron '+stop.name);
 }
@@ -204,7 +212,7 @@ for(const [button,field] of [[originButton,originSelect],[endButton,endSelect]] 
     const branch=branchChoice();
     const rows=itinerary(branch).map((stop,i)=>({
       stop,id:String(i),disabled:field.options[i].disabled,
-      note:branch!=='cikarang'?'':i<=11?'Sisi Manggarai':i>=26?'Sisi Pasar Senen':stop.code==='C04'?'Ke Kemayoran':'',
+      note:stop.code==='TP04'?'Ke Jakarta Kota':branch!=='cikarang'?'':i<=11?'Sisi Manggarai':i>=26?'Sisi Pasar Senen':stop.code==='C04'?'Ke Kemayoran':'',
     }));
     picker.open(field===originSelect?'Berangkat dari':'Pilih tujuan',field.value,id=>{field.value=id;refreshTrip()},rows);
   };
@@ -223,7 +231,7 @@ branchSelect.onchange=()=>{
 };
 document.querySelector('#whole-line')!.addEventListener('click',()=>preset(0,lastIndex()));
 document.querySelector('#reverse')!.addEventListener('click',()=>preset(lastIndex(),0));
-document.querySelector('#practice')!.addEventListener('click',()=>branchChoice()==='cikarang'?preset(5,6):preset(manggarai,manggarai+1));
+document.querySelector('#practice')!.addEventListener('click',()=>branchChoice()==='priuk'?preset(2,1):branchChoice()==='cikarang'?preset(5,6):preset(manggarai,manggarai+1));
 document.querySelector('#route-choice')!.addEventListener('click',()=>{
   departureSelect.replaceChildren();
   routeOptions(currentLine());
@@ -328,7 +336,7 @@ async function start() {
   const camera = new T.PerspectiveCamera(58, 1, .055, 450);
   camera.rotation.order = 'YXZ';
   const environment = await loadEnvironment();
-  const { scene, sun, hemi, train, place, setDoors, reflect, precinct } = createStation(coarse.matches, environment);
+  const { scene, sun, hemi, train, place, setDoors, reflect, showManggarai } = createStation(coarse.matches, environment);
   const line = createRun(environment,coarse.matches);
   const signals=signalSystem();
   const fleet:T.Group[]=[];
@@ -349,6 +357,7 @@ async function start() {
     updated=true;
   };
   function resize() {
+    updateStationName();
     const width = viewport.clientWidth || 1;
     const height = viewport.clientHeight || 1;
     film.resize(width, height);
@@ -363,7 +372,7 @@ async function start() {
   const walkPos=new T.Vector2();
   const walkFrame=new T.Matrix4();
   const facing=new T.Quaternion();
-  const platformX=()=>trainX+platformSide(stops[visit],1)*(stops[visit].code==='C14'?4.175:4.35);
+  const platformX=()=>stops[visit].code==='TP04'?parallelX(stops[visit].z)+4.35:trainX+platformSide(stops[visit],1)*(stops[visit].code==='C14'?4.175:4.35);
   function goToSpawn() {
     zoom(0);
     walkElapsed=0;
@@ -374,10 +383,11 @@ async function start() {
     camera.position.set(spawn.x, eyeHeight, spawn.z);
     if(isLoop||visit!==manggarai){
       const stop=stops[visit],sign=platformSide(stop,1);
-      const front=marker(stop,1);
-      walkPos.set(platformX()-sign*1.18,front+6.36);
-      yaw=sign*.398;pitch=-.069;
-      place(front,train);
+      const dir=stop.code==='TP04'?-1:1;
+      const front=marker(stop,dir);
+      walkPos.set(platformX()-sign*1.18,front+dir*6.36);
+      yaw=dir<0?Math.PI-sign*.398:sign*.398;pitch=-.069;
+      place(front,train,0,dir);
     }
     setDestination(stops[to].name);
     updated = true;
@@ -393,11 +403,11 @@ async function start() {
     updateDaylight(run?.clock??(startTime+walkElapsed),scene,sun,hemi);
     lightWindows(sunDir.y);
     const focus=run?.viewZ??z;
+    showManggarai(focus);
     for(const t of fleet)t.visible=false;
     signals.root.visible=!!run;
     if(run){
       const dir=run.direction;
-      precinct.visible=focus>-766&&focus<629;
       line.update(focus);
       const traffic=approaching(run.clock,dir,focus);
       liveTraffic=traffic;
@@ -471,12 +481,11 @@ async function start() {
         if(pedalTime.textContent!==text)pedalTime.textContent=text;
       }
       stationName.textContent=run.target.name;
-      const legs=(index:number)=>Math.abs(index-run!.origin)-(isLoop&&run!.direction>0&&run!.origin<22&&index>22?1:0);
+      const legs=(index:number)=>Math.abs(index-run!.origin)-(run!.direction>0&&((isLoop&&run!.origin<22&&index>22)||(isPriuk&&run!.origin<3&&index>3))?1:0);
       segment.textContent=run.last.name+' · '+legs(run.next)+'/'+legs(run.end);
       progress.style.width = run.fraction * 100 + '%';
     } else {
       camera.rotation.set(pitch, yaw, 0);
-      precinct.visible=(!isLoop&&visit===manggarai);
       line.update(focus);
       if(isLoop||visit!==manggarai){
         pose(walkPos.y,walkFrame);
@@ -518,7 +527,6 @@ async function start() {
     setDoors(0,0);
     place(noseZ);
     train.visible=true;
-    precinct.visible=true;
     cab.root.visible = false;
     shadowZ = -5;
     sun.target.position.set(0, 0, shadowZ);
@@ -535,7 +543,7 @@ async function start() {
   };
   visitors.onclick=()=>picker.open('Pindah stasiun',visitors.value,id=>{
     const index=Number(id.slice(1));
-    const branch=id[0]==='c'?'cikarang':index<=20?isNambo:id[0]==='n';
+    const branch=id[0]==='p'?'priuk':id[0]==='c'?'cikarang':index<=20?isNambo:id[0]==='n';
     const dest=validEnd(branch,index,itinerary(branch).length-1);
     const time=selectedTime(index,dest,startTime,branch);
     selectLine(branch);

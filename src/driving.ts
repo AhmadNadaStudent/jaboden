@@ -1,7 +1,7 @@
-import { isLoop,passes,stops, noseZ, trainLength, manggarai, gambir, marker } from './line';
+import { isPriuk,isLoop,passes,stops, noseZ, trainLength, manggarai, gambir, marker } from './line';
 import { elevation } from './geometry';
 import { platformSide, ease } from './layout';
-import { speedLimit } from './operations';
+import { departures,speedLimit } from './operations';
 export { trainX, noseZ, stopDistance } from './line';
 
 const pedalTimeout=60;
@@ -11,6 +11,7 @@ const doorTravel=3.72; // duration of dooropn.wav and doorcls.wav
 
 export class Driving {
   readonly direction:number;
+  readonly service:string;
   private previous:number;
   next:number;
   private following(i:number){
@@ -32,7 +33,8 @@ export class Driving {
   constructor(readonly origin=manggarai,readonly end=origin+1,readonly startTime=17*3600) {
     if(!stops[origin] || !stops[end] || end===origin) throw new Error('Rute tidak tersedia');
     this.direction=Math.sign(end-origin);
-    if(passes(stops[origin],this.direction)||passes(stops[end],this.direction))throw new Error('Pasar Senen hanya dilayani ke arah Kemayoran');
+    if(passes(stops[origin],this.direction)||passes(stops[end],this.direction))throw new Error(isPriuk?'JIS hanya dilayani ke arah Jakarta Kota':'Pasar Senen hanya dilayani ke arah Kemayoran');
+    this.service=isLoop?departures(origin,end).find(t=>t.time===startTime)?.id??'':'';
     this.previous=origin;
     this.next=this.following(origin);
     this.doorSide=platformSide(this.target,this.direction);
@@ -61,7 +63,7 @@ export class Driving {
   set outside(value:boolean){this.camera=value?2:1;this.rear=false}
   get viewZ(){return this.camera===3?this.targetZ:this.position-(this.rear?this.direction*trainLength:0)}
   get clock(){return this.startTime+this.elapsed}
-  get limit(){return this.gear<0?10:speedLimit(this.position)}
+  get limit(){return this.gear<0?10:speedLimit(this.position,this.direction,this.service)}
   private resetControls(){
     this.dwellTime=0;
     this.speed=this.notch=this.sincePedal=0;
@@ -171,7 +173,8 @@ export class Driving {
     }
     if(this.speed*3.6>this.limit+.5)return 'Kurangi kecepatan';
     if(isLoop&&this.direction>0&&Math.abs(this.position-stops[22].z+45)<150)return 'Pasar Senen · lewat langsung';
-    if(!isLoop&&Math.abs(this.position-gambir.z+45)<150)return 'Gambir · lewat langsung';
+    if(isPriuk&&this.direction>0&&Math.abs(this.position-stops[3].z+45)<150)return 'JIS · lewat langsung';
+    if(!isLoop&&!isPriuk&&Math.abs(this.position-gambir.z+45)<150)return 'Gambir · lewat langsung';
     if(this.remaining<240)return 'Mendekati peron';
     if(this.notch<0)return 'Pengereman';
     return this.notch>0?'Tenaga':'Meluncur';

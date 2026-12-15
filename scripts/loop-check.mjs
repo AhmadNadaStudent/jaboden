@@ -33,7 +33,7 @@ try{
   await p.goto(base+'/');
   await p.locator('#drive:enabled').waitFor();
   await p.click('#visit');
-  assert.equal(await p.locator('#station-list button').count(),53);
+  assert.equal(await p.locator('#station-list button').count(),58);
   await p.click('[data-filter=C]');
   assert.equal(await p.locator('#station-list button').count(),26);
   await shot('picker');
@@ -70,7 +70,7 @@ try{
   await logic.close();
   assert.deepEqual(summary,[[37,false,true],[38,true,true]]);
   console.log('Stop patterns, gates, geometry OK',summary);
-  for(const [name,...args] of [['gate',0,37,11,1,238],['cpn',10,37,11,2,1800],['cpn-east',26,37,14,1,880],['station',13,37,10,2,4],['mri',13,37,10,1,0],['matraman',12,37,10,2,0],['canal',13,37,15,1,1760],['senen',21,37,17,1,861],['night',32,0,19,1,0]]){
+  for(const [name,...args] of [['bekasi-east',32,37,17,2,0],['bekasi-west',5,37,8,1,0],['gate',0,37,11,1,238],['cpn',10,37,11,2,1800],['cpn-east',26,37,14,1,880],['station',13,37,10,2,4],['mri',13,37,10,1,0],['matraman',12,37,10,2,0],['canal',13,37,15,1,1760],['senen',21,37,17,1,861],['night',32,0,19,1,0]]){
     await p.evaluate(a=>window.preview(...a),args);await shot(name);
   }
   await p.goto(base+'/?line=cikarang&station=11&from=11&to=37');

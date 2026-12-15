@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {Model,paint,canvasTexture} from './model';
-import {marker,stops,terminus,onLineChange} from './line';
+import {marker,stops,onLineChange} from './line';
 import {trainPose} from './geometry';
 import {speedLimit} from './operations';
 import type {Driving} from './driving';
@@ -71,7 +71,7 @@ function mast(limit:number){
   return m.finish();
 }
 export function signalSystem(){
-  const root=new T.Group(),templates=new Map([0,50,60,70,80,90].map(v=>[v,mast(v)]));
+  const root=new T.Group(),templates=new Map<number,T.Group>();
   const lenses=[0xff2416,0xffb313,0x37ff8e].map(color=>new T.MeshBasicMaterial({color:new T.Color(color).multiplyScalar(3),toneMapped:false}));
   const lens=new T.SphereGeometry(.129,14,9);
   const pool:{node:T.Group;lamp:T.Mesh;board:number}[]=[];
@@ -85,9 +85,10 @@ export function signalSystem(){
       const value=state.get(b)!;
       if(b.dir===run.direction&&distance>=0&&distance<nearest){nearest=distance;aspect=value}
       if(Math.abs(b.z-focus)>448)continue;
-      const board=b.exit!==undefined&&b.exit!==terminus?speedLimit(b.z+120*b.dir):0;
+      const board=b.exit!==undefined?speedLimit(b.z+120*b.dir,b.dir,b.dir===run.direction?run.service:''):0;
       let rig=pool.find(p=>!used.has(p)&&p.board===board);
       if(!rig){
+        if(!templates.has(board))templates.set(board,mast(board));
         const node=templates.get(board)!.clone(),lamp=new T.Mesh(lens,lenses[value]);
         node.add(lamp);node.matrixAutoUpdate=false;
         rig={node,lamp,board};pool.push(rig);

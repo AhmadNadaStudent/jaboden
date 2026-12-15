@@ -14,7 +14,7 @@ const displays=new Map<string,T.Material>();
 
 // 100 drawing units per metre. Cut through the entire skin at both
 // vestibules and in the saloon to show the seats beyond the tinted glass.
-function panel(ng:boolean,power:boolean){
+function panel(ng:boolean,power:boolean,dining:boolean){
   return skin(canvasTexture(4096,512,c=>{
     c.scale(2.048,2.048);
     const metal=c.createLinearGradient(0,0,0,250);
@@ -39,15 +39,27 @@ function panel(ng:boolean,power:boolean){
       rect(145,29,1710,121,0,'#a12a61');
       rect(145,36,1710,98,0,'#15161b');
       logo(c,181,63,74,34,true);
-      c.font='italic bold 14px Arial';c.fillStyle='white';c.fillText(power?'Pembangkit':'Eksekutif',183,113);
+      c.font='italic bold 14px Arial';c.fillStyle='white';c.fillText(power?'Pembangkit':dining?'Restorasi':'Eksekutif',183,113);
     }else{
       stripe(-3,213,'#8a8f90');stripe(222,1793,'#ec7727');stripe(1802,2021,'#84898a');
       logo(c,197,127,56,26);
-      c.fillStyle='#27334c';c.font='bold 13px Arial';c.fillText(power?'PEMBANGKIT':'EKONOMI',257,151);
+      c.fillStyle='#27334c';c.font='bold 13px Arial';c.fillText(power?'PEMBANGKIT':dining?'RESTORASI':'EKONOMI',257,151);
     }
     const n=ng?13:11,step=(ng?1545:1550)/n;
     for(let i=0;i<n;i++){
       const x=(ng?275:235)+i*step,w=step-(ng?7:28);
+      if(dining&&Math.abs(i-(n-1)/2)<=1){
+        rect(x,48,w,81,6,ng?'#202226':'#d0cec6');
+        if(i===(n-1)/2){
+          c.fillStyle='#ed7021';c.beginPath();c.arc(x+w/2,88,28,0,Math.PI*2);c.fill();
+          const mid=x+w/2;
+          rect(mid-9,72,5,32,2,'white');
+          for(let j=-1;j<=1;j++)rect(mid-8+j*5,71,3,13,1,'white');
+          rect(mid-13,81,13,5,2,'white');
+          rect(mid+6,71,6,33,3,'white');rect(mid+3,71,6,20,3,'white');
+        }
+        continue;
+      }
       if(power&&i>1&&i<n-2){
         rect(x,37,w,110,3,'#252a30');
         for(let j=0;j<23;j++)rect(x+2,39+j*4.6,w-4,2,0,'#878887');
@@ -91,8 +103,8 @@ function panel(ng:boolean,power:boolean){
   }),ng?.23:.02);
 }
 
-function buildCoach(ng:boolean,power:boolean){
-  const m=new Model(),body=ng?aluminium:enamel,band=panel(ng,power);
+function buildCoach(ng:boolean,power:boolean,dining:boolean){
+  const m=new Model(),body=ng?aluminium:enamel,band=panel(ng,power,dining);
   m.box(tyre,[0,.244,0],[2.785,.182,19.99]);
   m.box(body,[0,.79,0],[2.972,1.16,19.999]);
   m.box(body,[0,2.56,0],[2.972,.293,19.998]);
@@ -108,14 +120,21 @@ function buildCoach(ng:boolean,power:boolean){
   for(const s of [-1,1]){
     const yaw=s*Math.PI/2;
     m.plane(band,[s*1.495,1.46,0],[20,2.5],[0,yaw,0]);
-    if(ng&&!power){
+    if(dining){
+      m.box(aluminium,[s*.77,1.64,0],[1.14,.51,3.42],0);
+      m.box(roof,[s*.51,3.104,0],[.67,.246,1.28]);
+      for(const z of [-6.5,-4.54,-2.58,2.58,4.54,6.5]){
+        m.box(enamel,[s*.87,1.562,z],[.986,.046,.68],0);
+        for(const dir of [-1,1])m.box(bench,[s*.87,1.495,z+dir*.716],[1.014,.47,.119],0);
+      }
+    }else if(ng&&!power){
       m.box(iron,[s*1.498,2.56,0],[.021,.238,1.263]);
       m.plane(display,[s*1.513,2.56,0],[1.213,.2],[0,yaw,0]);
     }
     m.box(strip,[s*.655,2.365,0],[.125,.034,18.72],0);
     m.box(chrome,[s*1.178,2.287,0],[.414,.041,15.532],0);
     m.box(steel,[s*1.178,2.296,0],[.083,.067,15.532],0);
-    for(let j=0;j<(ng?13:11);j++){
+    if(!dining)for(let j=0;j<(ng?13:11);j++){
       const z=(j-(ng?6:5))*(ng?1.143:1.35);
       if(power&&Math.abs(z)<5.5)continue;
       for(let k=0;k<(ng?1:2);k++){
@@ -156,9 +175,9 @@ function buildCoach(ng:boolean,power:boolean){
 }
 
 const cars=new Map<string,T.Group>();
-export function coach(ng:boolean,power=false){
-  const key=String(ng)+power;
-  if(!cars.has(key))cars.set(key,buildCoach(ng,power));
+export function coach(ng:boolean,power=false,dining=false){
+  const key=String(ng)+power+dining;
+  if(!cars.has(key))cars.set(key,buildCoach(ng,power,dining));
   return cars.get(key)!.clone();
 }
 

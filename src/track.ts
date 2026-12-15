@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { Model, paint } from './model';
-import { depotSites,isLoop,isNambo, trainX, span, southJoin, stops, gambir } from './line';
+import { depotSites,isPriuk,isLoop,isNambo, trainX, span, southJoin, stops, gambir } from './line';
 import {byCrossing} from './crossings';
 import {loopSection,doubleTrack,parallelX,ease,inFork,branchStart} from './layout';
 import type { Environment } from './surfaces';
@@ -86,7 +86,7 @@ export function track(m:Model,x:number,from:number,to:number,alignment?:(z:numbe
 // Boundaries depend on the world chainage, never on whether a 108 m
 // chunk merely touches a platform. Widen *before* each turnout or ramp.
 export function limitsAt(z:number,branch=isNambo) {
-  if(isLoop){
+  if(isLoop||isPriuk){
     const {left,right}=loopSection(z);
     return [left,right];
   }
@@ -109,7 +109,7 @@ export function limitsAt(z:number,branch=isNambo) {
     else if(s.name==='Bojong Gede'||s.name==='Cilebut')widen(-1.62,21.54,d,-178,78,84);
     else widen(-1.62,16.97,d,-168,65,32);
   }
-  widen(trainX-2.34,secondX+7.35,z,-244,116,44);
+  widen(-8.2,23.55,z,-244,116,135);
   widen(-6.52,21.87,z-gambir.z,-290,195,56);
   return [left,Math.max(right,(branch===isNambo?parallelX(z):branch?trainX:secondX)+2.34)];
 }
