@@ -1,3 +1,4 @@
+import {stationLife} from './stationLife';
 import * as T from 'three';
 import {canvasTexture,Model,paint} from './model';
 import {pose} from './geometry';
@@ -146,6 +147,7 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
     c.font='bold 51px Arial';c.textAlign='center';
     for(let i=0;i<s.length;i++)c.fillText(s[i],50,(i+.93)*571/s.length,86);
   });
+  const airport=code==='C11',sudirman=code==='C12';
   const post=['C14','C13','C10','C09','C05','C04','C26','C12','C11'].includes(code)?bone:isLoop?accent:kota||n===12||n===16||n===18?bone:elevated?accent:[11,15,17,20,21].includes(n)?steel:rail;
   const lo=code==='C14'?-187:kota?-179:-166, hi=code==='C14'?63:kota?47:stop.name==='Citayam'?51:62;
   // Long architectural elements are segmented to follow the platform curve.
@@ -184,7 +186,7 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
     const side=island?Math.sign(trainX-x):outerSide;
     const num=destination(stop,side,label);
     const reverseNum=island?destination(stop,side,label.split(/\s*\|\s*/).reverse().join('   |   ')):num;
-    const y=code==='C14'?4.39:isPriuk||isLoop?(rails.length>=6?5.24:rails.length>=4?4.71:4.14):stop.name==='Bogor'?5.17:stop.name==='Citayam'?4.68:kota?4.32:elevated?6.32:n===15?5.38:n===13?3.77:n===20?4.67:n===12?4.42:4.16;
+    const y=airport?5.86:sudirman?4.04:code==='C14'?4.39:isPriuk||isLoop?(rails.length>=6?5.24:rails.length>=4?4.71:4.14):stop.name==='Bogor'?5.17:stop.name==='Citayam'?4.68:kota?4.32:elevated?6.32:n===15?5.38:n===13?3.77:n===20?4.67:n===12?4.42:4.16;
     const wing=code==='C14'?3.24:kota?3.58:n===13?2.626:n===17?2.856:n===15?3.476:3.13;
     const edges=island?[-1,1]:[side];
     const inset=code==='C14'?.175:0;
@@ -219,18 +221,58 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
         if(kota||n===10)m.box(red,[x+s*2.675,-.234,end+a+1.5],[.061,.093,2.96],2);
       }
     }
-    const roofStart=lo+3, roofEnd=code==='C14'?59:kota?33:elevated?45:n===13?6:n===18?21:n===11?49:39;
+    // Long modern station roofs extend over the boarding area. Older
+    // neighbourhood stops retain exposed ends beyond the last truss.
+    const hallRoof=['C10','C15','C21','C26','TP04','TP05','C09'].includes(code);
+    const suburban=['C16','C17','C18','C19','C20','C22','C23','C24','C25'].includes(code);
+    const roofStart=sudirman?(side>0?-154:-136):lo+3, roofEnd=sudirman?-1:airport?59:hallRoof?56:suburban?48:code==='C14'?59:kota?33:elevated?45:n===13?6:n===18?21:n===11?49:39;
     // Leave an open bay beneath the concourse for the stair flights.
     const stairway=n===15||n===19;
     const sections=stairway?[[roofStart,-117],[-74,roofEnd]]:[[roofStart,roofEnd]];
-    if(!elevated)for(const [roofStart,roofEnd] of sections){
+    if(!elevated&&!airport)for(const [roofStart,roofEnd] of sections){
       for(const s of [-1,1]){
+        if(sudirman||['C21','C23','C24'].includes(code)){
+          // Form the full barrel roof here. One shell only, with rolled
+          // edge channels and tied ribs, instead of stacked flat roof sheets.
+          const rise=sudirman?.56:.73,skin=code==='C23'?accent:sheeting;
+          for(let i=0;i<5;i++){
+            const a=i/5,b=(i+1)/5,h0=rise*(1-a*a),h1=rise*(1-b*b);
+            const tilt=Math.atan2(h1-h0,wing/5);
+            run(skin,x+s*wing*(a+b)*.5,y+(h0+h1)*.5,Math.hypot(wing/5,h1-h0)+.024,.109,roofStart,roofEnd,s*tilt);
+            run(steel,x+s*wing*b,y+h1-.103,.084,.128,roofStart,roofEnd);
+            for(const d of [roofStart,roofEnd]){
+              m.beam(accent,[x+s*wing*a,y+h0-.089,end+d],[x+s*wing*b,y+h1-.089,end+d],.129,.17,2);
+              if(i>0)m.box(steel,[x+s*wing*a,y+h0*.5-.164,end+d],[.052,h0+.095,.063],2);
+            }
+          }
+          for(const d of [roofStart,roofEnd])m.box(rail,[x+s*wing*.5,y-.217,end+d],[wing,.112,.114],2);
+          run(accent,x+s*wing,y-.091,.14,.245,roofStart,roofEnd);
+          run(sill,x+s*(wing-.063),y-.223,.19,.081,roofStart,roofEnd);
+          continue;
+        }
         const pitch=code==='C14'?.058:isPriuk||isLoop?(rails.length>=6?-.145:rails.length>=4?.162:.08):stop.name==='Bogor'?-.141:stop.name==='Cibinong'?-.13:stop.name==='Citayam' ? .17:kota ? 0.186:n===21 ? 0.115:n===12?-.117:n===13?-.161:.065;
         run(sheeting,x+s*wing/2,y+pitch*wing/2,wing+.068,.105,roofStart,roofEnd,pitch*s);
         for(let k=1;k<5;k++)run(kota?sill:steel,x+s*wing*k/4,y+pitch*wing*k/4-.108,.085,.137,roofStart,roofEnd);
         run(isLoop?accent:n===16||n===10?red:rail,x+s*wing,y+pitch*wing,.123,.184,roofStart,roofEnd);
         if(n===10||n===16)run(red,x+s*1.277,y-.191,.162,.182,roofStart,roofEnd);
 
+        // Folded fascia, gutters and the soffit reveal give each roof edge
+        // real thickness when seen from the cab.
+        if(!kota){
+          const lip=y+pitch*wing;
+          run(rail,x+s*(wing-.084),lip-.129,.16,.114,roofStart,roofEnd);
+          run(hallRoof?bone:accent,x+s*wing,lip-.165,.127,hallRoof?.438:.286,roofStart,roofEnd);
+          run(steel,x+s*(wing+.081),lip-.27,.086,.06,roofStart,roofEnd);
+          for(const d of [roofStart,roofEnd]){
+            const p=end+d,material=hallRoof?bone:accent;
+            m.beam(material,[x,y-.109,p],[x+s*wing,lip-.109,p],.218,.22,2);
+            m.beam(rail,[x,y-.684,p],[x+s*wing,lip-.228,p],.063,.096,2);
+            for(let i=1;i<6;i++){
+              const u=i/6;
+              m.box(steel,[x+s*wing*u,y+pitch*wing*u-.39+.215*u,p],[.058,.576-.437*u,.067],2);
+            }
+          }
+        }
         if(n>=20)run(steel,x+s*.397,y-.289,.179,.263,roofStart,roofEnd);
       }
     }
@@ -244,7 +286,7 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
           m.box(accent,[wx,2.554,end+d],[.25,2.558,.159],2);
           for(let j=0;j<3;j++)m.box(accent,[wx,1.944+j*.301,end+d+1.73],[.106,.061,3.54],2);
         }
-      }else{
+      }else if(!airport&&!sudirman){
         for(const dy of [.31,.92,1.31])run(steel,wx,dy,.064,.058);
         for(let d=lo;d<hi;d+=2.425)m.box(steel,[wx,.688,end+d],[.081,1.41,.082],2);
         if(n===12||n===13||n===16||n===18||n===11){
@@ -253,20 +295,35 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
         }
       }
     }
+    if(sudirman){
+      for(const [a,b] of [[lo,-12],[6,hi]]){
+        for(const h of [.28,.71,1.14])run(steel,x-side*2.47,h,.065,.068,a,b);
+        for(let d=a;d<b;d+=2.28)m.box(steel,[x-side*2.47,.59,end+d],[.089,1.17,.089],2);
+      }
+    }
     if(isPriuk||isLoop){
       // Headboard on a separate post at the driving end. Keep both
       // the stopping mark and the tactile edge unobstructed.
-      const px=x-side*.68,pz=end+43.4;
+      const px=x-side*.53,pz=end+(airport||hallRoof||suburban?47.77:43.4);
       m.box(steel,[px,1.58,pz],[.1,3.14,.113],2);
       m.box(navy,[px,2.89,pz],[3.59,.84,.11],2);
       for(const d of [-1,1])m.sign(name,[px,2.89,pz+d*.062],[3.55,.804],d<0?Math.PI:0,true);
     }
     const pitch=kota?6.25:elevated?8:7.25;
     let index=0;
-    for(let d=roofStart;d<roofEnd;d+=pitch,index++){
+    for(let d=roofStart;d<Math.min(sudirman?47:roofEnd,50);d+=pitch,index++){
       const z=end+d;
       if(stairway&&d>=-119&&d< -74)continue;
-      if(elevated){
+      const underHall=sudirman&&d>=-1;
+      if(underHall){
+        m.box(post,[x,3.64,z],[.4,7.43,.41]);
+        m.box(steel,[x,y,z],[5.32,.19,.28],2);
+        m.box(red,[x,.87,z],[.43,.23,.43],2);
+      }else if(airport){
+        m.box(post,[x,2.97,z],[.41,5.95,.57]);
+        m.box(rail,[x,.32,z],[.47,.65,.64],2);
+        m.box(accent,[x,2.52,z],[.48,.25,.65],2);
+      }else if(elevated){
         m.cylinder(post,[x,y*.5,z],.423,y);
         m.cylinder(sill,[x,.226,z],.711,.452);
         m.cylinder(post,[x,y-.32,z],.626,.265);
@@ -276,7 +333,7 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
         m.box(n===21?red:cement,[x,.158,z],[.403,.308,.404],2);
         if(n===21||n===10)m.box(red,[x,.61,z],[.276,.62,.321],2);
       }
-      for(const s of [-1,1]){
+      if(!airport&&!underHall)for(const s of [-1,1]){
         if(kota){
           // Riveted cantilever brackets and a valley gutter at the post.
           for(let j=0;j<8;j++){
@@ -291,7 +348,7 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
       }
       m.box(steel,[x,y-.162,z],[.56,.135,.36],2);
       if(Math.abs(x-trainX)<9){
-        if(d+pitch<=roofEnd+1)facilities.dress(x,side,y,z,index,pitch,island);
+        if(d+pitch<=Math.min(sudirman?47:roofEnd,48)+1)facilities.dress(x,side,y,z,index,pitch,island);
       }else m.box(light,[x+side*1.243,y-.482,z+1.72],[.136,.066,2.96],0);
       for(const p of [.478,2.86])m.box(steel,[x+side*1.243,y-.251,z+p],[.027,.465,.028],2);
       if(kota||index%2===0){
@@ -332,6 +389,14 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
         }
         for(const p of [1.194,2.47])m.box(steel,[px,.229,z+p],[.34,.485,.098],2);
       }
+      if((hallRoof||suburban)&&index%2===1){
+        // Continuous pale beams below long span station canopies.
+        for(const d of [-1,1]){
+          m.box(accent,[x+d*.103,1.2,z],[.233,2.26,.37],2);
+          m.box(sill,[x+d*.111,1.9,z],[.241,.146,.398],2);
+        }
+      }
+      if((isLoop||isPriuk)&&d>38)continue; // the end board occupies this bay
       if(index%4===2||index===0){
         const px=x+side*.386,pz=z-1.16,h=kota?3.026:3.165;
         for(const dx of [-1.14,1.14])m.box(steel,[px+dx,(h+y)/2,pz],[.036,y-h,.047],2);
@@ -346,6 +411,7 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
     }
   }
   facilities.finish();
+  stationLife(props,stop,accent,lo,hi,compact);
   if(isPriuk||isLoop)loopArchitecture(m,props,stop,accent);
   else {
     stationDistrict(props,stop,accent,compact);

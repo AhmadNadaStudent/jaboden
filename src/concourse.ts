@@ -154,7 +154,7 @@ function mapCase(m:Model,x:number,z:number,map:T.Texture,ad:T.Texture){
   }
   m.box(enamel,[x,1.366,z],[.951,1.367,.126]);
   m.box(white,[x,2.086,z],[1.036,.064,.171],2);
-  for(const s of [-1,1])m.sign(s===1?map:ad,[x,1.366,z+s*.068],[.884,1.259],s>0?0:pi);
+  for(const s of [-1,1])m.sign(s===1?map:ad,[x,1.366,z+s*.068],[.884,1.259],s>0?0:pi,true);
 }
 function vending(m:Model,x:number,z:number,ad:T.Texture){
   shade(m,x,z,1.98,1.34);
@@ -309,7 +309,16 @@ export function concourse(m:Model,stop:Stop,compact:boolean){
         for(const h of [-.286,-.496])m.box(inox,[x+s*2.697,h,z+a+.13],[.031,.039,.058],2);
       }
     }
-    if(Math.abs(x-trainX)>9)return;
+    if(Math.abs(x-trainX)>9){
+      // Far islands are visible through the carriage and from the reverse cab.
+      if(!compact&&(!island||s===1)){
+        for(const a of [-143,-69,-32,27]){
+          walk(x+s*1.27,z+a+randomize()*3,s);
+          if(island)walk(x-s*1.16,z+a+1+randomize()*3,-s);
+        }
+      }
+      return;
+    }
     const dir=x+s*4.35>trainX+1?-1:1;
     if(n!==9&&n!==6){
       const end=marker(stop,1);

@@ -52,6 +52,16 @@ const common:Stop[] = [
 // occurs twice, once on each running line. The two visits have distinct IDs.
 const loopCodes=[26,25,24,23,22,21,20,19,18,17,16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1,15,16,17,18,19,20,21,22,23,24,25,26];
 export const loopStart=2000;
+export const dukuhOrigin=loopStart+cikarang.chainage[14];
+// Midpoints of the two irrigation bridge spans in the OSM alignment.
+// The two directions use separate track geometries and stop positions.
+export function cikarangReach(z:number){
+  const dir=z<loopStart+cikarang.chainage.at(-1)!/2?1:-1;
+  const weir=loopStart+(dir===1?1993.345:90190.846);
+  const u=1993.345+dir*(z-weir);
+  const river=loopStart+(dir===1?416.697:91765.743);
+  return {dir,weir,u,river};
+}
 // Projection of the Cipinang depot onto the outbound and returning tracks.
 export const depotSites=[{z:loopStart+30464,side:-1},{z:loopStart+61718,side:1}];
 // OSM stop_position nodes mark opposite ends of each trunk platform.
@@ -60,6 +70,10 @@ export const depotSites=[{z:loopStart+30464,side:-1},{z:loopStart+61718,side:1}]
 function loopStationAt(i:number){
   const km=cikarang.chainage,last=km.length-1;
   if(i<=11||i>=26)return (km[i]+km[last]-km[last-i])/2+52.5;
+  // Align the centre of the two stop boards with each platform midpoint.
+  // The OSM BNI stop_position is near the west end of the airport platforms.
+  if(i===14)return km[14]+75.5;
+  if(i===15)return km[14]+577.5;
   // Kemayoran and Gang Sentiong have a crossing beyond the platform.
   return km[i]-([21,23].includes(i)?72:0);
 }

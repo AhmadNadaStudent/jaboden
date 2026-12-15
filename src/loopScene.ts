@@ -1,3 +1,6 @@
+import {dukuhStation,insideHall} from './dukuhAtas';
+import {canalReach} from './canal';
+import {metlandApproach,paddyScenery} from './paddies';
 import * as T from 'three';
 import {canvasTexture,Model,paint,random} from './model';
 import {depotScenery} from './depot';
@@ -18,16 +21,17 @@ const light=new T.MeshStandardMaterial({color:0xfff9dd,emissive:0xfff3c6,emissiv
 const transfer:Record<string,string>={
   TP01:'Lin Bogor',TP02:'Lin Cikarang',TP03:'Ancol',TP04:'Stadion JIS',TP05:'Pelabuhan',
   C26:'KA Lokal  •  Walahar',C21:'KA Jarak Jauh  /  Lin Cikarang',C15:'KA Jarak Jauh',
-  C13:'Lin Bogor  /  KA Bandara',C12:'Dukuh Atas  •  MRT  /  LRT',C11:'KA Bandara',
+  C13:'Lin Bogor  /  KA Bandara',
   C10:'Lin Rangkasbitung',C09:'Lin Tangerang  /  KA Bandara',C07:'Lin Tanjung Priok',C04:'KA Jarak Jauh'
 };
 
 export function loopArchitecture(m:Model,props:Model,stop:Stop,accent:T.Material){
   const {rails}=layout(stop),{z,code}=stop;
+  if(code==='C12'||code==='C11')return dukuhStation(m,props,code==='C11');
   const center=(rails[0]+rails.at(-1)!)/2,span=rails.at(-1)!-rails[0]+7;
   const hub=rails.length>=6;
   if(isPriuk)harbour(m,stop,center,span);
-  const modern=(!isPriuk&&hub)||code==='TP04'||['C09','C20','C12','C11','C16','C17','C18','C22','C25','C24','C23'].includes(code);
+  const modern=(!isPriuk&&hub)||code==='TP04'||['C09','C20','C16','C17','C18','C22','C25','C24','C23'].includes(code);
   const panel=canvasTexture(768,144,c=>{
     c.fillStyle='#10294d';c.fillRect(0,0,768,144);
     c.font='bold 76px Arial';c.fillStyle='#ffca45';c.fillText('↗',18,98);
@@ -62,16 +66,6 @@ export function loopArchitecture(m:Model,props:Model,stop:Stop,accent:T.Material
         const pz=z+d;
         m.cylinder(concrete,[x,.24,pz],.54,.48);
         for(let j=0;j<7;j++)props.plane(foliage[j%foliage.length],[x,.87,pz],[.86,.97],[.13,j*.78,0]);
-      }
-    }
-    if(['C23','C24','C12','C21'].includes(code)){
-      // Segmental roof and exposed fascia on the newer stations.
-      const y=hub?5.24:rails.length>=4?4.71:4.14;
-      for(let d=-162;d<39;d+=3){
-        for(let j=-3;j<4;j++){
-          const t=j*.172;
-          m.box(code==='C23'?accentBlue:roof,[x+5.84*Math.sin(t),y+.53-5.84*(1-Math.cos(t)),z+d],[1.06,.114,3.12],2,[0,0,-t]);
-        }
       }
     }
     if(code==='C08'||code==='C05'||code==='C06'){
@@ -291,7 +285,7 @@ export function loopScenery(alongLine:Neighborhood){
     }
     for(let z=at;z<end;z+=18){
       if(isPriuk&&(z<stops[0].z-180||z>stops[4].z+74))continue;
-      if(!isPriuk&&Math.abs(z-stops[13].z+50)<133)continue; // soffit-mounted contact lines
+      if(!isPriuk&&(Math.abs(z-stops[13].z+50)<133||insideHall(z)))continue; // soffit-mounted contact lines
       if(!byCrossing(z,5)){
         const [l,r]=limitsAt(z),[l2,r2]=limitsAt(z+18);
         catenary(m,z,l,r,l2,r2);
@@ -299,12 +293,19 @@ export function loopScenery(alongLine:Neighborhood){
       if(!byCrossing(z+9,5))waysideLamp(m,z+9,z+9);
     }
     for(let z=at;z<end;z+=9){
-      if(byCrossing(z,12))continue;
+      if(!isPriuk&&paddyScenery(m,z))continue;
+      const crossing=byCrossing(z,12);
+      if(!isPriuk&&z>stops[13].z+292&&z<stops[16].z-194){
+        const [left,right]=limitsAt(z);
+        canalReach(m,z,left,right,crossing);
+        continue;
+      }
+      if(crossing)continue;
       const station=stops.some(s=>z>s.z-230&&z<s.z+110);
       const depot=depotSites.find(site=>Math.abs(z-site.z)<384);
-      const canal=!isPriuk&&z>stops[13].z+292&&z<stops[16].z-194;
       const industrial=isPriuk?z>stops[3].z+280:z<stops[3].z+450||z>stops[34].z-450;
       const [left,right]=limitsAt(z);
+      if(!isPriuk&&metlandApproach(m,z,left,right))continue;
       if(isPriuk&&Math.abs(z-stops[1].z-99)<29)continue;
       if(!isPriuk&&Math.abs(z-stops[13].z+50)<273)continue; // shared station district
       if(depot){
@@ -312,17 +313,6 @@ export function loopScenery(alongLine:Neighborhood){
         m.box(road,[x-depot.side*6,-1.17,z],[10,.17,9.23],2);
         m.box(ceramic,[x-depot.side*19,3,z],[13,10,8.73]);
         for(const h of [1,4,6.48])m.box(glass,[x-depot.side*12.42,h,z],[.17,1.1,7.78]);
-      }else if(canal){
-        // West Flood Canal, towpath and high-rise frontage at Dukuh Atas.
-        m.box(water,[left-15,-2.15,z],[24,.13,9.79],0);
-        for(const d of [2,28])m.box(concrete,[left-d,-1.17,z],[2.44,2.36,9.41],2);
-        m.box(road,[right+5,-.94,z],[9,.14,9.34],0);
-        if(z%36===0){
-          const x=right+24,h=27+rand()*61;
-          m.box(glass,[x,h/2-2,z],[19,h,27]);
-          for(let i=1;i<h-1;i+=3.58)m.box(roof,[x,i,z],[19.33,.48,27.38],2);
-          for(let j=-12;j<13;j+=4)m.box(frame,[x-9.56,h/2-2,z+j],[.18,h,.18],2);
-        }
       }else if(industrial&&z%54<36){
         if(z%54===18){
           const x=left-17;

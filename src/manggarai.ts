@@ -1,3 +1,4 @@
+import {platformEnds} from './stationLife';
 import * as T from 'three';
 import {canvasTexture, Model, paint, random} from './model';
 import {serviceBoard} from './series205';
@@ -93,6 +94,7 @@ function lowerPlatforms(m:Model,env:Environment,compact:boolean){
   });
   for(const [index,x] of islands.entries()){
     // 4.35 m from track centre to island axis. 2.67 m of platform on each side.
+    for(const end of [-164.88,64.31])platformEnds(m,x,end,navy);
     m.box(concrete,[x,-.57,mid],[5.29,1,230]);
     for(let j=0;j<77;j++){
       const z=-164+3*j;
@@ -249,6 +251,15 @@ export function trainHall(m:Model,compact:boolean){
       for(const side of [-1,1]){
         if(compact&&side===1)continue;
         crowd.add(Math.floor(roll()*7),x+side*(2.04+roll()*.84),z+roll()*3,side*1.57+roll()-.5,.91+roll()*.13);
+      }
+    }
+    // Continuous light runs beside the roof trusses over each island.
+    for(const dx of [-2.51,2.51]){
+      for(let z=-113;z<16;z+=6){
+        m.box(steel,[x+dx,7.62,z],[.21,.16,6.04],2);
+        m.box(tube,[x+dx,7.506,z],[.159,.073,4.74],0);
+        const top=h(x+dx-center)-.51;
+        m.box(aluminium,[x+dx,(top+7.64)/2,z],[.05,top-7.64,.054],2);
       }
     }
     // Purlins tie the Y-shaped supports to the roof trusses.

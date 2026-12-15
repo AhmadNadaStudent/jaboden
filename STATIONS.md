@@ -1,5 +1,14 @@
 # Catatan visual Lin Bogor, Cikarang dan Tanjung Priuk
 
+## Dukuh Atas dan Metland
+
+- Di [Dukuh Atas](https://www.openstreetmap.org/#map=17/-6.2029/106.8219), posisi relatif menggunakan proyeksi objek © kontributor OpenStreetMap (ODbL) ke sumbu rel. Patokan nol berada di titik Sudirman. Saat menghadap Tanah Abang, Kanal Banjir Barat ada di kiri. Gedung [Sudirman](https://www.openstreetmap.org/way/605550229), [JPM](https://www.openstreetmap.org/way/1330926130), [Transport Hub](https://www.openstreetmap.org/way/303431059) dan [BNI City](https://www.openstreetmap.org/way/625878921) menentukan letak massa bangunan. Titik tengah peron model masing-masing 23 dan 525 m ke barat dari patokan. Angka ini termasuk koreksi dari posisi berhenti ujung rangkaian.
+- [Suasana Sudirman, Maret 2025](https://news.detik.com/berita/d-7844970/saat-stasiun-sudirman-dirasakan-begitu-lengang-h-4-lebaran), [foto BNI City](https://commons.wikimedia.org/wiki/Category:BNI_City_Station) dan [keterangan KAI tentang akses Karet](https://news.detik.com/berita/d-8641237/stasiun-karet-ditutup-mulai-1-september-penumpang-dialihkan-ke-bni-city) digunakan untuk membedakan kedua stasiun. Panjang selasar, profil atap, tinggi lantai, fasad, lokasi tangga serta gedung latar merupakan pendekatan visual.
+- Di arah Metland, jembatan sungai sekitar 417 m dan jembatan irigasi sekitar 1.993 m dihitung dari geometri [relasi OSM](https://www.openstreetmap.org/relation/15094545) di `src/cikarang.json`. Bentang rel balik diproyeksikan terpisah. [Catatan lokasi RED](https://redigest.web.id/2017/08/spot-fotografi-sepur-yang-menarik-di-2/) menjelaskan sawah di sebelah timur dan barat saluran. [Dokumentasi Hardi Cikarang, 16 Juni 2026](https://www.youtube.com/watch?v=2r1sx8Ty1bE) masih menunjukkan lokasi persawahan Telaga Murni. Peralihan kampung, sawah dan perumahan pada 0,96–3,48 km adalah perkiraan untuk simulator. Luasan sawah per bidang belum diukur. Penempatan pohon, saung dan rumah bersifat prosedural.
+- Untuk perbandingan visual, jalankan Vite dan `node scripts/station-review.mjs audit`. Hasil dan statistik render berada di `work/stations-audit`. Gunakan `--quick` untuk membatasi pemeriksaan pada tiga kawasan di atas. Variabel `JABODEN_URL` dapat digunakan untuk alamat Vite lain.
+
+## Daftar acuan
+
 Foto berfungsi sebagai pembanding saat pembuatan model. Game hanya memuat geometri lokal, tekstur dan rekaman audio. Tanggal 2025–2026 mengacu pada waktu unggah. Tanggal pengambilan gambar bisa lebih lama.
 
 Tabel ini mencantumkan 30 foto stasiun dari 168Railway. Untuk tiga stasiun layang tanpa foto yang sesuai dalam kumpulan itu, warna mengikuti [liputan Metro TV](https://www.metrotvnews.com/play/NQACRoVl-jelajah-6-stasiun-krl-di-jakarta-dengan-warna-warna-estetik), [RRI](https://rri.co.id/jakarta/regional/2695692/warna-warni-stasiun-kereta-di-jakarta) dan [galeri detikTravel](https://travel.detik.com/fototravel/d-8142986/potret-warna-warni-stasiun-krl-rute-manggarai-jakarta-kota). Bentuk dasar peron layang menggunakan modul bersama.
@@ -85,8 +94,8 @@ Nama stasiun menautkan profil prasarana untuk pengecekan jumlah jalur dan peron.
 | [Jatinegara](https://id.wikipedia.org/wiki/Stasiun_Jatinegara) | 8 jalur dan 4 peron pulau. Dua kunjungan mengikuti dua lintasan | [6108](https://www.168railway.com/galeri/foto/station/6108) |
 | [Matraman](https://id.wikipedia.org/wiki/Stasiun_Matraman) | 2 jalur layang, 1 peron pulau 250 × 5 m, tiang putih dan pot tanaman | [5395](https://www.168railway.com/galeri/foto/station/5395) |
 | [Manggarai](https://id.wikipedia.org/wiki/Stasiun_Manggarai) | Delapan jalur bawah dalam model, termasuk sepur nonlayanan. Jalur 3 dan 4 berdampingan, peron di sisi luar pasangan rel. | [3547](https://168railway.com/galeri/foto/station/3547), [5372](https://168railway.com/galeri/foto/station/5372) |
-| [Sudirman](https://id.wikipedia.org/wiki/Stasiun_Sudirman) | 2 peron sisi, atap melengkung, koridor kanal | [6635](https://www.168railway.com/galeri/foto/station/6635) |
-| [BNI City](https://id.wikipedia.org/wiki/Stasiun_BNI_City) | 2 peron di tepi kanal dan penunjuk Bandara | — |
+| [Sudirman](https://id.wikipedia.org/wiki/Stasiun_Sudirman) | 2 peron sisi, kanopi terpisah, aula di ujung barat dan JPM di timur | [6635](https://www.168railway.com/galeri/foto/station/6635) |
+| [BNI City](https://id.wikipedia.org/wiki/Stasiun_BNI_City) | 2 peron sisi di bawah terminal KA Bandara, selasar ke Karet | [Galeri](https://168railway.com/galeri?station=sudirman-baru-bni-city) |
 | [Tanah Abang](https://id.wikipedia.org/wiki/Stasiun_Tanah_Abang) | 6 jalur, 1 peron sisi dan 3 pulau, aula tinggi dengan kisi fasad | [6393](https://www.168railway.com/galeri/foto/station/6393) |
 | [Duri](https://id.wikipedia.org/wiki/Stasiun_Duri) | 5 jalur, akses atas dan penunjuk Lin Tangerang | [3467](https://www.168railway.com/galeri/foto/station/3467) |
 | [Angke](https://id.wikipedia.org/wiki/Stasiun_Angke) | 3 jalur, 1 peron pulau dan 1 sisi, rangka penopang baja | [384](https://www.168railway.com/galeri/foto/station/384) |

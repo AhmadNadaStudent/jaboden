@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { Model, paint } from './model';
-import { depotSites,isPriuk,isLoop,isNambo, trainX, span, southJoin, stops, gambir } from './line';
+import { cikarangReach,dukuhOrigin,depotSites,isPriuk,isLoop,isNambo, trainX, span, southJoin, stops, gambir } from './line';
 import {byCrossing} from './crossings';
 import {loopSection,doubleTrack,parallelX,ease,inFork,branchStart} from './layout';
 import type { Environment } from './surfaces';
@@ -120,7 +120,9 @@ export function viaduct(m:Model,from:number,to:number,inside:boolean,ground=fals
     const [x0,x2]=limitsAt(z,branch),[x1,x3]=limitsAt(z+b-a,branch);
     // Lineside walkways bridge the gap between the parapet and the rails.
     const wide=Math.max(x2-x0,x3-x1);
-    if(wide<32)m.box(slab,[(x0+x1+x2+x3)/4,-2.25,(a+b)/2],[wide+.36,2.35,b-a+.002],2);
+    const site=isLoop?cikarangReach(z+1.5):null;
+    const river=site&&Math.abs(z+1.5-site.river)<29;
+    if(wide<32)m.box(slab,[(x0+x1+x2+x3)/4,river?-1.43:-2.25,(a+b)/2],[wide+.36,river?.71:2.35,b-a+.002],2);
     else {
       // The terminal apron spans several sidings. Keep the gravel below
       // the individual track beds and overlap slices on the outside curve.
@@ -131,6 +133,19 @@ export function viaduct(m:Model,from:number,to:number,inside:boolean,ground=fals
       // Leave the inside of the Y free of fences on both approaches.
       if(isLoop&&depotSites.some(site=>Math.abs(site.z-z)<384&&(site.side<0?ax===x0:ax===x2)))continue;
       if(inFork(z)&&(branch?ax===x0:ax===x2))continue;
+      // Keep the street fence out of the enclosed platform and the Karet walkway.
+      if(isLoop){
+        const d=z+1.5-dukuhOrigin;
+        if(d>226&&d<737||d>73&&d<125||ax===x2&&d>=737&&d<973)continue;
+      }
+      if(site&&(site.u>=960&&site.u<3480||river)){
+        const bridge=Math.abs(z+1.5-site.weir)<5.5||river;
+        strip(m,slab,ax,bx,a,b,-1.32,.29,.72);
+        for(const y of [-.58,-.27,.06])strip(m,trim,ax,bx,a,b,y,.049,.054);
+        m.box(trim,[ax,-.48,a],[.105,1.22,.107],2);
+        if(bridge)m.box(slab,[ax,-1.29,a+1.5],[.5,1.58,3.09],2);
+        continue;
+      }
       strip(m,slab,ax,bx,a,b,ground?-.45:-.44,.24,ground?2.93:1.46);
       strip(m,trim,ax,bx,a,b,ground?1.055:.305,.292,.079);
       // Cover angled panel joints with an expansion pier and cope.

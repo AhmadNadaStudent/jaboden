@@ -1,3 +1,4 @@
+import {lightCanal} from './canal';
 import * as T from 'three';
 import { Model, paint, random } from './model';
 import { catenary, foliage } from './details';
@@ -27,6 +28,7 @@ occupied.emissive.setHex(0xffc784);
 const office=windows.clone();
 office.emissive.setHex(0x9bd2ff);
 export function lightWindows(solarHeight:number){
+  lightCanal(solarHeight);
   office.emissiveIntensity=.68*(1-T.MathUtils.smoothstep(solarHeight,-.09,.12));
   occupied.emissiveIntensity=1.27*(1-T.MathUtils.smoothstep(solarHeight,-.09,.12));
 }
