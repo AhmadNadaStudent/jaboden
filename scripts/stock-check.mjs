@@ -60,7 +60,7 @@ try{
   await shot('front',0,0,1.32,24,0,1.30,7,14);
   // Compare a head-on projection at a fixed focal length. The glass and
   // seal of each pane span about 40% of the cab width and taper at the top.
-  const panes=await p.evaluate(()=>{
+  const {panes,insets}=await p.evaluate(()=>{
     const raster=document.createElement('canvas');
     raster.width=1200;raster.height=710;
     const ctx=raster.getContext('2d');
@@ -71,8 +71,23 @@ try{
       for(let x=0;x<235;x++)if(pixels[(y*1200+offset+x)*4+1]<110)n++;
       return n;
     };
-    return [365,600].map(x=>[width(117,x),width(194,x)]);
+    // Measure each outer pillar against the sky independently of the
+    // glass cutouts. A rectangular backing can hide a tapered face.
+    const edge=(y,right)=>{
+      const row=y*1200*4;
+      for(let i=0;i<600;i++){
+        const p=row+4*(right?1199-i:i);
+        if(Math.abs(pixels[p]-pixels[row])+Math.abs(pixels[p+2]-pixels[row+2])>16)return i;
+      }
+      throw Error('Missing cab silhouette');
+    };
+    return {
+      panes:[365,600].map(x=>[width(117,x),width(194,x)]),
+      insets:[false,true].map(right=>edge(117,right)-edge(194,right)),
+    };
   });
+  console.log('Cab inset on each side (px)',insets);
+  assert.ok(insets.every(i=>i>=14&&i<=26)&&Math.abs(insets[0]-insets[1])<=2,'Cab pillar taper');
   console.log('Windshield widths at top / bottom',panes);
   for(const [top,bottom] of panes){
     assert.ok(top>155&&top<193&&bottom>185&&bottom<214&&bottom-top>=9,'Windscreen taper');

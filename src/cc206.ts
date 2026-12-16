@@ -96,6 +96,27 @@ const windowGlass=glazing(0x254359,.65);
 const green=paint(0x15624a),grey=paint(0x62666a),white=paint(0xf3efe7);
 type Point=[number,number,number];
 const face:Point=[Math.PI/2,0,0];
+// Follow the outer windscreen seal from the sill up to the eaves.
+// Leave the nose below the sill and the window apertures at full size.
+const sill=2.03,halfCab=1.3715,taper=.2;
+const halfWidth=(y:number)=>halfCab-taper*(y-sill);
+
+function cabFront(m:Model,material:T.Material,inset=0){
+  const panel=new T.PlaneGeometry(1,1);
+  const {position,uv}=panel.attributes;
+  for(let i=0;i<position.count;i++){
+    const v=uv.getY(i),y=2.043+.81*v;
+    const x=(uv.getX(i)*2-1)*(halfWidth(y)-inset);
+    position.setXYZ(i,x,y,7.16-.292*v-inset*.5);
+    // Crop the original texture at the new corners, without squeezing
+    // the rubber seals or shifting the centre mullion.
+    uv.setX(i,.5+x/(2*halfCab));
+  }
+  panel.computeVertexNormals();
+  if(m.frame)panel.applyMatrix4(m.frame);
+  m.root.add(new T.Mesh(panel,material));
+}
+
 // Keep both cab faces complete on parked locomotives. The engine-room
 // fittings and running gear use a cheaper mesh in the depot.
 function cab(m:Model,lit:boolean){
@@ -108,17 +129,19 @@ function cab(m:Model,lit:boolean){
   m.box(cc,[0,2.009,end-.014],[2.743,.087,.082]);
   m.box(steel,[0,.862,7.084],[2.741,.033,.166]);
   m.box(tyre,[0,2.048,6.163],[2.56,.049,1.824]);
-  m.box(iron,[0,2.415,base],[2.658,.962,.063]);
-  m.box(tyre,[0,2.818,5.736],[2.579,.035,1.606]);
+  const eave=halfWidth(2.855);
+  shell(m,iron,[base-.0315,base+.0315].map(z=>[
+    [-1.329,1.934,z],[1.329,1.934,z],[eave-.028,2.896,z],[.028-eave,2.896,z]]));
+  m.box(tyre,[0,2.818,5.736],[2*eave-.038,.035,1.606]);
   m.box(tyre,[0,2.645,base+.05],[.772,.474,.07]);
-  m.box(steel,[0,2.861,5.875],[2.738,.055,2.076]);
+  m.box(steel,[0,2.861,5.875],[2*eave+.012,.055,2.076]);
   shell(m,roof,[4.84,6.886].map(z=>[
-    [-1.36,2.855,z],[1.36,2.855,z],[1.087,3.058,z],[-1.087,3.058,z]]));
+    [-eave,2.855,z],[eave,2.855,z],[eave-.239,3.058,z],[.239-eave,3.058,z]]));
   m.box(iron,[0,2.997,6.897],[.579,.306,.384]);
   m.box(grey,[0,3.13,6.89],[.625,.042,.436]);
   m.box(tyre,[0,2.983,7.09],[.551,.239,.02]);
-  m.plane(windscreen,[0,2.448,7.013],[2.743,.861],[-.346,0,0]);
-  m.plane(windowGlass,[0,2.448,7.001],[2.57,.8],[-.346,0,0]);
+  cabFront(m,windscreen);
+  cabFront(m,windowGlass,.024);
   m.plane(frontPanel,[0,1.427,end+.003],[2.738,1.095],[0,0,0]);
   m.box(deck,[0,.704,7.084],[2.531,.309,.245]);
   m.box(tyre,[0,.748,7.214],[1.326,.195,.045]);
@@ -135,7 +158,14 @@ function cab(m:Model,lit:boolean){
   coupler(m,7.9155);
   for(const s of [-1,1]){
     const yaw=s*Math.PI/2;
-    // Cab sides and raked A pillars.
+    // Tilt the complete side assembly about the sill. Compensate for
+    // the rotation so the side windows still meet the roof and nose.
+    const frame=m.frame;
+    m.frame=(frame?.clone()??new T.Matrix4())
+      .multiply(new T.Matrix4().makeTranslation(s*halfCab,sill,0))
+      .multiply(new T.Matrix4().makeRotationZ(s*Math.atan(taper)))
+      .scale(new T.Vector3(1,Math.hypot(1,taper),1))
+      .multiply(new T.Matrix4().makeTranslation(-s*halfCab,-sill,0));
     m.box(cc,[s*1.337,2.443,5.025],[.067,.806,.31]);
     m.box(cc,[s*1.337,2.074,5.851],[.067,.088,1.416]);
     m.box(cc,[s*1.337,2.799,5.851],[.067,.094,1.416]);
@@ -143,13 +173,14 @@ function cab(m:Model,lit:boolean){
       [s*1.332-.039,2.033,z],[s*1.332+.039,2.033,z],[s*1.332+.039,top,z],[s*1.332-.039,top,z]]));
     m.plane(slider,[s*1.3715,2.435,5.844],[1.39,.715],[0,yaw,0]);
     m.plane(windowGlass,[s*1.351,2.435,5.844],[1.362,.704],[0,yaw,0]);
+    m.box(steel,[s*1.318,2.836,5.838],[.107,.045,1.509]);
+    m.frame=frame;
     m.box(tyre,[s*.817,2.252,5.384],[.512,.522,.134]);
     m.box(rubber,[s*.817,2.521,5.384],[.343,.153,.154]);
     m.box(tyre,[s*.617,2.769,6.849],[1.043,.051,.063]);
     m.box(iron,[s*.751,2.154,6.583],[.799,.173,.488]);
     m.box(tyre,[s*.747,2.274,6.572],[.544,.155,.19],2,[-.29,0,0]);
     m.box(grey,[s*.751,2.254,6.552],[.817,.048,.441]);
-    m.box(steel,[s*1.318,2.836,5.838],[.107,.045,1.509]);
     m.plane(number,[s*1.3715,1.938,5.832],[1.091,.194],[0,yaw,0]);
     m.plane(side,[s*1.3715,1.393,5.85],[1.78,.913],[0,yaw,0]);
     m.cylinder(iron,[s*.129,2.985,7.121],.229,.068,face);
