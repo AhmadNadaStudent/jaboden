@@ -83,5 +83,45 @@ try{
   await shot('k3',1,-10,1.53,15.6,0,1.39,1.35,30);
   await shot('k1',2,-10,1.53,15.6,0,1.39,1.35,30);
   await shot('p',3,-12,2.82,-13,0,1.46,-1.84,33);
+  // Change only the simulated clock and observe the actual material
+  // on a reused consist, including both sides and the parked template.
+  const labels=await p.evaluate(async()=>{
+    const {intercityFleet,coach}=await import('/src/intercityModel.ts');
+    const idleCars=[coach(false),coach(true)];
+    const {scheduledExpress}=await import('/src/intercity.ts');
+    const data=(await import('/src/timetable-intercity.json')).default;
+    const trains=[2,1,316,315].map(id=>{
+      const row=data.find(r=>r.id===String(id));
+      return scheduledExpress(row.times.BKS[0]).find(t=>t.id==='KA '+id);
+    });
+    const pool=[],run=intercityFleet({add:group=>pool.push(group)});
+    const sign=(t,clock)=>{
+      run([t],(_,z,p)=>p.set(0,0,z),clock);
+      const rake=pool.find(o=>o.visible);
+      const screen=rake.children[1].children.find(o=>o.material?.name.includes('('+t.id+')'));
+      if(screen?.count!==2)throw Error('Missing mirrored panels '+t.id);
+      const {name,map}=screen.material;
+      return {name,x:map.offset.x,version:map.version,id:map.uuid};
+    };
+    const result=[];
+    for(const t of trains){
+      const a=sign(t,1),b=sign(t,1.75),pause=sign(t,1.75);
+      if(a.id!==b.id||a.version!==b.version||pause.x!==b.x||(a.x!==b.x)!==(t.stock==='NGSS2'))throw Error('Scroller '+t.id);
+      result.push(a.name);
+    }
+    if(pool.length!==2)throw Error('Unexpected pool size '+pool.length);
+    for(const car of [...idleCars,coach(false),coach(true)]){
+      if(!car.children.some(o=>o.material?.name==='TIDAK BERDINAS'&&o.count===2))
+        throw Error('Service leaked into parked cars');
+    }
+    return result;
+  });
+  console.log(labels);
+  assert.deepEqual(labels,[
+    'ANGGREK (KA 2) GAMBIR – SURABAYA PASARTURI',
+    'ANGGREK (KA 1) SURABAYA PASARTURI – GAMBIR',
+    'BENGAWAN (KA 316) PASAR SENEN – PURWOSARI',
+    'BENGAWAN (KA 315) PURWOSARI – PASAR SENEN',
+  ]);
   assert.deepEqual(errors,[]);
 }finally{await browser.close()}

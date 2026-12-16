@@ -3,21 +3,32 @@ import {Model,canvasTexture,paint} from './model';
 import {chrome,coupler,glazing,finishVehicle,iron,lamp,logo,orange,plate,red,rubber,shell,skin,steel,tyre,wheelset} from './stockParts';
 
 const cc=paint(0xe6e4da),roof=paint(0x9c9e99),deck=paint(0x22252b),deepRed=paint(0x7c211d);
-const badge=skin(canvasTexture(512,244,c=>logo(c,6,6,500,232)));
+
 // Panel joins, grime under the sill and fastener stains on the white nose.
 const frontPanel=skin(canvasTexture(1024,464,c=>{
   const g=c.createLinearGradient(0,0,0,464);
   for(const [h,colour] of [[0,'#a5a59f'],[.056,'#d1cfc6'],[.29,'#e5e3d8'],[.76,'#e2e1d5'],[.98,'#d4d1c7'],[1,'#adaaa3']] as const)g.addColorStop(h,colour);
   c.fillStyle=g;c.fillRect(0,0,1024,464);
-  c.clearRect(0,0,146,187);c.clearRect(878,0,146,187);
+  c.clearRect(0,0,146,113);c.clearRect(878,0,146,113);
+  logo(c,313,100,398,199);
   for(let i=0;i<1024;i++){
     c.fillStyle='rgba(102,94,82,'+(.025*(1+Math.sin(41*i)*Math.cos(.05*i)))+')';
     c.fillRect(i,0,1,464);
   }
   for(const s of [-1,1]){
     c.save();c.translate(512,0);c.scale(s,1);
-    c.strokeStyle='#948f84';c.lineWidth=1.5;
+    c.strokeStyle='#706e68';c.lineWidth=2.1;
     c.strokeRect(259,349,224,89);
+    for(const x of [272,469]){
+      c.fillStyle='#65645e';c.fillRect(x,343,11,13);
+      c.fillStyle='#c9c5bc';c.fillRect(x+2,344,7,7);
+    }
+    c.fillStyle='#898780';
+    c.fillRect(255,53,10,29);c.fillRect(255,294,10,29);
+    c.fillStyle='#363937';
+    for(const y of [34,217,330,444]){
+      c.beginPath();c.arc(266,y,3,0,2*Math.PI);c.fill();
+    }
     c.beginPath();c.moveTo(259,25);c.lineTo(259,454);c.stroke();
     for(const [x,y] of [[228,150],[228,300],[263,310],[263,360],[481,360],[481,435]]){
       const drip=c.createLinearGradient(x,y,x,y+80);
@@ -81,11 +92,13 @@ const slider=skin(canvasTexture(768,416,c=>{
     c.fillStyle='#535759';c.fillRect(x,y,7,6);
   }
 }));
-const windowGlass=glazing(0x162f42,.73);
+const windowGlass=glazing(0x254359,.65);
 const green=paint(0x15624a),grey=paint(0x62666a),white=paint(0xf3efe7);
 type Point=[number,number,number];
 const face:Point=[Math.PI/2,0,0];
-function cab(m:Model,lit:boolean,detail:boolean){
+// Keep both cab faces complete on parked locomotives. The engine-room
+// fittings and running gear use a cheaper mesh in the depot.
+function cab(m:Model,lit:boolean){
   const end=7.16,base=4.87;
   // The nose steps in at the two marker recesses. Cab roof and
   // windscreens slope back 29 cm, the access panels below stay vertical.
@@ -106,18 +119,17 @@ function cab(m:Model,lit:boolean,detail:boolean){
   m.box(tyre,[0,2.983,7.09],[.551,.239,.02]);
   m.plane(windscreen,[0,2.448,7.013],[2.743,.861],[-.346,0,0]);
   m.plane(windowGlass,[0,2.448,7.001],[2.57,.8],[-.346,0,0]);
-  if(detail)m.plane(frontPanel,[0,1.427,end+.002],[2.738,1.095],[0,0,0]);
-  m.plane(badge,[0,1.465,end+.026],[.94,.452],[0,0,0]);
-  m.box(steel,[0,1.452,end+.006],[.972,.52,.01]);
-  m.box(cc,[0,1.452,end+.014],[.961,.506,.012]);
+  m.plane(frontPanel,[0,1.427,end+.003],[2.738,1.095],[0,0,0]);
   m.box(deck,[0,.704,7.084],[2.531,.309,.245]);
   m.box(tyre,[0,.748,7.214],[1.326,.195,.045]);
-  // The side cheeks stop short of the centre plough and expose the rails.
-  m.box(red,[0,.279,7.073],[2.476,.566,.264]);
-  m.box(red,[0,.021,7.064],[2.116,.521,.203]);
-  m.box(deepRed,[0,-.118,7.196],[1.416,.626,.076],2,[-.44,0,0]);
-  m.box(red,[0,-.281,7.287],[1.426,.29,.062],2,[-.44,0,0]);
-  m.box(iron,[0,-.412,7.368],[1.427,.029,.064]);
+  // Sloping pilot, with clipped shoulders and separate side plates.
+  shell(m,red,[6.926,7.201].map(z=>[
+    [-1.055,-.208,z],[1.055,-.208,z],[1.205,-.064,z],[1.242,.541,z],[-1.242,.541,z],[-1.205,-.064,z]]));
+  shell(m,deepRed,[0,.074].map(d=>[
+    [-.705,-.42,7.351+d],[.705,-.42,7.351+d],[.841,-.235,7.258+d],
+    [.82,.014,7.141+d],[-.82,.014,7.141+d],[-.841,-.235,7.258+d]]));
+  m.box(red,[0,-.292,7.369],[1.437,.257,.026],2,[-.456,0,0]);
+  m.box(iron,[0,-.412,7.423],[1.421,.029,.057]);
   m.box(deepRed,[0,.211,7.227],[.728,.493,.113]);
   m.box(rubber,[0,.211,7.296],[.534,.411,.069]);
   coupler(m,7.9155);
@@ -163,19 +175,37 @@ function cab(m:Model,lit:boolean,detail:boolean){
       m.cylinder(tyre,[x,.749,7.28],.121,.021,face);
       m.cylinder([iron,red,green,lit?lamp:chrome][j],[x,.749,7.293],.099,.014,face);
     }
-    if(!detail)continue;
+    // The upper pair of signal housings have dark bezels, silvered
+    // reflectors and recessed glass, distinct from the lit main pair.
+    m.cylinder(tyre,[s*.631,2.985,7.236],.218,.016,face);
+    m.cylinder(grey,[s*.631,2.985,7.246],.188,.012,face);
+    m.cylinder(chrome,[s*.631,2.985,7.254],.137,.011,face);
+    m.cylinder(steel,[s*.631,2.985,7.263],.076,.011,face);
+    m.box(iron,[s*.623,2.87,6.997],[.149,.085,.278]);
+    for(let i=0;i<6;i++){
+      const a=i*Math.PI/3;
+      m.cylinder(chrome,[s*(.978+.137*Math.cos(a)),.692+.137*Math.sin(a),7.31],.019,.031,face);
+      m.cylinder(steel,[s*(.631+.12*Math.cos(a)),2.985+.12*Math.sin(a),7.212],.018,.029,face);
+    }
     m.cylinder(iron,[s*.776,3.073,5.322],.083,.427,face);
     m.cylinder(tyre,[s*.776,3.073,5.553],.148,.055,face);
     m.cylinder(grey,[s*.776,3.073,5.585],.127,.017,face);
     m.cylinder(rubber,[s*.776,3.073,5.596],.107,.01,face);
-    m.box(roof,[s*.698,1.587,7.165],[.008,.878,.008]);
+    m.box(roof,[s*.698,1.587,7.17],[.008,.878,.01]);
     m.box(roof,[s*.656,1.932,7.164],[1.282,.008,.008]);
-    for(const h of [.918,1.194,1.755])m.cylinder(steel,[s*.488,h,7.199],.032,.033,face);
+    for(const h of [.918,1.194,1.824])m.cylinder(steel,[s*.485,h,7.172],.031,.028,face);
     m.box(roof,[s*.81,1.929,7.171],[.14,.034,.028]);
     m.box(steel,[s*.361,.456,7.26],[.14,.027,.101]);
     m.box(tyre,[s*.714,.575,7.213],[.185,.056,.011]);
     m.box(deepRed,[s*.215,.478,7.383],[.036,.05,.356]);
     m.beam(red,[s*.215,.478,7.549],[0,.422,7.598],.033);
+    m.beam(iron,[s*.176,.458,7.31],[s*.83,.458,7.315],.028);
+    m.beam(iron,[s*.825,.458,7.315],[s*.98,.389,7.335],.028);
+    m.box(deepRed,[s*1.159,.252,7.226],[.093,.54,.058]);
+    for(const x of [.49,.721,1.133]){
+      m.cylinder(iron,[s*x,.474,7.263],.039,.039,face);
+      m.cylinder(steel,[s*x,.474,7.287],.025,.021,face);
+    }
     m.beam(iron,[s*.822,.155,7.201],[s*.871,.218,7.357],.047);
     m.box(tyre,[s*.77,.489,7.215],[.222,.057,.019]);
     for(let i=0;i<5;i++)m.box(steel,[s*(.708+.027*i),.491,7.226],[.014,.018,.005]);
@@ -188,7 +218,9 @@ function cab(m:Model,lit:boolean,detail:boolean){
     m.box(deepRed,[s*.266,.329,7.401],[.146,.039,.052]);
     // Paired wiper arms, vertical blades and lifting handles.
     for(const x of [.719,.772])m.beam(tyre,[s*x,2.88,6.941],[s*(x-.369),2.542,7.049],.017);
-    m.beam(rubber,[s*.361,2.705,6.997],[s*.376,2.256,7.154],.021);
+    m.beam(rubber,[s*.361,2.705,6.997],[s*.376,2.223,7.173],.021);
+    m.beam(iron,[s*.369,2.632,7.039],[s*.381,2.343,7.146],.014);
+    m.box(iron,[s*.367,2.541,7.067],[.048,.061,.027],2,[-.346,0,0]);
     m.cylinder(iron,[s*.719,2.851,6.939],.074,.062,face);
     for(const x of [.519,.816])m.beam(chrome,[s*x,2.036,7.163],[s*(x+.014),2.115,7.197],.019);
     m.box(chrome,[s*.681,2.115,7.197],[.313,.022,.022]);
@@ -198,7 +230,7 @@ function cab(m:Model,lit:boolean,detail:boolean){
       m.cylinder(roof,[s*.605,y,7.2],.045,.089,face);
       m.box(cc,[s*.605,y,7.272],[.025,.018,.076]);
     }
-    m.box(white,[s*.605,1.462,7.312],[.024,.421,.025]);
+    m.cylinder(white,[s*.605,1.462,7.312],.03,.421);
     m.box(roof,[s*.213,1.022,7.166],[.006,.264,.009]);
     m.beam(roof,[s*.213,1.153,7.17],[s*.118,1.224,7.17],.007);
     for(const x of [.72,1.283])for(const y of [.928,1.118])m.cylinder(steel,[s*x,y,7.182],.031,.027,face);
@@ -206,20 +238,21 @@ function cab(m:Model,lit:boolean,detail:boolean){
     m.box(red,[s*1.173,.247,7.244],[.036,.345,.042]);
     m.box(deepRed,[s*.485,.326,7.229],[.302,.179,.083]);
     for(let j=0;j<3;j++){
-      const x=s*(j===2?.871:.341+j*.131);
+      const x=s*(j===2?.926:.36+j*.142);
       m.cylinder(steel,[x,.316,7.285],.091,.135,face);
       m.cylinder(red,[x,.316,7.358],.073,.043,face);
       const a=new T.Vector3(x,.273,7.396);
-      const d=j===2?new T.Vector3(s*.871,.218,7.357):new T.Vector3(s*(.097+j*.057),.129,7.483);
+      const d=j===2?new T.Vector3(s*.556,.09,7.532):new T.Vector3(s*(.095+j*.08),.139,7.491);
       const hose=new T.CubicBezierCurve3(a,
-        new T.Vector3(x*.98,-.157-j*.044,7.485),
-        new T.Vector3(x*.864,-.379,7.602),d);
+        new T.Vector3(x*1.075,-.202-j*.048,7.51),
+        new T.Vector3(x*.88,-.324-j*.045,7.622),d);
       if(j<2)m.beam(iron,d.toArray(),[s*.076,.178,7.494],.064);
       if(j===2){
-        const chain=hose.getPoints(14);
+        m.beam(iron,d.toArray(),[s*.372,.269,7.32],.04);
+        const chain=hose.getSpacedPoints(17);
         for(let k=1;k<chain.length;k++){
           const p=chain[k];
-          m.cylinder(k%2?tyre:iron,p.toArray(),.061,.033,[0,0,k%2?1.57:0]);
+          m.cylinder(k%2?tyre:iron,p.toArray(),.064,.034,[0,0,k%2?1.57:0]);
         }
       }
       const path=hose.getPoints(10);
@@ -227,6 +260,14 @@ function cab(m:Model,lit:boolean,detail:boolean){
         m.beam(j===2&&k%2?iron:tyre,path[k-1].toArray(),path[k].toArray(),j===2?.041:.049,.048);
       }
       m.box(iron,[d.x,d.y,d.z],[.056,.077,.082]);
+      m.cylinder(steel,[x,.257,7.395],.066,.045);
+      m.cylinder(tyre,[x,.225,7.395],.071,.036);
+      m.beam(red,[x,.33,7.389],[x+s*.076,.381,7.389],.018);
+      for(const f of [.14,.81])m.cylinder(grey,hose.getPoint(f).toArray(),.056,.027);
+    }
+    for(const x of [.405,.601]){
+      m.cylinder(iron,[s*x,-.359,7.424],.038,.043,face);
+      m.cylinder(steel,[s*x,-.359,7.449],.019,.013,face);
     }
   }
 }
@@ -242,7 +283,7 @@ function build(running:boolean,detail:boolean){
   for(const s of [-1,1]){
     const yaw=s*Math.PI/2;
     m.frame=new T.Matrix4().makeRotationY(s>0?0:Math.PI);
-    cab(m,running&&s>0,detail);
+    cab(m,running&&s>0);
     m.frame=undefined;
     m.box(orange,[s*1.032,1.367,0],[.042,1.034,9.716]);
     m.box(deck,[s*1.077,1.021,-3.21],[.079,.583,2.423]);

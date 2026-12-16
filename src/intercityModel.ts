@@ -3,14 +3,12 @@ import {Model,paint,canvasTexture} from './model';
 import {pose} from './geometry';
 import {trainX} from './line';
 import {cc206} from './cc206';
-import {chrome,coupler,enamel,finishVehicle,glazing,iron,logo,plate,rubber,shell,skin,steel,tail,tyre,wheelset} from './stockParts';
+import {idleBoard,idleLed,updateBoards} from './coachBoards';
+import {chrome,coupler,enamel,finishVehicle,glazing,iron,logo,rubber,shell,skin,steel,tail,tyre,wheelset} from './stockParts';
 import {coachPitch,locoLength,intercityX,type Service,type Stock} from './intercity';
 
 const roof=paint(0x999a98),aluminium=paint(0xc7c8c5),seat=paint(0x414350),bench=paint(0x66443e);
 const strip=new T.MeshBasicMaterial({color:0xffefd4});
-const display=plate('EKSEKUTIF','#17131a','#ff7049');
-display.emissiveMap=display.map;display.emissive.setHex(0xffffff);
-const displays=new Map<string,T.Material>();
 
 // 100 drawing units per metre. Cut through the entire skin at both
 // vestibules and in the saloon to show the seats beyond the tinted glass.
@@ -98,8 +96,8 @@ function panel(ng:boolean,power:boolean,dining:boolean){
     rect(839,217,322,24,0,'#191a1b');
     c.fillStyle='white';c.font='bold 17px monospace';
     c.fillText(power?'P  0  24':ng?'K1  0  24':'K3  0  94',847,235);
-    c.font='11px monospace';c.fillText(ng?'BD   TS 220/380 V   BK 41.000 KG':'PSE   TS 220/380 V',968,233);
-    rect(1063,218,1,22,0,'#ddd');
+    rect(954,218,1,22,0,'#ddd');
+    c.font='11px monospace';c.fillText(ng?'BD   TS 220/380 V   BK 41.000 KG':'PSE   TS 220/380 V',966,233,186);
   }),ng?.23:.02);
 }
 
@@ -128,8 +126,13 @@ function buildCoach(ng:boolean,power:boolean,dining:boolean){
         for(const dir of [-1,1])m.box(bench,[s*.87,1.495,z+dir*.716],[1.014,.47,.119],0);
       }
     }else if(ng&&!power){
-      m.box(iron,[s*1.498,2.56,0],[.021,.238,1.263]);
-      m.plane(display,[s*1.513,2.56,0],[1.213,.2],[0,yaw,0]);
+      m.box(iron,[s*1.5,2.56,0],[.031,.243,1.982]);
+      m.box(rubber,[s*1.519,2.56,0],[.019,.221,1.953]);
+      m.plane(idleLed,[s*1.531,2.56,0],[1.92,.2],[0,yaw,0]);
+    }else if(!power){
+      // Bolted route plate on the waist stripe, above the depot stencil.
+      m.box(steel,[s*1.505,1.014,0],[.034,.461,2.378]);
+      m.plane(idleBoard,[s*1.526,1.014,0],[2.33,.437],[0,yaw,0]);
     }
     m.box(strip,[s*.655,2.365,0],[.125,.034,18.72],0);
     m.box(chrome,[s*1.178,2.287,0],[.414,.041,15.532],0);
@@ -181,21 +184,6 @@ export function coach(ng:boolean,power=false,dining=false){
   return cars.get(key)!.clone();
 }
 
-function setService(model:T.Group,name:string){
-  if(model.userData.service===name)return;
-  model.userData.service=name;
-  if(!displays.has(name)){
-    const led=plate(name.toUpperCase(),'#17131a','#ff7049');
-    led.emissiveMap=led.map;led.emissive.setHex(0xffffff);
-    displays.set(name,led);
-  }
-  model.traverse(part=>{
-    if(part instanceof T.Mesh&&(part.material===display||part.userData.service)){
-      part.userData.service=true;part.material=displays.get(name);
-    }
-  });
-}
-
 const axle=new T.Matrix4(),front=new T.Vector3(),rear=new T.Vector3(),up=new T.Vector3(0,1,0);
 function bogie(z:number,dir:number,v:T.Vector3){
   return v.set(intercityX(z,dir)-trainX,0,0).applyMatrix4(pose(z,axle));
@@ -211,17 +199,18 @@ function consist(stock:Stock,count:number){
 
 export function intercityFleet(scene:T.Scene){
   const pool=new Map<Stock,T.Group[]>();
-  return <S extends Service>(trains:S[],point?:(t:S,z:number,v:T.Vector3)=>T.Vector3)=>{
+  return <S extends Service>(trains:S[],point?:(t:S,z:number,v:T.Vector3)=>T.Vector3,clock=0)=>{
     for(const groups of pool.values())for(const model of groups)model.visible=false;
     for(const t of trains){
       if(!t.stock||!t.length)continue;
       const groups=pool.get(t.stock)??[];
-      let model=groups.find(item=>!item.visible);
+      let model=groups.find(item=>item.userData.service===t.id)
+        ??groups.find(item=>!item.visible&&!trains.some(k=>k.id===item.userData.service));
       if(!model){
         model=consist(t.stock,Math.round((t.length-locoLength)/coachPitch));
         groups.push(model);pool.set(t.stock,groups);scene.add(model);
       }
-      if(t.stock==='NGSS2')setService(model,t.end);
+      updateBoards(model,t,clock);
       model.name=t.id+' '+t.end+' · '+t.stock;model.visible=true;
       model.children.forEach((part,i)=>{
         const z=t.front-t.dir*(i?locoLength+(i-.5)*coachPitch:locoLength/2);

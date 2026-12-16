@@ -173,7 +173,7 @@ export function trafficScene(scene:T.Scene,train:T.Group,place:ReturnType<typeof
         place(t.front,model as T.Group,0,t.dir,roll?(z,i)=>roll(z,i,t.dir):undefined);
       });
     }
-    express(full,trainPoint);
+    express(full,trainPoint,last);
     for(const [id,model] of active)if(!keep.has(id))release(id,model);
     root.userData={tiers,visible,total:traffic.length};
     return tiers[0]+tiers[1]>0;

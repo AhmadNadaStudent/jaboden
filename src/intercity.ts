@@ -5,10 +5,10 @@ import {loopSection,parallelX,islandPitch,ease,jatiRoutes} from './layout';
 export type Stock='NGSS2'|'Mild Steel';
 export type Service={
   id:string; end:string; front:number; dir:number;
-  airport?:boolean;speed?:number;limit?:number;stock?:Stock; length?:number; right?:boolean; independent?:boolean;
+  relation?:string;airport?:boolean;speed?:number;limit?:number;stock?:Stock; length?:number; right?:boolean; independent?:boolean;
 };
 type Point={at:number;arr:number;dep:number;stop:boolean;limit:number};
-type Slot={id:string;end:string;dir:number;stock:Stock;length:number;points:Point[]};
+type Slot={id:string;end:string;relation:string;dir:number;stock:Stock;length:number;points:Point[]};
 export const locoLength=15.849,coachPitch=20.92;
 const south=itinerary(false),c=loopStops;
 const bogorRuns:Slot[]=[],loopRuns:Slot[]=[],canonical:Slot[]=[];
@@ -42,7 +42,7 @@ for(const t of table){
     else a.arr-=180;
     if(t.east||anchors.at(-1)![0]!==t.terminal)points.push({at:b.at+dir*480,arr:b.dep+32,dep:b.dep+32,stop:false,limit:b.limit});
     else b.dep+=180;
-    const slot={id:'KA '+t.id,end:t.name,dir,stock,length,points};
+    const slot={id:'KA '+t.id,end:t.name,relation:t.from+' – '+t.to,dir,stock,length,points};
     list.push(slot);
     if(list===loopRuns&&((eastSign<0)===fromGambir))canonical.push(slot);
   }
@@ -98,7 +98,7 @@ export function scheduledExpress(seconds:number){
     if(bogor&&p.front>south[7].z)continue;
     if(!bogor&&slot.points.some(point=>point.at===c[13].z-107)&&p.front>c[13].z-107)continue;
     seen.add(slot.id);
-    result.push({...p,line:bogor?false as const:'cikarang' as const,id:slot.id,end:slot.end,dir:slot.dir,stock:slot.stock,length:slot.length});
+    result.push({...p,line:bogor?false as const:'cikarang' as const,id:slot.id,end:slot.end,relation:slot.relation,dir:slot.dir,stock:slot.stock,length:slot.length});
   }
   return result;
 }
@@ -179,7 +179,7 @@ export function intercityTraffic(seconds:number,dir:number,focus:number,commuter
       return other.stock||Math.abs(intercityX(z,slot.dir)-(slot.dir>0?trainX:parallelX(z)))<3.3;
     };
     if(commuters.some(conflict)||out.some(conflict))continue;
-    out.push({id:slot.id,end:slot.end,dir:slot.dir,front,speed,limit,stock:slot.stock,length:slot.length,
+    out.push({id:slot.id,end:slot.end,relation:slot.relation,dir:slot.dir,front,speed,limit,stock:slot.stock,length:slot.length,
       right:(lateral-(dir>0?trainX:parallelX(front)))*dir<0,independent});
   }
   return out;

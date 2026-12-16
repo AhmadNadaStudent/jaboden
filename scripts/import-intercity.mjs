@@ -4,6 +4,13 @@
 import {readFileSync,writeFileSync} from 'node:fs';
 const text=JSON.parse(readFileSync('work/kajj-pages.json','utf8')).join('\n');
 const tables=[...text.matchAll(/^KA (\d+) \(([^)\n]+)\) Relasi (\w+) - (\w+) *\nNo\./gm)];
+// The simulated section ends at Cikarang, but the coach boards display
+// the full passenger journey. Use station names from the timetable itself.
+const stations=new Map();
+const labels={Surabayagubeng:'Surabaya Gubeng',Solobalapan:'Solo Balapan',Pasarsenen:'Pasar Senen'};
+for(const [,name,code] of text.matchAll(/^1\n([^\n]+) \((\w+)\) *\n/gm)){
+  stations.set(code,labels[name]??name);
+}
 const result=[];
 for(const [i,match] of tables.entries()){
   const [,num,name,from,to]=match;
@@ -27,7 +34,8 @@ for(const [i,match] of tables.entries()){
   if(anchors.some(k=>!times[k]))throw Error(match[0]+JSON.stringify(times));
   const ordered=(east?anchors:anchors.reverse()).flatMap(k=>times[k]);
   if(!ordered.every((t,i)=>!i||t>ordered[i-1]&&t-ordered[i-1]<=1500))throw Error(num+' '+ordered);
-  result.push({id:num,name,terminal,east,times,limits});
+  if(!stations.has(from)||!stations.has(to))throw Error('Unknown endpoint for KA '+num);
+  result.push({id:num,name,from:stations.get(from),to:stations.get(to),terminal,east,times,limits});
 }
 if(result.length<120||new Set(result.map(r=>r.id)).size!==result.length)throw Error('Unexpected service count '+result.length);
 console.log('Intercity movements:',result.length);
