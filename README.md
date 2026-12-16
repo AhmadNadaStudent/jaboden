@@ -62,7 +62,7 @@ Kedua rekaman menampilkan perjalanan menuju Jayakarta dari kamera luar dan kabin
 - **Dinamika Gerak Realistis (Goyangan & Kemiringan Belok)** — Simulasi goyangan suspensi bogie (*train sway*), sentakan wesel, anggukan rem/akselerasi, serta kemiringan rel otomatis ke dalam tikungan (*curve banking / cant*) pada kabin dan seluruh rangkaian 8 kereta, yang intensitasnya bisa diatur bebas (`0%–150%`) lewat menu **Pengaturan**.
 - **Sistem Audio Kereta, Ambience Hidup & Announcer KRL Jabodetabek Autentik**:
   - **Menu Pengaturan Terpadu & Mixer 5 Kanal:** Kontrol volume `Master`, `SFX Kereta`, `Environment`, `Announcer PA`, dan `Iklan KRL`, pemilihan gaya PA, serta pengaturan gerakan kereta dalam satu menu HUD ringkas (tersimpan otomatis di browser).
-  - **PA Announcer KRL (4 Mode):** `Campur` (template jernih + mic PA kondektur), `Kondektur` (tipikal suara mic PA), `Otomatis` (pengumuman dwibahasa ID/EN jernih + jingle KRL), dan `Mati`, dilengkapi lima spot audio. Mode Campur dan Kondektur juga memutar imbauan barang bawaan, kebersihan dan emisi bila masih cukup waktu sebelum tiba.
+  - **PA Announcer KRL (4 Mode):** `Kombinasi` (template jernih + mic PA kondektur), `Kondektur` (tipikal suara mic PA), `Otomatis` (pengumuman dwibahasa ID/EN jernih + jingle KRL), dan `Mati`, dilengkapi lima spot audio. Mode Kombinasi dan Kondektur juga memutar imbauan barang bawaan, kebersihan dan emisi bila masih cukup waktu sebelum tiba.
   - **Audio Traksi, Ambience & Kabin:** Suara motor mengikuti tabel `MOTOR_P1/P2/B1/B2`, roda lintas kecepatan, gesekan flens tikungan, benturan wesel, **efek Doppler & hempasan angin KRL berpapasan sesuai kecepatan relatif asli**, klakson 2 nada, pintu pneumatik, melodi **Westminster KAI** utuh 16 nada + suasana peron & senja kota *gapless*, **SFX mekanis deadman pedal**, serta tiga rekaman palang pintu. Suara palang memudar hingga senyap pada jarak 66 m. Rekaman utama berasal dari Indonesia, dua variasi dari Jepang. Sumber dan status izin ada di [kredit audio](public/CREDITS.txt).
   - **Akustik Kamera Adaptif:** Suara PA, iklan, mesin, dan kabin otomatis berubah antara sudut pandang dalam kabin (`1`), luar rangkaian (`2`), dan peron stasiun berikutnya (`3`).
 - **Jelajah peron dan siklus waktu** memakai pencahayaan HDR dari pagi hingga malam, bayangan kontak, berkas cahaya matahari (*sun shafts*), *bloom*, dan dukungan kontrol desktop maupun layar sentuh.
@@ -105,27 +105,34 @@ Buka URL lokal yang ditampilkan Vite (default `http://localhost:5173`).
 
 | Mode | Tombol | Fungsi |
 | :--- | :--- | :--- |
-| **Peron** | `W` `A` `S` `D` / Panah | Berjalan di peron Manggarai |
-| **Peron** | `Mouse` / `Shift` | Melihat sekeliling / berjalan cepat |
-| **Masinis** | `W` / `S` / `X` | Tambah tenaga (`P1–P5`) / Netral (`N`) / Tambah rem (`B1–B8`) |
+| **Peron** | `W` `A` `S` `D` / Panah | Berjalan di peron |
+| **Peron** | `Mouse` / `Shift` | Melihat sekeliling / berlari |
+| **Masinis** | `W` / `S` / `X` | Tambah power (`P1–P5`) / Netral (`N`) / Tambah rem (`B1–B8`) |
 | **Masinis** | `F` / `R` | Arah maju / langsir mundur (maks. 10 km/jam, saat berhenti) |
 | **Masinis** | `Q` | Rem darurat (`EB`). Setelah berhenti, tekan `S` untuk lepas rem |
 | **Masinis** | `Spasi` | Injak & lepas **Deadman Pedal** (minimal 1× per 60 detik) |
 | **Masinis** | `H` / `Shift + H` | Klakson utama / klakson kedua |
-| **Masinis** | `P` / `Shift + P` | Putar pengumuman PA manual / ganti gaya PA (`Campur` · `Kondektur` · `Otomatis` · `Mati`) |
+| **Masinis** | `P` / `Shift + P` | Putar pengumuman PA manual / ganti gaya PA (`Kombinasi` · `Kondektur` · `Otomatis` · `Mati`) |
 | **Masinis** | `1` / `2` / `3` | Kabin / orbit kereta / peron berikutnya. Tekan `2` lagi untuk berganti antara kepala dan ekor |
 | **Masinis** | Seret mouse / sentuh | Menoleh atau menggeser sudut pandang kamera |
 | **Umum** | `M` | Buka atau tutup peta jaringan. Klik peta kecil di kabin atau ikon peta di peron. Waktu simulasi berhenti selama peta terbuka. |
 | **Peta** | Seret / panah · roda mouse / cubit / `+` `−` | Geser dan ubah skala. Pilih stasiun untuk melihat jarak lurus. Di peron, pilih lin tujuan bila tersedia dan konfirmasi dengan **Pindah ke sini**. Saat mengemudi, perpindahan stasiun dinonaktifkan. `Home` kembali ke posisi kamu, `0` tampilkan seluruh jaringan, `Esc` batalkan konfirmasi atau tutup peta. |
-| **Umum** | `B` | Berpindah antara mode masinis dan jelajah peron |
+| **Peta** | **KA aktif** | Tampilkan simulasi KRL (biru muda) dan KA jarak jauh (jingga). Pilih panah untuk melihat nomor KA, tujuan atau nama kereta, serta perkiraan kecepatan. |
+| **Umum** | `B` | Masuk kabin dari peron. Untuk keluar, konfirmasi **Kembali ke peron** atau tekan `Esc` untuk membatalkan. |
 | **Umum** | `Esc` | Jeda atau lanjutkan permainan. Saat pengaturan terbuka, tutup pengaturan dulu. |
 | **Semua kamera** | Roda mouse, `+`, `-` atau cubit dua jari | Perbesar atau perkecil tampilan. Tombol `0` mengembalikan zoom awal |
 
 Di layar sentuh, geser analog kiri untuk berjalan dan geser sisi lain layar untuk menoleh. Ketuk **Masinis** untuk masuk kabin. Ketuk **Luar** dua kali untuk mengorbit ujung belakang kereta.
 
-Rute Bogor dan Nambo dapat dipilih tanpa memuat ulang halaman. Percabangan selatan Citayam mengikuti titik wesel pada data OpenStreetMap. Koridor utama tetap dua jalur dan cabang Nambo menjadi satu jalur setelah wesel. Simulasi mencakup tujuh perlintasan yang ditandai `crossing:barrier=full` di relasi [16877210](https://www.openstreetmap.org/relation/16877210) dan [16877211](https://www.openstreetmap.org/relation/16877211). Detail pos, lebar jalan dan waktu gerak palang merupakan perkiraan.
+Rute Bogor dan Nambo dapat dipilih tanpa memuat ulang halaman. Percabangan selatan Citayam mengikuti titik wesel pada data OpenStreetMap. Koridor utama tetap dua jalur dan cabang Nambo menjadi satu jalur setelah wesel. Simulasi mencakup delapan perlintasan berpalang termasuk [JPL 14](https://www.openstreetmap.org/node/4787536914) di relasi [16877210](https://www.openstreetmap.org/relation/16877210) dan [16877211](https://www.openstreetmap.org/relation/16877211). Detail pos, lebar jalan dan waktu gerak palang merupakan perkiraan.
 
 ---
+
+### Peta jaringan
+
+Peta besar menampilkan posisi pada jam simulasi ketika peta dibuka. Kecepatan dan posisi KA di antara dua titik jadwal dihitung dari waktu lintas dan waktu berhenti. Minimap menampilkan jalur yang tersedia dalam model. Arah perjalanan hingga tujuan disorot dan jalur lain berwarna abu-abu. Jarak antarsepur diperbesar pada skala kecil agar tetap terbaca.
+
+Pengumuman dan iklan bergantian memakai satu kanal PA. Membuka peta atau menjeda permainan membekukan waktu audio. Rekaman dilanjutkan ketika permainan aktif lagi. Beberapa stasiun belum memiliki rekaman nama khusus sehingga menggunakan imbauan umum. Daftar sumber ada di [kredit audio](public/CREDITS.txt).
 
 ## 🗺️ Koridor & Stasiun
 
@@ -139,7 +146,7 @@ Model dua kabin memakai nomor [CC 206 13 41, Depo Induk YK](https://168railway.c
 | --- | --- |
 | ![Pintu oranye dan jendela K3](docs/media/ekonomi-k3.png) | ![Panel magenta dan layar tujuan K1](docs/media/eksekutif-k1.png) |
 
-Mode masinis menampilkan KA dari arah berlawanan mengikuti 144 perjalanan reguler pada [GAPEKA Jawa 2026](https://djka.kemenhub.go.id/uploads/202611/KP%20DJKA%20116%20TAHUN%202026%20GAPEKA%20JAWA.pdf). KA Gambir melintasi Manggarai dan Matraman, sedangkan KA Pasar Senen melintasi Kramat dan Pondok Jati. Keduanya melewati Jatinegara, Bekasi, Tambun dan Cikarang. Pada petak empat jalur, KA juga dapat menyusul di pasangan rel terpisah. Titik jingga di peta menandai KA jarak jauh.
+KA jarak jauh bergerak searah dan berlawanan arah. Waktu lintas dan batas kecepatan per KA serta per petak mengikuti 144 perjalanan reguler pada [GAPEKA Jawa 2026](https://djka.kemenhub.go.id/uploads/202611/KP%20DJKA%20116%20TAHUN%202026%20GAPEKA%20JAWA.pdf). KA Gambir melintasi Manggarai dan Matraman, sedangkan KA Pasar Senen melintasi Kramat dan Pondok Jati. Keduanya melewati Jatinegara, Bekasi, Tambun dan Cikarang. Pada petak empat jalur, KA juga dapat menyusul di pasangan rel terpisah. Penanda jingga di peta menandai KA jarak jauh.
 
 Untuk mencoba, pilih Lin Cikarang dari Buaran menuju Klender pukul 08.32 atau Pondok Jati menuju Kramat pukul 10.07 WIB. Masuk ke mode masinis dan lihat kereta yang mendekat. Waktu di antara stasiun diinterpolasi. Penempatan wesel, model Mild Steel dan NGSS2 serta susunan sembilan atau sebelas kereta di belakang lokomotif merupakan pendekatan untuk simulasi. Perpindahan antarlintas di Manggarai dan Jatinegara dimodelkan per petak.
 
@@ -147,10 +154,10 @@ Untuk mencoba, pilih Lin Cikarang dari Buaran menuju Klender pukul 08.32 atau Po
 
 Buka pemilih perjalanan lalu pilih **Lin Cikarang · Loop Line**. Gunakan **Via Manggarai** atau **Via Pasar Senen** untuk satu putaran Cikarang–Cikarang. Pada ruas timur yang dilalui dua kali, keterangan sisi di pemilih membedakan posisi dalam putaran.
 
-- Satu putaran mengikuti sekitar **92,18 km** geometri [OSM](https://www.openstreetmap.org/relation/15094545). Ada 26 stasiun berbeda. Pasar Senen hanya melayani arah Kemayoran dalam pola ini.
+- Satu putaran mengikuti sekitar **92,18 km** geometri [OSM](https://www.openstreetmap.org/relation/15094545). Ada 26 stasiun berbeda yang bisa dipilih. Peron lama Karet menjadi penanda lintasan antara BNI City dan Tanah Abang setelah [pengalihan layanan ke BNI City](https://rri.co.id/regional/2690460/layanan-penumpang-stasiun-karet-dialihkan-ke-stasiun-bni-city). Pasar Senen hanya melayani arah Kemayoran dalam pola ini.
 - Lalu lintas KRL memakai 388 perjalanan, termasuk relasi pendek. Pemilih perjalanan mencakup 156 perjalanan pendek serta 79 pasangan perjalanan dari [GAPEKA Jawa 2026](https://djka.kemenhub.go.id/uploads/202611/KP%20DJKA%20116%20TAHUN%202026%20GAPEKA%20JAWA.pdf), termasuk 11 putaran penuh dari Cikarang. Waktu perhentian tanpa angka menit diestimasi berdasarkan jarak. Ini bukan jadwal langsung. Lihat juga [jadwal Cikarang di 168Railway](https://www.168railway.com/gapeka-2026/krl/stasiun/cikarang).
 - Palang muncul di 26 titik sepanjang putaran, termasuk kunjungan ulang ke perlintasan ruas timur. Posisi sinyal, wesel, tinggi rel, lingkungan, waktu palang dan tata bangunan merupakan pendekatan. [Catatan per stasiun](STATIONS.md#perbandingan-lin-cikarang) merinci sumber dan perbedaan.
-- Peta masinis mengikuti arah jalan kereta. Skala berubah saat mendekati penanda berhenti. Panjang penggaris di kiri bawah sama dengan satu sisi kotak kisi, dari 100 m hingga 1 km. Panah kuning menunjukkan utara, garis kuning melintang menunjukkan perlintasan. Geser tuas tenaga dan rem atau gunakan tombol dan pintasan yang tersedia.
+- Peta masinis mengikuti arah jalan kereta. Skala berubah saat mendekati penanda berhenti. Panjang penggaris di kiri bawah sama dengan satu sisi kotak kisi, dari 100 m hingga 1 km. Panah kuning menunjukkan utara, garis kuning melintang menunjukkan perlintasan. Geser tuas power dan rem atau gunakan tombol dan pintasan yang tersedia.
 - Lintas ini masih memakai rangkaian delapan kereta yang sama. Pengumuman di stasiun tanpa rekaman nama memakai bunyi tanda serta rekaman pintu.
 
 Pengumuman stasiun berikutnya memakai 30 potongan suara dari [rekaman pertama](https://youtu.be/cKoANqbuhAE) dan [rekaman kedua](https://youtu.be/WzA7Op0HU7c) untuk 24 nama stasiun. Waktu potong tercantum di [skrip persiapan](scripts/prepare-loop-pa.mjs). Rekaman khusus Pasar Senen dan Sudirman belum tersedia. Izin redistribusi rekaman perlu diperiksa sebelum publikasi.
@@ -218,6 +225,9 @@ Jalankan `npm run dev` dan buka terminal kedua di direktori proyek. Tes mengguna
 
 - `npm run build` memeriksa TypeScript dan membuat bundel produksi.
 - `npm test -- --logic` memeriksa kedua arah, jadwal, penanda berhenti, pintu, posisi matahari, batas dinding, dan Web Audio.
+- `node scripts/pa-check.mjs` menjalankan audio asli pada jam Web Audio, termasuk jeda, pergantian stasiun dan petak pendek Sudirman–BNI City. Tes gagal jika klip berhenti sebelum waktunya.
+- `node scripts/service-check.mjs` memeriksa peta, pedal, konfirmasi, lebar speedometer, dan sampel kecepatan KA jarak jauh setiap menit selama sehari.
+- `node scripts/audit-track.mjs` memeriksa jarak perlintasan pada salinan relasi OSM lokal di `work/`. Opsi `--write` membuat ulang [posisi wesel](src/switches.json) (© kontributor OpenStreetMap, ODbL 1.0). Data ini mencakup peralatan wesel, suara roda dan guncangan. Lengkung sepur cabang tetap merupakan pendekatan.
 - `node scripts/stock-check.mjs` mengukur panjang, lebar, tinggi dan lebar kaca CC 206 pada dua ketinggian. Hasil render depan, samping, dan serong serta K1, K3 dan kereta pembangkit disimpan di `work/stock-*.png`.
 - `node scripts/intercity-check.mjs` memeriksa waktu lintas Bekasi, sambungan jalur KA jarak jauh, waktu bebas palang dan dua pertemuan dari menu perjalanan.
 - `node scripts/priuk-check.mjs` memeriksa 64 jadwal, dua arah, batas 40 km/jam dan pola berhenti JIS.
@@ -241,7 +251,7 @@ Jalankan `npm run dev` dan buka terminal kedua di direktori proyek. Tes mengguna
 ## 📜 Kredit & Lisensi
 
 - **Shader Senja & Optik Kamera:** Diadaptasi dari [Tokyo Platform](https://github.com/norio/tokyo-platform) oleh norio (Lisensi MIT di [public/TOKYO-PLATFORM-LICENSE.txt](public/TOKYO-PLATFORM-LICENSE.txt)).
-- **Data Peta & Lintasan:** © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL 1.0). Latar peta dari [OpenFreeMap](https://openfreemap.org/) dan © [OpenMapTiles](https://openmaptiles.org/). Data turunan [jalur air, jalan dan ruang hijau](public/jabodetabek-map.json) tersedia dengan lisensi ODbL 1.0. Lihat [skrip impor](scripts/import-atlas.mjs).
+- **Data Peta & Lintasan:** © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL 1.0). Latar peta dari [OpenFreeMap](https://openfreemap.org/) dan © [OpenMapTiles](https://openmaptiles.org/). Data turunan [jalur air, jalan dan ruang hijau](public/jabodetabek-map.json) tersedia dengan lisensi ODbL 1.0. Lihat [skrip impor](scripts/import-atlas.mjs). [Data permukaan tambahan](dev/world-map) menggunakan sumber dan lisensi yang sama, diolah dengan [skrip impor kawasan](scripts/import-world.mjs).
 - **Audio, Tekstur Lingkungan, Jadwal & Referensi Stasiun:** Rincian sumber dan lisensi lengkap tercantum di [public/CREDITS.txt](public/CREDITS.txt) dan [STATIONS.md](STATIONS.md).
 
 ---

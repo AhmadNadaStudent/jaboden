@@ -34,7 +34,7 @@ export function analogStick(base:HTMLElement){
   return {axis,reset};
 }
 
-export function cameraGestures(view:HTMLElement,active:()=>boolean,drag:()=>boolean,
+export function cameraGestures(view:HTMLElement,active:()=>boolean,drag:(event:PointerEvent)=>boolean,
   look:(dx:number,dy:number)=>void,zoom:(factor:number)=>void) {
   const fingers=new Map<number,T.Vector2>();
   const separation=()=>{
@@ -42,7 +42,7 @@ export function cameraGestures(view:HTMLElement,active:()=>boolean,drag:()=>bool
     return a&&b?a.distanceTo(b):0;
   };
   view.onpointerdown=e=>{
-    if(!active()||!drag()||e.button!==0||fingers.size>=2)return;
+    if(!active()||!drag(e)||e.button!==0||fingers.size>=2)return;
     fingers.set(e.pointerId,new T.Vector2(e.clientX,e.clientY));
     view.setPointerCapture(e.pointerId);
   };

@@ -81,7 +81,7 @@ try{
         check(warningGain(sign*32)>0&&warningGain(sign*32)<1&&warningGain(0)===1,'gate sound fade');
       }
       const gate=crossings()[0].z;
-      check(crossings().length===(isNambo?5:6),'barrier count');
+      check(crossings().length===(isNambo?6:7),'barrier count');
       for(const d of [1,-1]){
         check(closure(gate,gate-250*d,d)===0,'open crossing');
         check(closure(gate,gate-190*d,d)>.05&&closure(gate,gate-190*d,d)<.95,'moving gate');
@@ -197,7 +197,7 @@ try{
     };
     await endSequence();
     r.elapsed=25;sound.mix(r);
-    await find('kon-safety');
+    await find('kon-safety-loop');
     await endSequence();
     r.elapsed=180;sound.mix(r);
     const advisory=await find('kon-emisi');
@@ -283,6 +283,12 @@ try{
     await p.keyboard.press('Escape');
     assert.equal(await mode(),'driving');
     await p.keyboard.press('b');
+    await p.locator('#leave-cab[open]').waitFor();
+    await p.keyboard.press('Escape');
+    assert.equal(await mode(),'driving');
+    await p.keyboard.press('b');
+    await p.click('#leave-cab button[value=leave]');
+    await p.waitForFunction(()=>document.querySelector('[data-mode=walking]'));
     assert.equal(await mode(),'walking');
     await p.keyboard.press('Escape');
     assert.equal(await mode(),'paused');

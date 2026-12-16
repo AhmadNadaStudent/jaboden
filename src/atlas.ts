@@ -1,9 +1,9 @@
 import {Vector2} from 'three';
-import {currentLine,itinerary,lineName,manggarai,type LineChoice,type Stop} from './line';
-import {surveyFor} from './geometry';
+import {currentLine,dukuhOrigin,gambir,lineName,type LineChoice,type Stop} from './line';
+import {networkLines,scheduledTrains} from './network';
 
 type Destination={id:LineChoice;index:number;code:string};
-type Position={canVisit:boolean;z:number;offset:number;yaw:number;clock:string;here:Stop;next?:Stop;remaining?:number};
+type Position={world?:Vector2;canVisit:boolean;z:number;offset:number;yaw:number;clock:string;seconds:number;service?:string;here:Stop;next?:Stop;remaining?:number};
 type Station={name:string;choices:Destination[];p:Vector2;hub:boolean;active:boolean};
 type Hit={x:number;y:number;w:number;h:number;station:Station};
 type Layer='water'|'green'|'river'|'road'|'major';
@@ -19,12 +19,9 @@ const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
 // stations in a common east/south frame, independent of the camera rotation.
 function network(active:LineChoice){
   const stations=new Map<string,Station>();
-  function route(id:LineChoice,anchor=new Vector2(),index=0){
-    const {points,measured}=surveyFor(id),stops=itinerary(id);
-    const origin=anchor.clone().sub(measured(stops[index].z));
-    const at=(z:number)=>measured(z).add(origin);
+  function route({id,stops,vertices,at}:typeof networkLines[number]){
     const path=new Path2D();
-    for(const [,x,y] of points)path.lineTo(origin.x+x,origin.y+y);
+    for(const {x,y} of vertices)path.lineTo(x,y);
     for(const [i,stop] of stops.entries()){
       const existing=stations.get(stop.name);
       const choice={id,index:i,code:stop.code};
@@ -41,14 +38,16 @@ function network(active:LineChoice){
     }
     return {id,at,path,anchor:(i:number)=>at(stops[i].z)};
   }
-  const bogor=route(false),nambo=route(true);
-  const loop=route('cikarang',bogor.anchor(manggarai),13);
-  const lines=[bogor,nambo,loop,route('priuk'),route('rangkas',loop.anchor(16)),route('tangerang',loop.anchor(17))];
+  const lines=networkLines.map(route);
+  // A landmark is visible at local scales but has no selectable service.
+  for(const [id,name,z] of [['cikarang','Karet',dukuhOrigin+948],[false,'Gambir',gambir.z]] as const){
+    stations.set(name,{name,choices:[],p:lines.find(l=>l.id===id)!.at(z),active:false,hub:false});
+  }
   const selected=lines.find(l=>l.id===active)!;
   return {stations:[...stations.values()],lines:[...lines.filter(l=>l!==selected),selected],at:selected.at};
 }
 
-async function loadTerrain(){
+export async function loadTerrain(){
   const response=await fetch(import.meta.env.BASE_URL+'jabodetabek-map.json');
   if(!response.ok)throw Error(String(response.status));
   const data:Record<Layer,number[][]>=await response.json();
@@ -76,8 +75,30 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
   const fingers=new Map<number,Vector2>();
   let tap:Vector2|undefined;
   const project=(p:Vector2)=>p.clone().sub(center).multiplyScalar(scale).add(new Vector2(width/2,height/2));
+  const toggle=el('trains');
+  type Train=ReturnType<typeof scheduledTrains>[number];
+  let traffic:Train[]|undefined,chosen:Train|undefined;
+  const pins:{x:number;y:number;train:Train}[]=[];
+  const enabled=()=>toggle.getAttribute('aria-pressed')==='true';
+  toggle.onclick=()=>{
+    toggle.setAttribute('aria-pressed',String(!enabled()));
+    chosen=undefined;selected=undefined;
+    render();info();
+  };
   function info(){
-    el('tag').textContent=selected?'Stasiun  /  '+selected.choices.map(d=>d.code).join(' · '):'Posisi kamu';
+    if(chosen){
+      el('tag').textContent=chosen.id+'  ·  '+(chosen.stock??'KRL');
+      el('name').textContent=chosen.end;
+      el('detail').textContent='Simulasi  ·  '+lineName(chosen.line)+'  ·  '+Math.round(chosen.speed*3.6)+' km/jam';
+      return;
+    }
+    if(enabled()&&!selected){
+      el('tag').textContent='Simulasi berdasarkan jadwal';
+      el('name').textContent=(traffic?.length??0)+' KA aktif';
+      el('detail').textContent='Biru muda  KRL   ·   Jingga  KA jarak jauh';
+      return;
+    }
+    el('tag').textContent=selected?'Stasiun  /  '+selected.choices.map(d=>d.code).join(' · '):'Posisi Anda';
     el('name').textContent=selected?.name??(pos.next?pos.here.name+' → '+pos.next.name:pos.here.name);
     el('detail').textContent=selected?'Jarak lurus  ·  '+distance(selected.p.distanceTo(player)):
       pos.next?distance(Math.abs(pos.remaining!))+' ke titik berhenti':pos.here.code+'  ·  '+lineName();
@@ -138,7 +159,7 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
     const focus=(s:Station)=>s===selected||s.name===pos.next?.name||s.name===pos.here.name;
     const score=(s:Station)=>s===selected?20:focus(s)?10:(s.hub?5:0)+(s.active?1:0);
     const visible=rail.stations.map(s=>({s,...project(s.p)}))
-      .filter(({x,y})=>x>=-10&&y>=-10&&x<=width+10&&y<=height+10)
+      .filter(({s,x,y})=>(s.choices.length||scale>.07)&&x>=-10&&y>=-10&&x<=width+10&&y<=height+10)
       .sort((a,b)=>score(b.s)-score(a.s));
     hits.length=0;
     const blocks=[{x:marker.x-20,y:marker.y-20,w:40,h:40},
@@ -148,10 +169,29 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
     for(const {s,x,y} of visible){
       const r=s===selected?8:focus(s)||s.hub?5.5:scale<.02?2.7:4;
       c.beginPath();c.arc(x,y,r,0,Math.PI*2);
-      c.fillStyle=s===selected?'#ffd477':'#f4fbff';c.fill();
+      c.fillStyle=s===selected?'#ffd477':s.choices.length?'#f4fbff':'#8d9bab';c.fill();
       c.lineWidth=2;c.strokeStyle='#071526';c.stroke();
-      hits.push({x:x-10,y:y-10,w:20,h:20,station:s});
+      if(s.choices.length)hits.push({x:x-10,y:y-10,w:20,h:20,station:s});
       blocks.push({x:x-r,y:y-r,w:2*r,h:2*r});
+    }
+    pins.length=0;
+    if(enabled()){
+      traffic??=scheduledTrains(pos.seconds,pos.service);
+      for(const train of traffic){
+        let {x,y}=project(train.p);
+        if(x< -12||y< -12||x>width+12||y>height+12)continue;
+        // Offset a dweller just enough to keep the platform clickable.
+        if(visible.some(v=>Math.hypot(x-v.x,y-v.y)<10)){
+          x+=Math.cos(train.angle)*13;y+=Math.sin(train.angle)*13;
+        }
+        pins.push({x,y,train});
+        c.save();c.translate(x,y);c.rotate(train.angle);
+        const r=train===chosen?10:scale<.02?4.7:7;
+        c.beginPath();c.moveTo(0,-r);c.lineTo(.78*r,r*.74);c.lineTo(0,r*.43);c.lineTo(-.78*r,r*.74);c.closePath();
+        c.lineJoin='round';c.strokeStyle=train===chosen?'#ffffff':'#041627';c.lineWidth=3;c.stroke();
+        c.fillStyle=train.stock?'#ff975d':'#63f4ff';c.fill();c.restore();
+        blocks.push({x:x-r,y:y-r,w:r*2,h:r*2});
+      }
     }
     c.textBaseline='middle';
     for(const {s,x,y} of visible){
@@ -167,7 +207,7 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
         c.fillStyle=focus(s)?'#ffdb86':bold?'#ffffff':'#d8e6f4';
         c.fillText(s.name,left+5,top+h/2);
         blocks.push({x:left,y:top,w,h});
-        hits.push({x:left,y:top,w,h,station:s});
+        if(s.choices.length)hits.push({x:left,y:top,w,h,station:s});
         break;
       }
     }
@@ -191,6 +231,7 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
     render();
   }
   function locate(){
+    chosen=undefined;
     overview=false;
     selected=undefined;
     center.copy(player);scale=Math.max(100,Math.min(width,height))/14200;
@@ -233,7 +274,7 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
   }
   canvas.onpointermove=e=>{
     const cur=point(e),prev=fingers.get(e.pointerId);
-    if(!prev){if(!fingers.size)canvas.style.cursor=hit(cur)?'pointer':'grab';return}
+    if(!prev){if(!fingers.size)canvas.style.cursor=hit(cur)||pins.some(t=>Math.hypot(t.x-cur.x,t.y-cur.y)<10)?'pointer':'grab';return}
     if(tap&&tap.distanceTo(cur)>5)tap=undefined;
     const other=[...fingers.values()].find(v=>v!==prev);
     if(other){
@@ -272,7 +313,12 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
   canvas.onpointerup=e=>{
     if(!fingers.delete(e.pointerId))return;
     if(tap&&tap.distanceTo(point(e))<6){
-      selected=hit(point(e));info();render();
+      const p=point(e);
+      const pin=pins.filter(t=>Math.hypot(t.x-p.x,t.y-p.y)<=10)
+        .sort((a,b)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y))[0];
+      chosen=pin?.train;
+      selected=chosen?undefined:hit(p);
+      info();render();
       if(selected&&pos.canVisit)askToVisit(selected);
     }
     tap=undefined;canvas.style.cursor='grab';
@@ -311,16 +357,19 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
   window.addEventListener('resize',()=>{if(dialog.open)resize()});
   function open(position:Position){
     pos=position;
+    traffic=enabled()?scheduledTrains(pos.seconds,pos.service):undefined;
+    chosen=undefined;
     const id=currentLine();
     rail=network(id);
     const tangent=rail.at(pos.z+8).sub(rail.at(pos.z-8)).normalize();
     player.copy(rail.at(pos.z)).addScaledVector(new Vector2(tangent.y,-tangent.x),pos.offset);
-    angle=Math.atan2(-tangent.x,tangent.y)-pos.yaw;
+    if(pos.world)player.copy(pos.world);
+    angle=pos.world?-pos.yaw:Math.atan2(-tangent.x,tangent.y)-pos.yaw;
     el('clock').textContent=pos.clock+' WIB';
     el('line').textContent=lineName();
     dialog.style.setProperty('--line-color',colors.get(id)!);
     dialog.showModal();
-    overview=false;resize();locate();
+    overview=false;resize();locate();info();
     if(!terrain&&!loading){
       loading=true;
       loadTerrain().then(data=>{terrain=data;render()})

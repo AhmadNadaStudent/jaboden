@@ -10,9 +10,9 @@ for(const [i,match] of tables.entries()){
   const terminal=[from,to].find(c=>c==='GMR'||c==='PSE');
   if(!terminal)continue;
   const section=text.slice(match.index,tables[i+1]?.index);
-  const times={};
+  const times={},limits={};
   let last=-1;
-  for(const [,code,a,d] of section.matchAll(/\((GMR|PSE|MRI|JNG|BKS|TB|CKR)\)\s+(?:\d+|-)\s+(Ls|-|[\d:]+)\s+(-|[\d:]+)/g)){
+  for(const [,code,limit,a,d] of section.matchAll(/\((GMR|PSE|MRI|JNG|BKS|TB|CKR)\)\s+(\d+|-)\s+(Ls|-|[\d:]+)\s+(-|[\d:]+)/g)){
     if(times[code])break;
     const t=[a,d].filter(x=>x.includes(':')).map(x=>{
       const [h,m,s]=x.split(':').map(Number);
@@ -20,14 +20,14 @@ for(const [i,match] of tables.entries()){
       last=v+(v<last?86400:0);
       return last;
     });
-    if(t.length)times[code]=t;
+    if(t.length){times[code]=t;limits[code]=Number(limit)||0}
   }
   const east=from===terminal;
   const anchors=(terminal==='GMR'?['GMR','MRI']:['PSE']).concat('JNG','BKS','TB','CKR');
   if(anchors.some(k=>!times[k]))throw Error(match[0]+JSON.stringify(times));
   const ordered=(east?anchors:anchors.reverse()).flatMap(k=>times[k]);
   if(!ordered.every((t,i)=>!i||t>ordered[i-1]&&t-ordered[i-1]<=1500))throw Error(num+' '+ordered);
-  result.push({id:num,name,terminal,east,times});
+  result.push({id:num,name,terminal,east,times,limits});
 }
 if(result.length<120||new Set(result.map(r=>r.id)).size!==result.length)throw Error('Unexpected service count '+result.length);
 console.log('Intercity movements:',result.length);

@@ -163,10 +163,10 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
   }
   if(!isRegional)yardTracks(m,stop);
   const {rails,numbers}=layout(stop);
-  if(isLoop&&rails.length>=6){
+  if(isLoop&&code!=='C15'&&rails.length>=6){
     // Platform 1 and coach storage are on opposite sides of Bekasi.
-    const siding=code==='C21'?rails[numbers.indexOf(1)]:code==='C15'&&stops.indexOf(stop)>25?rails[0]:rails.at(-1)!;
-    if(['C21','C15','C04','C26'].includes(code))parkedCoaches(m,siding,end+22,7,code!=='C21');
+    const siding=code==='C21'?rails[numbers.indexOf(1)]:rails.at(-1)!;
+    if(['C21','C04','C26'].includes(code))parkedCoaches(m,siding,end+22,7,code!=='C21');
     else standingCars(m,siding,end+22,7);
     if(code==='C21')standingCars(m,rails[numbers.indexOf(8)],end+28,8);
   }

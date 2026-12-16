@@ -1,10 +1,10 @@
-import { isLoop,isNambo } from './line';
+import { isNambo,isRegional } from './line';
 import type { Driving } from './driving';
 
 export type AnnouncerMode = 'mixed' | 'kondektur' | 'template' | 'off';
 export const announcerModes: readonly AnnouncerMode[] = ['mixed', 'kondektur', 'template', 'off'];
 export const announcerLabels: Record<AnnouncerMode, string> = {
-  mixed: 'PA: Campur',
+  mixed: 'PA: Kombinasi',
   kondektur: 'PA: Kondektur',
   template: 'PA: Otomatis',
   off: 'PA: Mati',
@@ -26,18 +26,23 @@ export const announcerClips: Record<string, string> = Object.fromEntries(
   }),
 );
 
+// These original MP3s contain partial sentences or an adjacent PA.
+// The bilingual templates use separate, complete station-name recordings.
+const incomplete=new Set(['next-B05','next-B13','arr-B09','arr-B12','arr-B13','arr-B17','arr-B19']);
+const interchange:Record<string,string>={R01:'C10',T01:'C09',TP01:'B01',TP02:'C07'};
+const fullClip=(key:string)=>!incomplete.has(key)&&announcerClips[key];
+
 const doorClosePool = [
   'kon-door-close-1',
   'kon-door-close-3',
   'kon-door-close-2',
-  'kon-door-close-4',
 ] as const;
 
 function buildSteps(
   kind: EventKind,
   mode: Exclude<AnnouncerMode, 'off'>,
   code: string,
-  opts: { isTerminus?: boolean; side?: 'left' | 'right'; variant?: number } = {},
+  opts: { isTerminus?: boolean; variant?: number } = {},
 ): Step[] {
   const variant = opts.variant ?? 0;
   const useKondektur =
@@ -45,15 +50,25 @@ function buildSteps(
     (mode === 'mixed' && (kind === 'doorOpen' || kind === 'doorClose'));
 
   // Only use recorded clips. Never splice a Bogor station into a loop PA.
-  if(/^(C|T|R)/.test(code)){
+  if(/^[CTR]/.test(code)){
+    const name=code==='C13'?'st-B09':'st-'+code;
+    const arrival='arr-'+code;
+    if(kind==='approach'&&fullClip(arrival))return [{clip:arrival}];
+    if((kind==='approach'||kind==='next')&&announcerClips[name]){
+      if(kind==='next')return [{clip:'tpl-next-id'},{clip:name,gap:.06}];
+      return [{clip:'chime-station'},{clip:name,gap:.1},{clip:'tpl-arrive-id',gap:.14}];
+    }
     if(kind==='doorClose')return [{clip:useKondektur?doorClosePool[variant%doorClosePool.length]:'chime-station'}];
-    if(kind==='doorOpen'&&useKondektur)return [{clip:opts.side==='left'?'kon-door-open-left':'kon-door-open-right'}];
-    return kind==='approach'?[{clip:opts.isTerminus?'chime-terminus':'chime-station'}]:[];
+    if(kind==='doorOpen')return useKondektur?[{clip:'kon-door-open-generic'}]:[{clip:'tpl-arrive-id'}];
+    if(kind==='approach')return [{clip:opts.isTerminus?'chime-terminus':'chime-station'},
+      {clip:'kon-arrive-reminder',gap:.12}];
+    // A complete recorded advisory when no station name exists in the library.
+    return [{clip:'chime-station'},{clip:'kon-safety-loop',gap:.1}];
   }
   // The branch names use their own recordings because they share codes.
   if(code.startsWith('ext-')){
     if(kind==='doorOpen')return useKondektur
-      ? [{clip:opts.side==='left'?'kon-door-open-left':'kon-door-open-right'}]
+      ? [{clip:'kon-door-open-generic'}]
       : [{clip:'chime-station'},{clip:code},{clip:'tpl-arrive-id',gap:.1}];
     if(kind==='doorClose')return [{clip:useKondektur?doorClosePool[variant%doorClosePool.length]:'chime-station'}];
     if(kind==='next')return [{clip:useKondektur?'kon-next-pre':'tpl-next-id'},{clip:code,gap:.06}];
@@ -62,15 +77,7 @@ function buildSteps(
   }
   if (useKondektur) {
     if (kind === 'doorOpen') {
-      if (opts.side === 'left') {
-        return [{ clip: 'kon-door-open-left', gain: 0.98 }];
-      }
-      if (variant % 2 === 0) {
-        return [
-          { clip: 'kon-door-open-right', gain: 0.98 },
-          { clip: `pst-${code}`, gap: 0.04, gain: 0.92 },
-        ];
-      }
+      // The side-specific recordings end mid-sentence.
       return [{ clip: 'kon-door-open-generic', gain: 0.98 }];
     }
     if (kind === 'doorClose') {
@@ -84,7 +91,7 @@ function buildSteps(
       ];
     }
     // approach / terminus in pure Kondektur mode
-    return [{ clip: 'kon-arrive-belongings', gain: 0.98 }];
+    return [{ clip: 'kon-arrive-reminder', gain: 0.98 }];
   }
 
   // Authentic KAI Commuter automated template announcer (jernih, real voice + real chime)
@@ -100,7 +107,7 @@ function buildSteps(
   }
   if (kind === 'next') {
     const fullNext = `next-${code}`;
-    if (announcerClips[fullNext]) {
+    if (fullClip(fullNext)) {
       return [{ clip: fullNext, gain: 1.0 }];
     }
     return [
@@ -127,7 +134,7 @@ function buildSteps(
   }
 
   const fullArr = `arr-${code}`;
-  if (announcerClips[fullArr]) {
+  if (fullClip(fullArr)) {
     return [{ clip: fullArr, gain: 1.0 }];
   }
   return [
@@ -154,7 +161,7 @@ export function createAnnouncer() {
   function hold(value:boolean){held=value;if(!held)void drain()}
   function playSequence(steps:Step[]){
     if(mode==='off'||!context||!steps.length)return;
-    if(queue.length>=3)return;
+
     queue.push(steps);
     void drain();
   }
@@ -163,7 +170,6 @@ export function createAnnouncer() {
   let mode: AnnouncerMode = 'mixed';
   let legKey = '';
   let lastElapsed = 0;
-  let doorOpenCount = 0;
   let doorCloseCount = 0;
   const fired = new Set<EventKind>();
 
@@ -184,10 +190,12 @@ export function createAnnouncer() {
     const url = announcerClips[id];
     if (!url || !context) return Promise.reject(new Error(`Unknown announcer clip: ${id}`));
     const ac = context;
-    const promise = fetch(url).then(async (res) => {
+    const decode = async () => {
+      const res=await fetch(url,{signal:AbortSignal.timeout?.(9000)});
       if (!res.ok) throw new Error(String(res.status));
       return ac.decodeAudioData(await res.arrayBuffer());
-    });
+    };
+    const promise=decode().catch(decode);
     promise.catch((err) => {
       console.warn('Klip announcer gagal dimuat', id, err);
       cache.delete(id);
@@ -218,12 +226,19 @@ export function createAnnouncer() {
     if(!steps)return;
     const token = ++seqId;
     loading = true;
-    const buffers = await Promise.all(steps.map((s) => loadClip(s.clip).catch(() => undefined)));
+    let buffers:AudioBuffer[];
+    try{
+      buffers=await Promise.all(steps.map(s=>loadClip(s.clip)));
+    }catch{
+      // Never play a prefix or suffix on its own after a failed download.
+      const fallback=await loadClip('chime-station').catch(()=>undefined);
+      buffers=fallback?[fallback]:[];
+    }
     if (token !== seqId || !context || !paTone) return;
     loading = false;
     let cursor = context.currentTime + 0.03;
     const scheduled: AudioBufferSourceNode[] = [];
-    for (let i = 0; i < steps.length; i++) {
+    for (let i = 0; i < buffers.length; i++) {
       const buf = buffers[i];
       if (!buf) continue;
       const step = steps[i];
@@ -248,26 +263,21 @@ export function createAnnouncer() {
     if(!scheduled.length)void drain();
   }
 
+  function recordingId(run:Driving){
+    if(isRegional)return interchange[run.target.code]??run.target.code;
+    return run.next>=20?'ext-'+run.target.name.toLowerCase().replaceAll(' ','-'):run.target.code;
+  }
   function trigger(kind: EventKind, run: Driving) {
     if (mode === 'off') return;
-    const variant =
-      kind === 'doorOpen' ? doorOpenCount++ : kind === 'doorClose' ? doorCloseCount++ : 0;
-    if(kind==='approach' && mode!=='template' && run.target.name==='Citayam' && run.direction>0 && run.end>20 && !isNambo){
+    const variant = kind === 'doorClose' ? doorCloseCount++ : 0;
+    if(kind==='approach' && mode!=='template' && run.target.name==='Citayam' && run.direction>0 && run.end>20 && !isRegional && !isNambo){
       void playSequence([{clip:'kon-transit-citayam'}]);
       return;
     }
-    const id=isLoop?(run.target.code==='C13'?'B09':run.target.code):run.next>=20?'ext-'+run.target.name.toLowerCase().replaceAll(' ','-'):run.target.code;
-    // The transfer clips name only the next stop in Indonesian and English.
-    // Reuse them on inbound western workings at the same physical station.
-    if(kind==='next'&&(id==='R01'||id==='T01')){
-      const clip=id==='R01'?'next-C10-west':'next-C09-west';
-      if(announcerClips[clip]){
-        void playSequence([{clip,gain:.96}]);
-        return;
-      }
-    }
-    if(isLoop&&kind==='next'){
-      const code=run.target.code;
+    const id=recordingId(run);
+    // Interchange recordings can also serve other lines.
+    if(id.startsWith('C')&&kind==='next'){
+      const code=id;
       const east=(run.next>=26)===(run.direction>0);
       const best='next-'+code+(east?'-east':'-west');
       const other='next-'+code+(east?'-west':'-east');
@@ -280,9 +290,9 @@ export function createAnnouncer() {
     }
     const steps = buildSteps(kind, mode, id, {
       isTerminus: run.next === run.end,
-      side: run.doorSide > 0 ? 'left' : 'right',
       variant,
     });
+    if(steps.some(s=>s.clip==='kon-safety-loop'))lastReminder=run.elapsed;
     void playSequence(steps);
   }
 
@@ -316,6 +326,15 @@ export function createAnnouncer() {
     if (currentLeg !== legKey || run.elapsed + 0.05 < lastElapsed) {
       if(run.elapsed+.05<lastElapsed)stop();
       resetLeg(run);
+      // Warm complete phrases before traction or a station scene loads.
+      const id=recordingId(run);
+      const keys=new Set(['next-'+id+'-east','next-'+id+'-west',...doorClosePool]);
+      if(id==='ext-citayam')keys.add('kon-transit-citayam');
+      for(const kind of ['next','approach','doorOpen','doorClose'] as const){
+        if(kind==='next'&&(announcerClips['next-'+id+'-west']||announcerClips['next-'+id+'-east']))continue;
+        for(const step of buildSteps(kind,mode,id,{isTerminus:run.next===run.end}))keys.add(step.clip);
+      }
+      for(const key of keys)if(fullClip(key))void loadClip(key).catch(()=>{});
     }
     lastElapsed = run.elapsed;
 
@@ -337,8 +356,12 @@ export function createAnnouncer() {
 
     if (run.gear <= 0 || run.speed <= 0.5) return;
 
-    // 2) Approaching next station (or final destination)
-    if (run.remaining > 45 && run.remaining <= 380 && !fired.has('approach')) {
+    // Sudirman–BNI City is only 502 m. Reserve separate departure and
+    // approach windows even on short hops, including the terminal leg.
+    const length=Math.abs(run.targetZ-run.startZ);
+    const lead=run.next===run.end?31:21;
+    const approach=Math.min(length*.55,Math.max(380,run.speed*lead));
+    if (run.remaining > 45 && run.remaining <= approach && !fired.has('approach')) {
       fired.add('approach');
       trigger('approach', run);
       return;
@@ -346,14 +369,14 @@ export function createAnnouncer() {
 
     // 3) Next station announcement shortly after departing
     const traveled = run.direction * (run.position - run.startZ);
-    if (run.speed > 4.5 && traveled >= 75 && run.remaining > 430 && !fired.has('next')) {
+    if (run.speed > 4.5 && traveled >= Math.min(75,length*.085) && run.remaining > approach && !fired.has('approach') && !fired.has('next')) {
       fired.add('next');
       trigger('next', run);
     }
   }
 
   function announce(run?: Driving) {
-    if (!run || mode === 'off') return;
+    if (!run || mode === 'off'||queue.length>0) return;
     if (run.arrived) {
       if (run.next !== run.end && (run.doorPhase === 'closing' || run.dwellLeft <= 10)) {
         trigger('doorClose', run);
@@ -362,7 +385,7 @@ export function createAnnouncer() {
       }
       return;
     }
-    if (run.remaining <= 380) {
+    if (run.remaining <= Math.min(380,Math.abs(run.targetZ-run.startZ)*.55)) {
       trigger('approach', run);
     } else {
       trigger('next', run);
@@ -391,9 +414,9 @@ export function createAnnouncer() {
 
   // Leave enough time for an uninterrupted advisory before the approach.
   function remind(elapsed:number,room:number){
-    if(mode==='off'||mode==='template'||isPlaying()||!fired.has('next')||elapsed-lastReminder<145)return false;
-    const clip=reminderIndex%2?'kon-emisi':'kon-safety';
-    if(room<(clip==='kon-safety'?31:24))return false;
+    if(mode==='off'||mode==='template'||held||isPlaying()||!fired.has('next')||elapsed-lastReminder<145)return false;
+    const clip=reminderIndex%2?'kon-emisi':'kon-safety-loop';
+    if(room<(clip==='kon-safety-loop'?23:24))return false;
     lastReminder=elapsed;
     reminderIndex++;
     void playSequence([{clip,gain:.94}]);

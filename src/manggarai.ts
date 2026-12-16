@@ -123,7 +123,11 @@ function lowerPlatforms(m:Model,env:Environment,compact:boolean){
       }
       for(let j=0;j<(compact?2:4);j++){
         const side=index===0?-1:j%2?1:-1;
-        crowd.add(Math.floor(roll()*7),x+side*(.85+.77*roll()),z+2+j*3.6+roll()*2,side*1.57+roll()-.5,.89+roll()*.14);
+        const passengerZ=z+2+j*3.6+roll()*2;
+        // Keep the last partial bay clear of the end ramp, and avoid
+        // the lower stair landings in the adjacent bays.
+        if(passengerZ>62||[-102,-12].some(a=>passengerZ>a-2&&passengerZ<a+16))continue;
+        crowd.add(Math.floor(roll()*7),x+side*(.85+.77*roll()),passengerZ,side*1.57+roll()-.5,.89+roll()*.14);
       }
     }
   }

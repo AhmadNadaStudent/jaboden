@@ -88,7 +88,7 @@ export function canalReach(m:Model,z:number,left:number,right:number,crossing:bo
   const u=z-dukuhOrigin,r=random(z*1367),core=u>-350&&u<924;
   const edge=Math.max(23,right+3)+Math.min(10,Math.max(0,-u-95)*.086);
   const width=37+3*Math.sin(u/126),far=edge+width;
-  const terminal=u>218&&u<748;
+  const terminal=u>218&&u<996;
   const street=Math.min(terminal?-11.7:-8,left-5.55);
   m.box(water,[edge+width/2,-2.38,z],[width+1,.14,10],2);
   m.box(banks,[(edge+left-2)/2,-1.97,z],[edge-left+4,1.4,9.9],2);

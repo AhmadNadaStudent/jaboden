@@ -1,6 +1,6 @@
 import {lightCanal} from './canal';
 import * as T from 'three';
-import { Model, paint, random } from './model';
+import { Model, paint, random, releaseInstances } from './model';
 import { catenary, foliage } from './details';
 import { rooftop, airUnit, panes } from './urban';
 import {loopScenery} from './loopScene';
@@ -8,7 +8,7 @@ import { west,isRegional,isPriuk,isLoop,stops, onLineChange, isNambo, terminus, 
 import { joint, trackSpan, secondX, track, viaduct, limitsAt } from './track';
 
 import {byCrossing} from './crossings';
-import {parallelX, yards, pairedRanges, branchStart, inFork} from './layout';
+import {switchSites,parallelX, yards, pairedRanges, branchStart, inFork} from './layout';
 import {manggaraiSidings} from './manggarai';
 import {stationEnd,finishPlatforms} from './platforms';
 import type {Environment} from './surfaces';
@@ -19,7 +19,7 @@ import { bend } from './geometry';
 const bridge = paint(0x8d887e);
 const beam = paint(0x596164, .69, .27);
 const steel = paint(0x969894, .38, .62);
-const wood = paint(0x82776a);
+export const bogorGround = paint(0x82776a);
 const cream = paint(0xdfded1);
 const yellow = paint(0xebba40);
 const windows = paint(0x455660, .32, .24);
@@ -136,10 +136,10 @@ export function createRun(env?:Environment,compact=false) {
     const end=stops[terminus].z+66;
     const junction=at+span>=branchStart-46&&at<branchStart+602;
     const wideIsland=!isNambo&&[stops[21],stops[22]].some(s=>Math.abs(s.z-at)<510);
-    const special=wideIsland||junction||byCrossing(at+span/2,span/2+20)||at+span>end||isNambo&&Math.abs(at-stops[22].z)<445||yard||hall||station||local||all.some(s=>s.z-200<=at+span&&s.z+97>=at)||at<stops[0].z+652;
+    const special=switchSites().some(z=>z>=at&&z<at+span)||wideIsland||junction||byCrossing(at+span/2,span/2+20)||at+span>end||isNambo&&Math.abs(at-stops[22].z)<445||yard||hall||station||local||all.some(s=>s.z-200<=at+span&&s.z+97>=at)||at<stops[0].z+652;
     const isPark=yard===gambir;
     const kota=yard===stops[0];
-    const ground=at>=stops[8].z-540||at<=stops[0].z+345;
+    const ground=at>=stops[8].z-540||byCrossing(at+span/2,span/2+20)||at<=stops[0].z+345;
     const green=(at>stops[14].z && at<stops[17].z+240)||(at>stops[19].z+315&&!station&&!yard&&(isNambo||Math.sin(at/360)>.05));
     const inner=at<northJoin;
     const slot=Math.abs(Math.round((at-(inner?northJoin:joint))/span))%14; // 14 × 108 m is a whole number of .63 m sleeper intervals.
@@ -151,7 +151,7 @@ export function createRun(env?:Environment,compact=false) {
       const rand=random(392+slot*491+(ground?123:0));
       const m=new Model();
       const middle=z0+span*.5;
-      m.box(wood,[6,ground?-2.5:local?-15.78:-10.7,middle],[220,1,span+24],0);
+      m.box(bogorGround,[6,ground?-2.5:local?-15.78:-10.7,middle],[220,1,span+24],0);
       viaduct(m,z0,z0+span,false,ground,at);
       const first=kota?Math.max(z0,stops[0].z-179):z0;
       const last=Math.min(z0+span,end-at+z0);
@@ -317,6 +317,10 @@ export function createRun(env?:Environment,compact=false) {
   }
   const loop=loopScenery(alongLine),port=loopScenery(alongLine);
   const western={rangkas:loopScenery(alongLine),tangerang:loopScenery(alongLine)};
+  // The only station meshes retained at full detail are a small working
+  // set. Keep the originals for fast return visits, release GPU instance
+  // attributes for inactive stations and far-away unique track pieces.
+  const resident=new Set<T.Group>();
   let current=NaN;
   onLineChange(()=>{
     all=isRegional?stops:[...stops.filter(s=>s.z!==noseZ),gambir];
@@ -361,7 +365,22 @@ export function createRun(env?:Environment,compact=false) {
       }
       show(station.base);
       const dist=focus-stop.z;
-      if(dist>=-460&&dist<=460)show(station.detail);
+      // Detail includes platform furniture and passengers. At 360 m the
+      // exponential fog transmits <0.06% of their colour.
+      if(dist>=-414&&dist<=344)show(station.detail);
+    }
+    for(const group of root.children)if(group instanceof T.Group){
+      resident.delete(group);resident.add(group);
+    }
+    for(const group of resident){
+      if(resident.size<=(compact?18:28))break;
+      if(group.parent)continue;
+      releaseInstances(group);resident.delete(group);
+    }
+    for(const [key,group] of cache){
+      if(cache.size<=(compact?26:48))break;
+      if(group.parent||resident.has(group))continue;
+      cache.delete(key);
     }
   }
   update(noseZ);

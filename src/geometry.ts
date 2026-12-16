@@ -98,7 +98,10 @@ for(let i=0;i<spur.samples.length;i++){
 export const azimuth=main.azimuth;
 export const elevation=(z:number)=>(west?western[west]:isPriuk?port:isLoop?loop:isNambo?spur:main).elevation(z);
 export function locationAt(z:number,out=new T.Vector3(),branch=isNambo){
-  const samples=(west?western[west]:isPriuk?port:isLoop?loop:branch?spur:main).samples;
+  return linePoint(west??(isPriuk?'priuk':isLoop?'cikarang':branch),z,out);
+}
+export function linePoint(line:LineChoice,z:number,out=new T.Vector3()){
+  const samples=(isWest(line)?western[line]:line==='priuk'?port:line==='cikarang'?loop:line?spur:main).samples;
   const k=T.MathUtils.clamp((z-start)/2,0,samples.length-1.001),i=Math.floor(k);
   return out.lerpVectors(samples[i],samples[i+1],k-i);
 }

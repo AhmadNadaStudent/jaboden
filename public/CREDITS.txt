@@ -109,6 +109,12 @@ Salinan PDF yang diperiksa
 https://alurail.web.id/download/gapeka-2026/KP-DJKA-116-TAHUN-2026-GAPEKA-JAWA.pdf
 Posisi antarstasiun dan sinyal adalah perkiraan untuk permainan.
 
+Pengumuman Lin Cikarang
+Rekaman lokal dari https://youtu.be/cKoANqbuhAE dan https://youtu.be/WzA7Op0HU7c.
+Klip next-C*, arr-C*, st-C*, kon-arrive-reminder dan kon-safety-loop menggunakan cuplikan asli. Waktu sumber dan
+pengolahan volume tercantum di scripts/prepare-loop-pa.mjs.
+Hak rekaman tetap milik pemegang hak masing-masing.
+
 Lin Cikarang Loop Line
 © OpenStreetMap contributors, ODbL 1.0
 https://www.openstreetmap.org/copyright

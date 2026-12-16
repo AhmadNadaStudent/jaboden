@@ -255,10 +255,61 @@ function sudirmanHall(m:Model,props:Model){
     }
   }
 }
+
+const karetName=canvasTexture(768,160,c=>{
+  c.fillStyle='#f6f6ef';c.fillRect(0,0,768,160);
+  c.fillStyle='#173b67';c.fillRect(0,120,768,40);
+  c.font='bold 89px Arial';c.fillText('Karet',32,93);
+  c.font='bold 42px Arial';c.fillText('KAT',633,78);
+  c.font='25px Arial';c.fillStyle='#fff';c.fillText('Akses ke Stasiun BNI City',33,149);
+});
+// Former passenger platforms between the west exit and the gated road.
+// Keep it out of the stop list. The walkway remains open to BNI City.
+function karet(m:Model){
+  for(const side of [-1,1]){
+    const x=side<0?2.02:13.33,edge=x-side*1.72;
+    strip(m,banksMat,x,-.58,776,992,3.65,1.02);
+    strip(m,ivory,x,-.04,776,992,3.71,.082);
+    strip(m,amber,edge,.008,776,992,.165,.016);
+    strip(m,steel,x+side*1.78,.91,776,992,.058,.089);
+    strip(m,silver,x+side*1.78,.47,776,992,.046,.054);
+    for(let u=778;u<993;u+=3)m.box(steel,[x+side*1.78,.51,origin+u],[.052,1.04,.054],2);
+    for(let i=0;i<20;i++){
+      const u=793+i*9,z=origin+u;
+      m.box(banksMat,[x+side*.92,.36,z],[.395,.72,.39]);
+      m.box(steel,[x+side*.92,2.1,z],[.18,3.48,.18]);
+      m.beam(steel,[x+side*.92,2.88,z],[x-side*1.25,3.98,z],.122,.121);
+      m.beam(steel,[x+side*1.93,3.62,z],[x-side*1.88,4.07,z],.14,.15);
+      for(let j=-1;j<=1;j++){
+        m.box(roof,[x,3.94,z+j*3],[4.02,.13,3.04],3,[0,0,-side*.115]);
+        m.box(blue,[x-side*1.98,4.12,z+j*3],[.095,.27,3.04]);
+      }
+      m.box(glow,[x,3.71,z+2.22],[.135,.085,2.1],0);
+      if(i%4===1){
+        m.box(charcoal,[x+side*.21,2.91,z+1.44],[2.97,.67,.095]);
+        for(const sign of [-1,1])m.sign(karetName,[x+side*.21,2.91,z+1.44+.06*sign],[2.95,.62],sign>0?0:pi,true);
+      }
+    }
+    for(const u of [789,889,974]){
+      const z=origin+u;
+      m.box(steel,[x+side*1.47,1.97,z],[.085,2.46,3.45]);
+      m.sign(karetName,[x+side*1.41,2.23,z],[3.39,.74],-side*pi/2,true);
+    }
+  }
+  for(let j=0;j<6;j++){
+    const z=origin+939+6*j;
+    m.box(ivory,[-2.61,1.55,z],[5.48,3.55,5.99]);
+    m.box(blue,[-2.61,3.48,z],[5.95,.3,6]);
+    m.box(glass,[.17,1.94,z],[.089,1.48,4.91]);
+    for(const dz of [-2,0,2])m.box(silver,[.23,1.94,z+dz],[.082,1.57,.063]);
+  }
+}
+
 export function dukuhStation(m:Model,props:Model,isAirport:boolean){
   landmarks(m,isAirport);
   if(isAirport){
     airport(m,props);
+    karet(m);
     roadway(m,964,23,.51);
   }else{
     sudirmanHall(m,props);

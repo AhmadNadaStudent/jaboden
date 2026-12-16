@@ -282,6 +282,17 @@ const stick=analogStick(touchControls.querySelector<HTMLElement>('.movement-pad'
 let clearDrag=()=>{};
 const exterior=document.querySelector<HTMLButtonElement>('[data-control="Digit2"]')!;
 let pedalHeld = false;
+const pedalButton=document.querySelector<HTMLButtonElement>('[data-control="Space"]')!;
+let pedalTimer=0;
+function pedal(held:boolean){
+  if(held===pedalHeld)return;
+  pedalHeld=held;
+  sound.pedal(held);
+  pedalButton.setAttribute('aria-pressed',String(held));
+  clearTimeout(pedalTimer);
+  if(held)pedalButton.classList.add('ack');
+  else pedalTimer=window.setTimeout(()=>pedalButton.classList.remove('ack'),230);
+}
 
 
 function setMode(next: typeof mode) {
@@ -302,9 +313,9 @@ function setMode(next: typeof mode) {
   reset.hidden = mode !== 'paused' && !(walking && usesDrag);
   reset.textContent = run ? 'Ulangi segmen' : 'Posisi awal';
   title.textContent = run?.finished ? run.guidance + ' · ' + Math.abs(run.remaining).toFixed(1) + ' m dari penanda'
-    : run ? 'Perjalanan dijeda' : mode === 'intro' ? stops[visit].name : 'Jelajah dijeda';
+    : run ? 'Perjalanan dijeda' : mode === 'intro' ? stops[visit].name : 'Penjelajahan dijeda';
   entry.textContent = run ? 'Kembali ke peron' : mode === 'paused' ? 'Lanjutkan' : 'Masuk ke peron';
-  drive.textContent = !run ? 'Jadi masinis' : run.finished ? 'Coba lagi' : 'Lanjutkan mengemudi';
+  drive.textContent = !run ? 'Mode masinis' : run.finished ? 'Coba lagi' : 'Lanjutkan mengemudi';
   reset.hidden ||= Boolean(run?.finished);
   const hints = walking
     ? [['WASD', 'Jalan'], ['Mouse', 'Lihat'], ['B', 'Masinis'], ['M', 'Peta'], ['Esc', 'Jeda']]
@@ -328,7 +339,7 @@ function setMode(next: typeof mode) {
 function pause(focusEntry = true) {
   if (mode !== 'walking' && mode !== 'driving') return;
   keys.clear();
-  pedalHeld = false;
+  pedal(false);
   setMode('paused');
   if (document.pointerLockElement) document.exitPointerLock();
   if (focusEntry) (run ? drive : entry).focus({ preventScroll: true });
@@ -353,6 +364,12 @@ async function start() {
   const environment = await loadEnvironment();
   const { scene, sun, hemi, train, place, setDoors, reflect, showManggarai } = createStation(coarse.matches, environment);
   const line = createRun(environment,coarse.matches);
+  if(import.meta.env.DEV && /^\/world\/?$/.test(location.pathname)){
+    const {explore}=await import('./world');
+    explore({renderer,camera,scene,sun,hemi,train,place,showManggarai,line,
+      initial:requested,index:visit,time:Number(params.get('time'))||startTime,mobile:coarse.matches});
+    return;
+  }
   const signals=signalSystem();
   const fleet:T.Group[]=[];
   const showExpress=intercityFleet(scene);
@@ -427,6 +444,14 @@ async function start() {
   let shadowZ = -5;
   let nearby=false;
   let liveTraffic: ReturnType<typeof approaching> = [];
+  let trafficClock=NaN,trafficView=NaN,trafficTrip:Driving|undefined;
+  function currentTraffic(ride:Driving){
+    if(trafficClock!==ride.clock||trafficView!==ride.viewZ||trafficTrip!==ride){
+      trafficClock=ride.clock;trafficView=ride.viewZ;trafficTrip=ride;
+      liveTraffic=approaching(ride.clock,ride.direction,ride.viewZ,ride.position);
+    }
+    return liveTraffic;
+  }
   function draw() {
     const z = run?.position ?? stops[visit].z;
     const previousSun=sunDir.clone();
@@ -439,8 +464,7 @@ async function start() {
     if(run){
       const dir=run.direction;
       line.update(focus);
-      const traffic=approaching(run.clock,dir,focus);
-      liveTraffic=traffic;
+      const traffic=currentTraffic(run);
       map(run,traffic);
       nearby=traffic.length>0;
       traffic.filter(t=>!t.stock).forEach((t,i)=>{
@@ -500,14 +524,14 @@ async function start() {
       speedText.textContent = Math.round(run.speed*3.6).toString();
       notchText.textContent = run.label;
       remainingText.textContent = run.arrived
-        ? (run.next===run.end?'Tujuan akhir':run.dwellLeft+' dtk')
+        ? (run.next===run.end?'Tujuan akhir':run.dwellLeft+' detik')
         : Math.round(Math.abs(run.remaining))+' m';
       guidanceText.textContent = run.guidance;
       const countdown=run.pedalCountdown;
       pedalAlert.hidden=!countdown;
       if(countdown){
         pedalAlert.classList.toggle('urgent',countdown<=3);
-        const text=countdown+' dtk';
+        const text=countdown+' detik';
         if(pedalTime.textContent!==text)pedalTime.textContent=text;
       }
       stationName.textContent=run.target.name;
@@ -588,6 +612,7 @@ async function start() {
 
   function startDrive(restart = false) {
     if (run && restart) {
+      sound.setActive(false);
       run.retry();
       zoom(0);
       motion.resetState();
@@ -646,16 +671,14 @@ async function start() {
         event.preventDefault();
         button.setPointerCapture(event.pointerId);
         if (!pedalHeld) {
-          pedalHeld = true;
-          sound.pedal(true);
+          pedal(true);
         }
         cabInput('Space');
         renderer.domElement.focus({ preventScroll: true });
       });
       const releasePedal = () => {
         if (!pedalHeld) return;
-        pedalHeld = false;
-        sound.pedal(false);
+        pedal(false);
       };
       for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
         button.addEventListener(type, releasePedal);
@@ -694,6 +717,21 @@ async function start() {
     }
   }
 
+  const leave=document.querySelector<HTMLDialogElement>('#leave-cab')!;
+  function confirmLeave(){
+    if(!run||leave.open)return;
+    keys.clear();stick.reset();clearDrag();pedal(false);
+    sound.setActive(false,run);
+    leave.returnValue='cancel';
+    leave.showModal();
+  }
+  leave.onclose=()=>{
+    if(leave.returnValue==='leave')return walk();
+    renderer.domElement.focus({preventScroll:true});
+    if(mode==='driving')sound.setActive(true,run);
+    updated=true;
+  };
+
   const atlas=createAtlas(()=>{
     updated=true;
     if(mode==='walking')walk();
@@ -714,7 +752,7 @@ async function start() {
     keys.clear();
     clearDrag();
     stick.reset();
-    if(pedalHeld){pedalHeld=false;sound.pedal(false)}
+    pedal(false);
     if(mode==='driving'||mode==='walking')sound.setActive(false,run);
     const local=!isRegional&&visit===manggarai;
     const z=run?.position??(local?camera.position.z:walkPos.y);
@@ -722,7 +760,7 @@ async function start() {
     locked=false;
     if(document.pointerLockElement)document.exitPointerLock();
     atlas.open({canVisit:!run,z,offset:x-trainX,yaw:run?(run.direction>0?Math.PI:0):yaw,
-      clock:clockLabel(run?.clock??startTime+walkElapsed),here:run?.last??stops[visit],
+      seconds:run?.clock??startTime+walkElapsed,service:run?.service,clock:clockLabel(run?.clock??startTime+walkElapsed),here:run?.last??stops[visit],
       next:run&&!run.finished?run.target:undefined,remaining:run?.remaining});
   }
   const mapButton=document.querySelector<HTMLButtonElement>('#map-toggle')!;
@@ -764,6 +802,13 @@ async function start() {
   document.addEventListener('keydown', (event) => {
     if (routeDialog.open || picker.dialog.open || event.ctrlKey || event.metaKey || event.altKey) return;
     const escape=event.code==='Escape'||event.key==='Escape';
+    if(leave.open){
+      if(escape){
+        event.preventDefault();
+        if(!event.repeat)leave.close('cancel');
+      }
+      return;
+    }
     if(atlas.dialog.open){
       if(escape||event.code==='KeyM'){
         // Consume the key before the browser cancels another dialog or
@@ -796,15 +841,14 @@ async function start() {
       zoom(event.code.endsWith('0')?0:event.code==='Equal'||event.code==='NumpadAdd'?1.16:1/1.16);
       return;
     }
-    if (event.code === 'KeyB' && !event.repeat) return run ? walk() : startDrive();
+    if (event.code === 'KeyB' && !event.repeat) return run ? confirmLeave() : startDrive();
     if(event.code==='KeyR'&&!run&&!event.repeat)return goToSpawn();
     if (mode === 'driving') {
       if (['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown', 'KeyC','KeyN','Space','KeyH','KeyP','KeyQ','KeyF','KeyR','KeyX','Digit1','Digit2','Digit3'].includes(event.code)) {
         event.preventDefault();
         if (event.code === 'Space') {
           if (!event.repeat) {
-            pedalHeld = true;
-            sound.pedal(true);
+            pedal(true);
             cabInput('Space');
           }
           return;
@@ -821,15 +865,14 @@ async function start() {
   document.addEventListener('keyup',event=>{
     keys.delete(event.code);
     if (event.code === 'Space' && pedalHeld) {
-      pedalHeld = false;
-      sound.pedal(false);
+      pedal(false);
     }
   });
   window.addEventListener('blur', () => {
     keys.clear();
-    if (!atlas.dialog.open) pause(false);
+    if (!atlas.dialog.open&&!leave.open) pause(false);
   });
-  document.addEventListener('visibilitychange', () => { if (document.hidden&&!atlas.dialog.open) pause(false); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden&&!atlas.dialog.open&&!leave.open) pause(false); });
   window.addEventListener('resize', resize);
   renderer.domElement.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();
@@ -844,7 +887,7 @@ async function start() {
     const lastDriveTick = previous;
     const delta = Math.min((now - previous) / 1000, .09);
     previous = now;
-    if(atlas.dialog.open)return;
+    if(atlas.dialog.open||leave.open)return;
     const pressed = (primary: string, secondary: string) => Number(keys.has(primary) || keys.has(secondary));
     if(mode==='walking'){
       const prev=Math.floor(walkElapsed);
@@ -861,14 +904,14 @@ async function start() {
         motion.update(run, stepDt);
         updated ||= nearby||run.speed>0||motion.isSettling()||run.finished||leg!==run.next||phase!==run.doorPhase||
           phase==='opening'||phase==='closing'||Math.floor(prior*3)!==Math.floor(run.elapsed*3);
-        sound.mix(run, approaching(run.clock, run.direction, run.viewZ),yaw);
+        sound.mix(run,currentTraffic(run),yaw);
       }
       if(run.finished&&!sound.paBusy())pause();
     } else if (mode === 'walking' && (keys.size||stick.axis.lengthSq())) {
       const across = pressed('KeyD', 'ArrowRight') - pressed('KeyA', 'ArrowLeft')+stick.axis.x;
       const forward = pressed('KeyW', 'ArrowUp') - pressed('KeyS', 'ArrowDown')-stick.axis.y;
       if (across || forward) {
-        const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 4.2 : 2.65;
+        const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 8.4 : 2.65;
         direction.set(across, -forward).clampLength(0,1).rotateAround(origin, -yaw).multiplyScalar(speed * delta);
         const pos = camera.position;
         if(!isRegional&&visit===manggarai){

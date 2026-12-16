@@ -1,3 +1,4 @@
+import {releaseInstances} from './model';
 import {dukuhStation,insideHall} from './dukuhAtas';
 import {canalReach} from './canal';
 import {metlandApproach,paddyScenery} from './paddies';
@@ -18,7 +19,8 @@ import {intercityX} from './intercity';
 const concrete=paint(0xb2b2a8),frame=paint(0x495766),ceramic=paint(0xe4e2d5);
 const glass=paint(0x375c70,.23,.26),roof=paint(0x8995a0,.47,.36),red=paint(0xab3832);
 const brick=paint(0x975841),rust=paint(0xbb723d),tree=paint(0x534235);
-const water=paint(0x446c6a,.21,.3),grass=paint(0x536841),road=paint(0x4c5052);
+export const loopGround=paint(0x536841);
+const water=paint(0x446c6a,.21,.3),road=paint(0x4c5052);
 const light=new T.MeshStandardMaterial({color:0xfff9dd,emissive:0xfff3c6,emissiveIntensity:2.1});
 const transfer:Record<string,string>={
   TP01:'Lin Bogor',TP02:'Lin Cikarang',TP03:'Ancol',TP04:'Stadion JIS',TP05:'Pelabuhan',
@@ -209,7 +211,7 @@ function harbour(m:Model,stop:Stop,center:number,span:number){
       if(i%6===0)m.box(ceramic,[center-16,-2.14,z+i],[.13,.03,3.16],0);
       m.box(water,[center+40,-2.29,z+i],[42,.21,3.51],0);
       m.box(concrete,[center+18,-1.81,z+i],[2.18,1.33,3.52],0);
-      m.box(grass,[center+80,-2.54,z+i],[45,.68,3.48],0);
+      m.box(loopGround,[center+80,-2.54,z+i],[45,.68,3.48],0);
       if(i%12)continue;
       for(const a of [-26,16,62]){
         m.box(tree,[center+a,.42,z+i],[.37,5.8,.43]);
@@ -368,7 +370,7 @@ export function loopScenery(alongLine:Neighborhood){
             for(let j=0;j<6;j++)m.plane(foliage[j%foliage.length],[x+side*12,-.89+rand()*1.47,z],[4.54,5.23],[j*.32,j*1.51,0]);
           }
         }
-        m.box(grass,[x+side*15,elevated?-6.13:-2.67,z],[30,.55,9.63],0);
+        m.box(loopGround,[x+side*15,elevated?-6.13:-2.67,z],[30,.55,9.63],0);
         if(!elevated&&rand()<.47&&!station){
           const tx=x+side*2.33;
           m.box(tree,[tx,1.49,z],[.33,5.72,.35]);
@@ -385,7 +387,7 @@ export function loopScenery(alongLine:Neighborhood){
     if(isLoop)(showDepot??=depotScenery())(root,focus);
     const first=Math.floor((focus-486)/108)*108,limit=focus+486;
     for(const [key,group] of pool)if(key<first||key>limit){
-      for(const child of group.children)if(child instanceof T.InstancedMesh){child.dispose();child.geometry.dispose()}
+      releaseInstances(group);
       pool.delete(key);
     }
     for(let at=first;at<=limit;at+=108)root.add(section(at));

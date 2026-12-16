@@ -1,13 +1,11 @@
 import {trainLength} from './line';
 import {curvature} from './geometry';
 import {crossings,closure,warningRadius,warningGain} from './crossings';
-import {west,isPriuk,isLoop} from './line';
-import {westSwitches,priukSwitches,loopSwitches,ease,junctions,branchStart,branchClear} from './layout';
+import {bogies,switchSites,ease} from './layout';
 import {adList,ads,braking,motors,samples,traction,type AdId,type Clip} from './sfx';
 import {announcerLabels,createAnnouncer,type AnnouncerMode} from './announcer';
 import type {Driving} from './driving';
 
-const bogies=[2.73,16.82];
 const running=['run0','run2','run4','run6'] as const;
 const bands=[15,35,60,80];
 
@@ -48,7 +46,6 @@ export function trainAudio(
 ){
   let context:AudioContext|undefined,master:GainNode,sfxBus:GainNode,envBus:GainNode,paBus:GainNode,adBus:GainNode,adTone:BiquadFilterNode;
   const announcer=createAnnouncer();
-  const switchPoints=[...junctions.map(j=>j.at),branchStart,branchClear];
   const clips=new Map<Clip,Promise<AudioBuffer>>();
   const adClips=new Map<AdId,Promise<AudioBuffer>>();
   const layers=new Map<Clip,Layer>();
@@ -66,12 +63,13 @@ export function trainAudio(
 
   function busFor(id:Clip){return envClips.has(id)?envBus:sfxBus}
 
+  let ducked=false;
   function applyBusGains(){
     if(!context||!master)return;
     const now=context.currentTime;
     master.gain.setTargetAtTime(enabled?mixVol.master:0,now,.03);
-    sfxBus.gain.setTargetAtTime(mixVol.sfx,now,.03);
-    envBus.gain.setTargetAtTime(mixVol.env,now,.03);
+    sfxBus.gain.setTargetAtTime(mixVol.sfx*(ducked?.62:1),now,.03);
+    envBus.gain.setTargetAtTime(mixVol.env*(ducked?.46:1),now,.03);
     paBus.gain.setTargetAtTime(mixVol.announcer,now,.03);
     adBus.gain.setTargetAtTime(mixVol.ads,now,.03);
   }
@@ -152,6 +150,7 @@ export function trainAudio(
   function layer(id:Clip,volume:number,rate=1,pan?:number){
     const ac=context!;
     let item=layers.get(id);
+    if(!item && volume<=0)return;
     if(!item){
       const node=ac.createBufferSource(),output=ac.createGain();
       output.gain.value=0;
@@ -258,7 +257,7 @@ export function trainAudio(
       announcer.attach(context,paBus);
     }
     applyBusGains();
-    if(context.state!=='running')void context.resume();
+    void context.resume();
   }
 
   function controls(run:Driving){
@@ -342,6 +341,11 @@ export function trainAudio(
       }
     }
 
+    const speaking=announcer.isPlaying();
+    if(speaking!==ducked){
+      ducked=speaking;
+      applyBusGains();
+    }
     controls(run);
     if(doors!==run.doorPhase){
       doors=run.doorPhase;
@@ -384,7 +388,7 @@ export function trainAudio(
     // once when the leading bogie crosses the switch, in either direction.
     if(speed>0&&Math.abs(run.position-previous)<8){
       const offset=run.direction*bogies[run.gear<0?1:0];
-      for(const point of west?westSwitches[west]:isPriuk?priukSwitches:isLoop?loopSwitches:switchPoints){
+      for(const point of switchSites()){
         const at=point+offset;
         if((previous<at&&run.position>=at)||(previous>at&&run.position<=at))
           void play('points',(run.outside ? .88:.69)*(.4+.6*ease(speed,0,12)));
@@ -419,12 +423,13 @@ export function trainAudio(
     if(traffic?.length){
       for(let i=0;i<traffic.length;i++){
         const other=traffic[i];
-        if(other.dir===run.direction)continue;
+        const same=other.dir===run.direction;
         const pan=other.right?-sidePan:sidePan;
         const length=other.length??trainLength;
         const key=other.id??('t'+i);
         seen.add(key);
-        const ahead=run.direction*(other.front-listenerZ);
+        // Signed distance to the nose in the train's own direction of travel.
+        const ahead=other.dir*(listenerZ-other.front);
         const prev=opposingState.get(key);
         let oppSpeed=prev?.speed??0;
         if(prev){
@@ -438,13 +443,12 @@ export function trainAudio(
         }
         opposingState.set(key,{front:other.front,clock:run.clock,speed:oppSpeed,ahead});
 
-        // True combined closing speed (m/s): 0 when both stopped; ~16-22 passing stopped train; ~30-44 full opposing pass!
-        const relSpeed=Math.abs((run.camera===3?0:speed*run.gear)+oppSpeed);
+        const relSpeed=Math.abs((run.camera===3?0:speed*run.gear)+(same?-oppSpeed:oppSpeed));
         const speedFactor=ease(relSpeed,4.2,26);
         const speedScale=Math.min(1.24,Math.max(.76,.70+relSpeed/52));
 
         // Aerodynamic nose slap only triggers at realistic closing speeds (>= 9.5 m/s ≈ 34 km/h)
-        if(prev&&relSpeed>=9.5&&prev.ahead>14&&ahead<=14&&ahead>-45){
+        if(prev&&relSpeed>=9.5&&((prev.ahead>14&&ahead<=14&&ahead>-45)||(same&&prev.ahead<-14&&ahead>=-14&&ahead<45))){
           const now=context.currentTime;
           if(now-(lastWhoosh.get(key)??-99)>8){
             lastWhoosh.set(key,now);
@@ -473,7 +477,7 @@ export function trainAudio(
   function setActive(playing:boolean,run?:Driving){
     // Suspend the shared audio clock on manual pause so a sentence and its
     // queued clips resume exactly where playback left off.
-    if(context&&trip&&trip===run&&!run.finished&&run.elapsed>0){
+    if(context&&trip&&trip===run){
       active=playing;
       if(playing&&enabled){start();mix(run)}
       else void context.suspend();
@@ -493,9 +497,10 @@ export function trainAudio(
     for(const source of voices.values())source.stop();
     voices.clear();
     announcer.stop();
+    ducked=false;
     stopAd();
+    announcer.resetLeg();
     if(!run){
-      announcer.resetLeg(undefined);
       adLeg='';
       nextAd=0;
     }

@@ -1,4 +1,5 @@
-import {west,westStops,isRegional,isPriuk,priukStops,isLoop,loopStops,onLineChange,isNambo, stops, gambir, trainX, type Stop} from './line';
+import measuredSwitches from './switches.json';
+import {loopStart,west,westStops,isRegional,isPriuk,priukStops,isLoop,loopStops,onLineChange,isNambo, stops, gambir, trainX, type Stop} from './line';
 
 export const doubleTrack = trainX+4.25;
 export const islandPitch = 8.7;
@@ -91,8 +92,7 @@ export function platformSide(stop:Stop,direction:number){
   return Math.sign(nearest.x-x)*direction;
 }
 
-// Approximate crossing positions, shared by the rendered switch blades and
-// the wheel events. Distances below are in metres from each stopping mark.
+// Branch geometry is approximate. Wheel events use the OSM survey below.
 export const junctions=[
   {stop:stops[0],from:76,to:163,branch:1},
   {stop:gambir,from:-281,to:-170,branch:-1},
@@ -154,11 +154,15 @@ function yard(stop:Stop,index:number){
 }
 export const loopYards=loopStops.map(yard),priukYards=priukStops.map(yard);
 const westYards={rangkas:westStops.rangkas.map(yard),tangerang:westStops.tangerang.map(yard)};
-const switchSites=(list:ReturnType<typeof yard>[])=>list.flatMap(({stop,right,left})=>
-  right.length+left.length?[stop.z-314,stop.z+210]:[]);
-export const westSwitches={rangkas:switchSites(westYards.rangkas),tangerang:switchSites(westYards.tangerang)};
-export const priukSwitches=switchSites(priukYards);
-export const loopSwitches=switchSites(loopYards);
+// Coordinates from the ordered ways of the six OSM passenger relations.
+export const bogies=[2.73,16.82] as const;
+const shifted=(values:number[],base=loopStart)=>values.map(d=>d+base);
+const mainPoints=shifted(measuredSwitches.bogor,stops[0].z);
+const branchPoints=shifted(measuredSwitches.nambo,stops[0].z);
+export const westSwitches={rangkas:shifted(measuredSwitches.rangkas),tangerang:shifted(measuredSwitches.tangerang)};
+export const priukSwitches=shifted(measuredSwitches.priuk);
+export const loopSwitches=shifted(measuredSwitches.cikarang);
+export const switchSites=()=>west?westSwitches[west]:isPriuk?priukSwitches:isLoop?loopSwitches:isNambo?branchPoints:mainPoints;
 export function loopSection(z:number){
   const station=(west?westYards[west]:isPriuk?priukYards:loopYards).find(s=>z>=s.stop.z-389&&z<=s.stop.z+280);
   const d=station?z-station.stop.z:Infinity;

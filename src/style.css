@@ -713,3 +713,35 @@ dialog li { margin-bottom: .85rem; }
   #transfer-title {margin:.25rem 0 .6rem}
   .transfer-actions {margin-top:.9rem}
 }
+
+#cab-hud .readout {width:25.6rem;max-width:calc(100vw - 6.25rem);box-sizing:border-box}
+#cab-hud #speed {display:inline-block;width:3.15ch;text-align:right;font-variant-numeric:tabular-nums}
+#cab-hud .destination {min-width:0;flex:1}
+#cab-hud .destination > * {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cab-hud .destination strong {display:flex;align-items:baseline}
+#station-name {overflow:hidden;text-overflow:ellipsis}
+#remaining {flex:none}
+#cab-hud .cab-buttons button.ack {color:#062542;background:#7ef3ce;border-color:white;box-shadow:0 0 16px #36d3b476;transform:translateY(2px)}
+#cab-hud .ack kbd {color:inherit}
+#leave-cab {width:min(23rem,90vw);color:#f2f8ff;background:#092449;border:1px solid #618db9;border-radius:1rem;padding:1.4rem;max-width:90vw}
+#leave-cab::backdrop {background:#00112794;backdrop-filter:blur(3px)}
+#leave-cab h2 {margin:0;font-size:1.25rem}
+#leave-cab p {color:#d2e5fb;margin:.6rem 0 1.4rem}
+#leave-cab form div {display:flex;gap:.7rem;justify-content:flex-end}
+#leave-cab button,#atlas-trains {border:1px solid #6596bc87;border-radius:.45rem;color:#e3f3ff;background:#15416b;cursor:pointer;padding:.65rem .9rem}
+#leave-cab button[value=leave],#atlas #atlas-trains[aria-pressed=true],#atlas #atlas-trains[aria-pressed=true]:hover {color:#062449;background:#97e6ff}
+#atlas-trains {display:flex;align-items:center;gap:.38rem;white-space:nowrap;font:600 .85rem system-ui;padding:.5rem .7rem}
+#atlas-trains svg {width:1.1rem;height:1.1rem;fill:none;stroke:currentColor;stroke-width:1.8}
+@media(max-width:700px){
+  #cab-hud .readout {max-width:calc(100vw - 5.1rem)}
+  #cab-hud .speed {display:grid;text-align:right}
+  #atlas-trains {font-size:.76rem;padding:.5rem}
+  #atlas-trains svg {display:none}
+  #atlas .atlas-bar #atlas-line {display:none}
+}
+@media(max-width:390px){
+  #cab-hud .readout {gap:.26rem;padding:.36rem}
+  #cab-hud .destination {padding-left:.36rem}
+  #cab-hud .traction {display:grid;gap:0}
+  #atlas .atlas-bar #atlas-clock {display:none}
+}

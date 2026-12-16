@@ -26,6 +26,12 @@ export function canvasTexture(width: number, height: number, draw: (ctx: CanvasR
 export const paint = (color: T.ColorRepresentation, roughness = .86, metalness = 0) =>
   new T.MeshStandardMaterial({ color, roughness, metalness });
 
+// Immutable unit primitives are shared across all streamed chunks.
+const geometry=new T.BoxGeometry(),cylinder=new T.CylinderGeometry(.5,.5,1,20),panel=new T.PlaneGeometry();
+export function releaseInstances(group:T.Group){
+  group.traverse(object=>{if(object instanceof T.InstancedMesh)object.dispose()});
+}
+
 export class Model {
   readonly root = new T.Group();
   // Optional rigid frame for baking repeated assemblies into one batch.
@@ -92,9 +98,6 @@ export class Model {
   }
 
   finish() {
-    const geometry = new T.BoxGeometry();
-    const cylinder = new T.CylinderGeometry(.5,.5,1,20);
-    const panel = new T.PlaneGeometry();
     for (const [material, variants] of this.batches) {
       for (const [shadow, matrices] of variants) {
         const batch = new T.InstancedMesh(shadow&8 ? panel : shadow&4 ? cylinder : geometry, material, matrices.length);

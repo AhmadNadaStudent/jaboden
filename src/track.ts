@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {switchSites} from './layout';
 import { Model, paint } from './model';
 import { westBridge,openCountry,cikarangReach,dukuhOrigin,depotSites,isRegional,isLoop,isNambo, trainX, span, southJoin, stops, gambir } from './line';
 import {byCrossing} from './crossings';
@@ -114,7 +115,21 @@ export function limitsAt(z:number,branch=isNambo) {
   return [left,Math.max(right,(branch===isNambo?parallelX(z):branch?trainX:secondX)+2.34)];
 }
 
+// Model only the switch furniture at surveyed toes. The branching rails
+// themselves remain continuous through the existing junction geometry.
+export function pointMachines(m:Model,from:number,to:number,offset=0){
+  for(const site of switchSites()){
+    if(site<from||site>=to||byCrossing(site,5))continue;
+    const z=site+offset;
+    m.box(web,[trainX-1.15,-.697,z],[.61,.266,1.19],2);
+    m.box(trim,[trainX-1.15,-.551,z],[.58,.052,1.13],2);
+    for(const d of [-.3,.3])m.box(web,[trainX-.49,-.764,z+d],[1.82,.066,.059],2);
+    for(const s of [-1,1])strip(m,web,trainX+s*.463,trainX+s*.264,z,z+4.5,-.69,.051,.15);
+  }
+}
+
 export function viaduct(m:Model,from:number,to:number,inside:boolean,ground=false,world=from,branch=isNambo){
+  if(branch===isNambo)pointMachines(m,world,world+to-from,from-world);
   for(let a=from;a<to;a+=3){
     const b=Math.min(a+3,to),z=world+a-from;
     const [x0,x2]=limitsAt(z,branch),[x1,x3]=limitsAt(z+b-a,branch);
@@ -129,7 +144,7 @@ export function viaduct(m:Model,from:number,to:number,inside:boolean,ground=fals
       // the individual track beds and overlap slices on the outside curve.
       m.box(ballast,[(x0+x1+x2+x3)/4,-1.57,(a+b)/2],[wide+.24,1.10,b-a+.74],2);
     }
-    if(inside||ground&&byCrossing(z+1.5,5.3))continue;
+    if(inside||byCrossing(z+1.5,5.3))continue;
     for(const [ax,bx] of [[x0,x1],[x2,x3]]){
       // Leave the inside of the Y free of fences on both approaches.
       if(isLoop&&depotSites.some(site=>Math.abs(site.z-z)<384&&(site.side<0?ax===x0:ax===x2)))continue;
@@ -137,7 +152,7 @@ export function viaduct(m:Model,from:number,to:number,inside:boolean,ground=fals
       // Keep the street fence out of the enclosed platform and the Karet walkway.
       if(isLoop){
         const d=z+1.5-dukuhOrigin;
-        if(d>226&&d<737||d>73&&d<125||ax===x2&&d>=737&&d<973)continue;
+        if(d>226&&d<737||d>73&&d<125||ax===x2&&d>=737&&d<995||d>=774&&d<995)continue;
       }
       if(span||fields||site&&(site.u>=960&&site.u<3480||river)){
         const bridge=river||site&&Math.abs(z+1.5-site.weir)<5.5;

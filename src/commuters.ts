@@ -18,8 +18,9 @@ const outfits=[
 ];
 const cloth=new T.MeshStandardMaterial({vertexColors:true,roughness:.88});
 const models:T.BufferGeometry[]=[];
-function person(style:number){
-  if(models[style])return models[style];
+function person(style:number,far=false){
+  const index=style+(far?outfits.length:0);
+  if(models[index])return models[index];
   const [shirt,pants,wrap,skin]=outfits[style];
   const staff=style===6, scarf=style===1||style===3||style===7;
   const phone=style===0||style===3||style===5;
@@ -30,6 +31,7 @@ function person(style:number){
     colors.push(rgb.r,rgb.g,rgb.b);
   }
   function loft(col:number,rings:Ring[],size=10){
+    if(far)size=5;
     rgb.setHex(col);
     const first=positions.length/3;
     for(const [y,w,d,x=0,z=0] of rings){
@@ -46,6 +48,7 @@ function person(style:number){
     }
   }
   function link(col:number,a:P,b:P,r:number,r2=r){
+    if(far&&r<.03)return;
     const axis=new T.Vector3(...b).sub(new T.Vector3(...a)).normalize();
     const u=new T.Vector3(Math.abs(axis.y)>.85?0:1,Math.abs(axis.y)>.85?1:0,1).cross(axis).normalize();
     const v=axis.clone().cross(u);
@@ -118,8 +121,27 @@ function person(style:number){
   mesh.setAttribute('position',new T.Float32BufferAttribute(positions,3));
   mesh.setAttribute('color',new T.Float32BufferAttribute(colors,3));
   mesh.setIndex(indices);mesh.computeVertexNormals();
-  models[style]=mesh;
+  models[index]=mesh;
   return mesh;
+}
+
+// Three runs LOD.update before collecting the draw list. Keep the batches
+// directly under the station so track bending still updates their matrices.
+// A whole group switches only when the *nearest* person is small on screen.
+class CrowdLOD extends T.LOD {
+  readonly people:{mesh:T.InstancedMesh;full:T.BufferGeometry;coarse:T.BufferGeometry}[]=[];
+  private eye=new T.Vector3();
+  private sphere=new T.Sphere();
+  override update(camera:T.Camera){
+    if(!(camera instanceof T.PerspectiveCamera)||!this.parent)return;
+    this.eye.setFromMatrixPosition(camera.matrixWorld);
+    const scale=camera.projectionMatrix.elements[5];
+    for(const {mesh,full,coarse} of this.people){
+      if(!mesh.boundingSphere)mesh.computeBoundingSphere();
+      const distance=this.sphere.copy(mesh.boundingSphere!).applyMatrix4(this.parent.matrixWorld).distanceToPoint(this.eye);
+      mesh.geometry=distance>(mesh.geometry===full?68:58)*scale?coarse:full;
+    }
+  }
 }
 
 export function passengers(m:Model){
@@ -133,10 +155,14 @@ export function passengers(m:Model){
     batches.get(style)!.push(dummy.matrix.clone());
   }
   function finish(){
+    if(!batches.size)return;
+    const detail=new CrowdLOD();
+    m.root.add(detail);
     for(const [style,instances] of batches){
       const mesh=new T.InstancedMesh(person(style),cloth,instances.length);
       instances.forEach((matrix,i)=>mesh.setMatrixAt(i,matrix));
       mesh.castShadow=true;mesh.receiveShadow=true;
+      detail.people.push({mesh,full:mesh.geometry,coarse:person(style,true)});
       m.root.add(mesh);
     }
   }

@@ -4,7 +4,8 @@ import {byCrossing} from './crossings';
 import {limitsAt} from './track';
 import {loopStart,openCountry,stops,west,westBridge} from './line';
 
-const earth=paint(0x7a734c),soil=paint(0x6c624a),water=paint(0x58797a,.19,.19),ditch=paint(0x647951,.3);
+export const westGround=paint(0x7a734c);
+const soil=paint(0x6c624a),water=paint(0x58797a,.19,.19),ditch=paint(0x647951,.3);
 const rice=[0x92a745,0x7b9748,0xada34e,0x698e44,0xb4ab61,0x87984f].map(c=>paint(c));
 const bark=paint(0x544135),plaster=paint(0xe4d8b5),tile=paint(0x9d5037),concrete=paint(0xa9a69b);
 const steel=paint(0x536069),glass=paint(0x344b5b,.25,.3),trim=paint(0xece6d6),road=paint(0x595858);
@@ -35,7 +36,7 @@ function field(m:Model,z:number,x:number,s:number,r:()=>number){
   for(let i=0;i<4;i++){
     const p=x+s*(16.2+i*24),crop=rice[(block+shift+3*i)%rice.length];
     m.box(crop,[p,-1.8,z],[24.38,.65,10.55+i*.64],0);
-    m.box(earth,[p-s*11.87,-1.47,z],[.61,.24,11+i*.55],0);
+    m.box(westGround,[p-s*11.87,-1.47,z],[.61,.24,11+i*.55],0);
     if(z%54===0)m.box(soil,[p,-1.45,z],[24.23,.19,.69],0);
     if(i===0)for(let k=0;k<9;k++)m.box(rice[(block+shift+1)%rice.length],[p,-1.43,z-4+k],[23.17,.083,.19],0);
   }
@@ -139,7 +140,7 @@ export function westScenery(m:Model,z:number,r:()=>number,street:Street){
   if(dense&&!crossing)street(m,z,r,station,true,station?17:suburb?6:1);
   for(const side of [-1,1]){
     const x=side<0?left:right;
-    m.box(earth,[x+side*45,-2.57,z],[92,1.07,12.1],0);
+    m.box(westGround,[x+side*45,-2.57,z],[92,1.07,12.1],0);
     if(crossing)continue;
     if(st){
       const distance=z-st.z+52.5;

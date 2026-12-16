@@ -1,7 +1,9 @@
 import {Vector3} from 'three';
 import {azimuth,trackPoint} from './geometry';
-import {stops,passes,west,isPriuk,isLoop,marker} from './line';
+import {currentLine,dukuhOrigin,gambir,isRegional,trainX,stops,passes,west,isPriuk,isLoop,marker} from './line';
 import {crossings,type Movement} from './crossings';
+import {corridor,networkLines,scheduledTrains} from './network';
+import {layout,loopSection,parallelX,pairedRanges,ease} from './layout';
 import type {Driving} from './driving';
 
 export function northAngle(dx:number,dz:number){
@@ -27,9 +29,17 @@ export function routeMap(canvas:HTMLCanvasElement){
   const c=canvas.getContext('2d')!;
   const point=new Vector3(),center=new Vector3(),heading=new Vector3();
   let last=NaN,lastTarget=-1,previous:Driving|undefined,hadTraffic=false;
+  let snapshot:ReturnType<typeof scheduledTrains>=[],stamp=-1,lastDraw=-1;
   return (run:Driving,traffic:Movement[])=>{
     const z=run.position,dir=run.direction;
-    if(run===previous&&lastTarget===run.next&&Math.abs(last-z)<1&&!traffic.length&&!hadTraffic)return;
+    const second=Math.floor(run.clock);
+    if(run===previous&&lastTarget===run.next&&stamp===second&&
+      (Math.abs(last-z)<1&&!traffic.length&&!hadTraffic||Math.abs(lastDraw-run.clock)<.08))return;
+    if(stamp!==second||run!==previous){
+      snapshot=scheduledTrains(run.clock,run.service);
+      stamp=second;
+    }
+    lastDraw=run.clock;
     lastTarget=run.next;hadTraffic=!!traffic.length;
     previous=run;last=z;
     const ink='#071d41',blue='#65d6ff',gold='#ffc261';
@@ -72,12 +82,85 @@ export function routeMap(canvas:HTMLCanvasElement){
     c.restore();
     c.save();
     c.beginPath();c.rect(0,24,198,124);c.clip();
-    path(lo,hi,ink,8);path(lo,hi,'#a6bbd2',3);
-    path(z,dir>0?hi:lo,west==='rangkas'?'#52ecab':west?'#ffc584':isPriuk?'#ff86bc':isLoop?blue:'#ff7882',4);
+    const active=currentLine(),line=corridor(active);
+    const here=line.at(z),axis=line.at(z+dir*16).sub(line.at(z-dir*16)).normalize();
+    const screen=(x:number,y:number)=>{
+      const a=(x-here.x)/metres,b=(y-here.y)/metres;
+      return [ox+b*axis.x-a*axis.y,oy-a*axis.x-b*axis.y] as const;
+    };
+    // Neighbouring lines use the common survey frame, not the selected
+    // route's chainage. Keep segments crossing the viewport even if both
+    // endpoints are off screen.
+    c.beginPath();
+    const span=metres*140;
+    for(const road of networkLines){
+      if(road===line)continue;
+      const v=road.vertices;
+      let pen=false;
+      for(let i=1;i<v.length;i++){
+        const a=v[i-1],b=v[i];
+        if(Math.min(a.x,b.x)>here.x+span||Math.max(a.x,b.x)<here.x-span||
+          Math.min(a.y,b.y)>here.y+span||Math.max(a.y,b.y)<here.y-span){pen=false;continue}
+        if(!pen)c.moveTo(...screen(a.x,a.y));
+        c.lineTo(...screen(b.x,b.y));pen=true;
+      }
+    }
+    c.strokeStyle='#9da9b9';c.lineWidth=2.6;c.stroke();
+    // A small minimum separation keeps adjacent tracks readable. All
+    // distance labels and station centres retain the metric scale.
+    c.strokeStyle='#adbbcc';c.lineWidth=1.35;
+    let previousPoints=new Map<number,readonly [number,number]>();
+    for(let at=lo;at<=hi;at+=metres<6?9:27){
+      const [x,y]=project(at),[nx,ny]=project(at+6);
+      const len=Math.hypot(nx-x,ny-y)||1;
+      const adjacent=parallelX(at);
+      let rails:number[];
+      if(isRegional){
+        const yard=loopSection(at);
+        rails=[...yard.rightTracks,trainX,adjacent,...yard.leftTracks];
+      }else{
+        const stop=stops.find(s=>Math.abs(s.z-at+50)<344);
+        rails=pairedRanges.some(([a,b])=>at>=a&&at<=b)?[trainX,adjacent]:[trainX];
+        if(stop){
+          const fade=1-ease(Math.abs(at-stop.z+50),118,344);
+          const xs=stop.code==='B09'?[-trainX,trainX,adjacent,adjacent+2*trainX]:layout(stop).rails;
+          for(const u of xs)if(Math.min(Math.abs(u-trainX),Math.abs(u-adjacent))>.2){
+            const base=u<trainX?trainX:adjacent;rails.push(base+(u-base)*fade);
+          }
+        }
+      }
+      const current=dir>0?trainX:adjacent;
+      const next=new Map<number,readonly [number,number]>();
+      let left=0,right=0;
+      for(const u of rails.sort((a,b)=>Math.abs(a-current)-Math.abs(b-current))){
+        if(Math.abs(u-current)<.08)continue;
+        const lane=u>current?++left:--right;
+        const gap=dir*(u-current)*Math.max(1/metres,.84);
+        const p=[x+(ny-y)*gap/len,y-(nx-x)*gap/len] as const;
+        const prev=previousPoints.get(lane);
+        if(prev){c.beginPath();c.moveTo(...prev);c.lineTo(...p);c.stroke()}
+        next.set(lane,p);
+      }
+      previousPoints=next;
+    }
+    path(lo,hi,ink,4);path(lo,hi,'#a6bbd2',2);
+    const destination=marker(run.finalStop,dir);
+    path(z,dir>0?Math.min(hi,destination):Math.max(lo,destination),west==='rangkas'?'#52ecab':west?'#ffc584':isPriuk?'#ff86bc':isLoop?blue:'#ff7882',4);
     for(const gate of crossings()){
       if(gate.z<lo||gate.z>hi)continue;
       const [x,y]=project(gate.z);
       c.strokeStyle=gold;c.lineWidth=2;c.beginPath();c.moveTo(x-5,y-2);c.lineTo(x+5,y+2);c.stroke();
+    }
+    const landmark=isLoop?{z:dukuhOrigin+948,name:'Karet'}:!isRegional?gambir:undefined;
+    if(landmark&&landmark.z>lo&&landmark.z<hi){
+      const [x,y]=project(landmark.z);
+      dot(x,y,3.2,'#8d9bab',ink);
+      if(y>30&&y<122&&Math.hypot(x-ox,y-oy)>18){
+        c.font='11px Bahnschrift, sans-serif';c.textAlign=x<99?'right':'left';
+        const tx=x+(x<99?-9:9);
+        c.lineWidth=3;c.strokeStyle=ink;c.strokeText(landmark.name,tx,y+3);
+        c.fillStyle='#cad4e2';c.fillText(landmark.name,tx,y+3);
+      }
     }
     for(const stop of stops){
       const at=marker(stop,dir);
@@ -90,13 +173,19 @@ export function routeMap(canvas:HTMLCanvasElement){
       c.lineWidth=3;c.strokeStyle=ink;c.strokeText(stop.name,tx,y+4,84);
       c.fillStyle='white';c.fillText(stop.name,tx,y+4,84);
     }
+    for(const t of snapshot){
+      if(traffic.some(n=>('id' in n)&&(n.id===t.id||'KA '+n.id===t.id)))continue;
+      const [x,y]=screen(t.p.x,t.p.y);
+      if(x<0||y<18||x>198||y>148||Math.hypot(x-ox,y-oy)<13)continue;
+      dot(x,y,3.4,t.stock?'#ff975d':'#63f4ff',ink);
+    }
     for(const train of traffic){
       const [x,y]=project(train.front);
       // Pin the marker to chainage, with a side tick for the adjacent line.
       const color=train.stock?'#ff8d51':gold;
       c.beginPath();c.moveTo(x,y);c.lineTo(x+(train.right?8:-8),y);
       c.lineWidth=2.3;c.strokeStyle=color;c.stroke();
-      dot(x,y,train.stock?4.5:3.6,color,ink);
+      dot(x+(train.right?8:-8),y,train.stock?4.5:3.6,color,ink);
     }
     dot(ox,oy,13,'#2e94ff88','#9cdbff60');
     c.beginPath();c.moveTo(ox,oy-11);c.lineTo(ox+7,oy+7);c.lineTo(ox,oy+4);c.lineTo(ox-7,oy+7);c.closePath();

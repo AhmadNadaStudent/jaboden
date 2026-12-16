@@ -9,8 +9,8 @@ export const warningRadius=66;
 export const warningGain=(distance:number)=>1-ease(Math.abs(distance),3.2,warningRadius);
 
 // Metres from Jakarta Kota along OSM relations 16877210 / 16877211.
-// Only full barriers (crossing:barrier=full), not informal footpaths.
-const shared=[34637,35755,36181,37740];
+// JPL 14 (OSM 4787536914) is tagged barrier=yes with bell and lights.
+const shared=[10536.173,34637,35755,36181,37740];
 const alarms=['crossingTetot','crossingBell','crossingTetot','crossingPulse'] as const;
 const sites=(metres:number[],origin=stops[0].z)=>metres.map((d,i)=>({
   z:origin+d, sample:alarms[i%alarms.length],

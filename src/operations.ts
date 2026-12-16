@@ -1,5 +1,5 @@
 import {intercityTraffic,type Service} from './intercity';
-import {stops, marker, gambir} from './line';
+import {stops, marker, gambir,itinerary,type LineChoice} from './line';
 import data from './timetable.json';
 import namboData from './timetable-nambo.json';
 import {branchStart} from './layout';
@@ -31,9 +31,9 @@ export function departures(from:number,to:number,branch=currentLine()){
 
 // Timetable resolution is one minute. Reserve part of each interval
 // for the platform stop and blend acceleration and braking into the run.
-export function servicePosition(t:Trip,seconds:number){
+export function servicePosition(t:Trip,seconds:number,line=currentLine(),stations=stops){
   const times=t.times,n=times.length;
-  const at=(i:number)=>marker(stops[t.start+t.dir*i],t.dir);
+  const at=(i:number)=>marker(stations[t.start+t.dir*i],t.dir);
   const now=seconds%86400;
   const clock=now<3*3600?now+86400:now;
   if(clock<(times[0]-(t.dwell[0]??.5))*60||clock>times[n-1]*60+30)return;
@@ -43,13 +43,13 @@ export function servicePosition(t:Trip,seconds:number){
     if(clock>end)continue;
     const start=times[i-1]*60, interval=end-start;
     const metres=Math.abs(at(i)-at(i-1));
-    const minimum=metres*3.6/speedLimit((at(i)+at(i-1))*.5,t.dir,t.id);
+    const minimum=metres*3.6/speedLimit((at(i)+at(i-1))*.5,t.dir,t.id,line,stations);
     // 55xx services run through Pasar Senen. Use its published pass time
     // without a stop or a braking ramp at the platform.
-    if((isLoop||isPriuk)&&t.dir===1){
-      const index=isPriuk?3:22;
+    if((line==='cikarang'||line==='priuk')&&t.dir===1){
+      const index=line==='priuk'?3:22;
       const pass=t.times[index-t.start]*60;
-      const mid=marker(stops[index],1);
+      const mid=marker(stations[index],1);
       if(t.start+i===index)return at(i-1)+(mid-at(i-1))*(clock-start)/(pass-start);
       if(t.start+i===index+1)return mid+(at(i)-mid)*(clock-pass)/(end-pass);
     }
@@ -102,7 +102,28 @@ for(const trip of workings as Trip[]){
     times:trip.times.slice(first,last+1),dwell});
 }
 
-export function approaching(seconds:number,dir:number,viewZ:number){
+const tables=new Map<LineChoice,Trip[]>([[false,data],[true,namboData],['cikarang',workings],
+  ['priuk',priukData],['rangkas',rangkas],['tangerang',tangerang]]);
+export function scheduledCommuters(seconds:number,except?:string){
+  const seen=new Set<string>(),services=[];
+  for(const [line,trips] of tables){
+    const stations=itinerary(line);
+    for(const trip of trips){
+      if(seen.has(trip.id)||trip.id===except)continue;
+      // Each southern timetable also contains shortened projections of
+      // the other branch. Only use the complete, original working.
+      if(typeof line==='boolean'&&line!==(trip.end==='Nambo'||Number(trip.id)>=1500&&Number(trip.id)<1600))continue;
+      const front=servicePosition(trip,seconds,line,stations);
+      if(front===undefined)continue;
+      seen.add(trip.id);
+      const next=servicePosition(trip,seconds+.5,line,stations)??front;
+      services.push({line,id:'KA '+trip.id,end:trip.end,dir:trip.dir,front,speed:Math.abs(next-front)*2,stock:undefined});
+    }
+  }
+  return services;
+}
+
+export function approaching(seconds:number,dir:number,viewZ:number,player=viewZ){
   const traffic:Service[]=[];
   for(const trip of west?westernTrips[west]:isPriuk?priukData:isLoop?loopTraffic:isNambo?namboData:data){
     if(trip.dir===dir)continue;
@@ -117,7 +138,7 @@ export function approaching(seconds:number,dir:number,viewZ:number){
     if(isLoop&&traffic.some(t=>Math.abs(t.front-front)<169))continue;
     traffic.push({id:trip.id,end:trip.end,front,dir:trip.dir});
   }
-  traffic.push(...intercityTraffic(seconds,dir,viewZ,traffic));
+  traffic.push(...intercityTraffic(seconds,dir,viewZ,traffic,player));
   return traffic;
 }
 
@@ -127,22 +148,23 @@ export const lineLimit=80;
 // KP DJKA 116/2026, service pairs 5505/5506 and 6001/6002.
 // Each row is the speed OUT of its station. Opposite tracks can differ,
 // notably the eastbound exit from Bekasi on both projections of the DDT.
-export function speedLimit(z:number,dir=1,service=''){
+export function speedLimit(z:number,dir=1,service='',line=currentLine(),stations=stops){
+  const west=isWest(line)?line:null,isLoop=line==='cikarang',isPriuk=line==='priuk',isNambo=line===true;
   if(west==='rangkas'){
-    if(service==='1615'&&dir<0&&z<=marker(stops[11],dir)&&z>marker(stops[10],dir))return 80;
+    if(service==='1615'&&dir<0&&z<=marker(stations[11],dir)&&z>marker(stations[10],dir))return 80;
     return 70;
   }
   if(west==='tangerang'){
-    const batuceper=marker(stops[8],dir);
+    const batuceper=marker(stations[8],dir);
     return (dir>0?z>=batuceper:z>batuceper)?75:90;
   }
   if(isPriuk)return 40;
   if(!isLoop){
     if(!isNambo)return lineLimit;
-    const citayam=marker(stops[20],dir);
+    const citayam=marker(stations[20],dir);
     return (dir>0?z>=citayam:z>citayam)?70:lineLimit;
   }
-  const at=(i:number)=>marker(stops[i],dir);
+  const at=(i:number)=>marker(stations[i],dir);
   if(dir>0?z>=at(32)&&z<at(33):z<=at(5)&&z>at(4))return 60;
   const before=(i:number)=>dir>0?z<at(i):z<=at(i);
   if(before(11)||!before(26))return service==='5002'&&dir===(before(11)?-1:1)?95:90;
