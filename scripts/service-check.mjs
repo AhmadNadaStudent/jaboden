@@ -12,12 +12,20 @@ try{
   await page.route(/\/src\/main\.ts(\?.*)?$/,async r=>{
     const response=await r.fetch();
     await r.fulfill({response,body:(await response.text()).replace('function draw() {',
-      'window.checkRide=()=>run;window.refreshHUD=draw;window.walkState=()=>[walkElapsed,walkPos.y,yaw];function draw() {')});
+      'window.checkRide=()=>run;window.refreshHUD=draw;window.walkState=()=>[worldClock,walkPos.y,yaw];function draw() {')});
   });
   await page.route(/\/src\/world\.ts(\?.*)?$/,async r=>{
     const response=await r.fetch();
     await r.fulfill({response,body:(await response.text()).replace('function draw() {',
-      'window.viewAngle=()=>yaw;function draw() {')});
+      `window.viewAngle=()=>yaw;
+       window.flight=(id,i,dist)=>{
+         const path=corridor(id);
+         trackFocus=false;altitude=98;pitch=-.61;
+         p.copy(path.at(path.stops[i].z+dist));draw();
+         return {focusLine,clock,position:camera.position.toArray(),
+            ids:line.root.children.filter(x=>x.userData.physical).map(x=>x.uuid)};
+       };
+       function draw() {`)});
   });
   const shot=name=>page.screenshot({path:'work/review-'+name+'.jpg',quality:90});
   await page.goto(base+'/world?line=cikarang&station=15&time=61200');
@@ -49,6 +57,21 @@ try{
   await page.waitForFunction(()=>!document.querySelector('#atlas').open);
   await pan();
   console.log('Freecam hover, pointer lock, map release and resume passed');
+  const flight=await page.evaluate(()=>{
+    const result=[];
+    for(let d=930;d>0;d-=55)result.push(window.flight(false,7,d));
+    for(let d=-150;d<1100;d+=55)result.push(window.flight('cikarang',13,d));
+    return result;
+  });
+  assert.equal(flight[0].focusLine,false);
+  assert.equal(flight.at(-1).focusLine,'cikarang');
+  for(let i=1;i<flight.length;i++){
+    const prev=flight[i-1],next=flight[i];
+    assert.ok(next.clock>=prev.clock);
+    assert.ok(Math.hypot(...next.position.map((v,j)=>v-prev.position[j]))<91);
+    assert.ok(next.ids.some(id=>prev.ids.includes(id)),'Unnecessary scene reset');
+  }
+  console.log('Freecam across Tebet – Manggarai – Sudirman passed');
   await page.goto(base+'/?line=cikarang&station=15&from=15&to=18&time=61200');
   await page.click('#drive:enabled');
   await page.waitForFunction(()=>window.checkRide?.());

@@ -1,11 +1,11 @@
 import table from './timetable-intercity.json';
 import {gambir,west,isPriuk,isLoop,itinerary,loopStops,trainX,trainLength} from './line';
-import {loopSection,parallelX,islandPitch,ease} from './layout';
+import {loopSection,parallelX,islandPitch,ease,jatiRoutes} from './layout';
 
 export type Stock='NGSS2'|'Mild Steel';
 export type Service={
   id:string; end:string; front:number; dir:number;
-  speed?:number;limit?:number;stock?:Stock; length?:number; right?:boolean; independent?:boolean;
+  airport?:boolean;speed?:number;limit?:number;stock?:Stock; length?:number; right?:boolean; independent?:boolean;
 };
 type Point={at:number;arr:number;dep:number;stop:boolean;limit:number};
 type Slot={id:string;end:string;dir:number;stock:Stock;length:number;points:Point[]};
@@ -47,7 +47,7 @@ for(const t of table){
     if(list===loopRuns&&((eastSign<0)===fromGambir))canonical.push(slot);
   }
   if(fromGambir)add(bogorRuns,1,[['GMR',gambir.z],['MRI',south[7].z]]);
-  add(loopRuns,-1,[...(fromGambir?[['MRI',c[13].z] as [string,number]]:[]),
+  add(loopRuns,-1,[...(fromGambir?[['MRI',c[13].z-107] as [string,number]]:[]),
     ['JNG',c[11].z],['BKS',c[5].z],['TB',c[3].z],['CKR',c[0].z]]);
   add(loopRuns,1,[...(!fromGambir?[['PSE',c[22].z] as [string,number]]:[]),
     ['JNG',c[26].z],['BKS',c[32].z],['TB',c[34].z],['CKR',c[37].z]]);
@@ -96,9 +96,9 @@ export function scheduledExpress(seconds:number){
     if(!p)continue;
     const bogor=slot.points.some(point=>point.at<0);
     if(bogor&&p.front>south[7].z)continue;
-    if(!bogor&&slot.points.some(point=>point.at===c[13].z)&&p.front>c[13].z)continue;
+    if(!bogor&&slot.points.some(point=>point.at===c[13].z-107)&&p.front>c[13].z-107)continue;
     seen.add(slot.id);
-    result.push({...p,line:bogor?false as const:'cikarang' as const,id:slot.id,end:slot.end,dir:slot.dir,stock:slot.stock});
+    result.push({...p,line:bogor?false as const:'cikarang' as const,id:slot.id,end:slot.end,dir:slot.dir,stock:slot.stock,length:slot.length});
   }
   return result;
 }
@@ -112,6 +112,16 @@ export function intercityX(z:number,dir:number){
     const t=Math.min(111,185-d,281+d),r=t/21,f=(t-21)/90;
     const spread=t<=21?1.07*(.35*r+.65*r*r):1.07+(islandPitch-1.07)*f*(2-f);
     return x-dir*spread;
+  }
+  // The Senen express stays on the two northern rails while the KRL
+  // traverses the crossover. Express offsets are relative to the KRL.
+  if(z>=c[26].z-390&&z<c[26].z-105){
+    const {inbound,north,outer}=jatiRoutes(c[26].z-105-z);
+    return trainX+inbound-(dir>0?north:outer);
+  }
+  if(z>=c[11].z&&z<c[11].z+280){
+    const {expressIn,expressOut}=jatiRoutes(z-c[11].z);
+    return dir>0?expressOut:expressIn;
   }
   const s=loopSection(z);
   const radial=(side:number)=>{

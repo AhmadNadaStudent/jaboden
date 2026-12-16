@@ -329,7 +329,7 @@ function furniture(model: Model) {
 export function createStation(lowPower: boolean, environment: Environment) {
   obstacles.length = 0;
   const scene = new T.Scene();
-  scene.fog = new T.FogExp2(new T.Color(.65, .556, .46), .0076);
+  scene.fog = new T.FogExp2(new T.Color(.65, .556, .46), .00235);
   scene.add(skyDome(environment.panorama));
   scene.environment = environment.panorama;
   scene.environmentIntensity = .16;
@@ -409,7 +409,7 @@ export function createStation(lowPower: boolean, environment: Environment) {
   city.position.y=-5;
   model.root.add(city);
   const precinct=model.finish();
-  const showManggarai=interchange(precinct,environment,lowPower,train);
+  const showManggarai=interchange(precinct,environment,lowPower);
   scene.add(precinct);
   return { scene, sun, hemi, train, place, setDoors, reflect, showManggarai };
 }

@@ -163,7 +163,7 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
   }
   if(!isRegional)yardTracks(m,stop);
   const {rails,numbers}=layout(stop);
-  if(isLoop&&code!=='C15'&&rails.length>=6){
+  if(isLoop&&!['C15','C10','C07'].includes(code)&&rails.length>=6){
     // Platform 1 and coach storage are on opposite sides of Bekasi.
     const siding=code==='C21'?rails[numbers.indexOf(1)]:rails.at(-1)!;
     if(['C21','C04','C26'].includes(code))parkedCoaches(m,siding,end+22,7,code!=='C21');
@@ -188,6 +188,14 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
     c.fillStyle='#85e2a6';c.fillText(gmr?'KAI':'KRL',418,56);
   });
   const southBoard=information(false),northBoard=information(true);
+  const branch=code==='C10'?['LIN RANGKASBITUNG','SERPONG  •  RANGKASBITUNG']:
+    code==='C09'?['LIN TANGERANG','BATUCEPER  •  TANGERANG']:null;
+  const interchange=branch&&canvasTexture(512,164,c=>{
+    c.fillStyle='#12233b';c.fillRect(0,0,512,164);
+    c.font='bold 34px Bahnschrift, Arial';c.fillStyle='#ffbd56';
+    c.fillText(branch[0],18,54,474);
+    c.fillStyle='#fff';c.fillText(branch[1],18,119,474);
+  });
   for(const {x,side:outerSide,island,label} of platforms(stop)){
     const side=island?Math.sign(trainX-x):outerSide;
     const num=destination(stop,side,label);
@@ -389,7 +397,8 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
       }
       if(index%6===1){
         const z0=z+3.141;
-        const board=kota||n===19||n===20||n===15||n===11?access:side<0&&!(n===21&&label.includes('4'))?northBoard:southBoard;
+        const board=interchange&&x>rails.at(-1)!-5?interchange:
+          kota||n===19||n===20||n===15||n===11?access:side<0&&!(n===21&&label.includes('4'))?northBoard:southBoard;
         for(const d of [-.806,.806])m.box(grey,[x+d,(y+3.2)/2,z0],[.04,y-3.2,.048],2);
         m.box(soot,[x,3.121,z0],[2.469,.714,.148],2);
         for(const f of [-1,1])m.sign(board,[x,3.121,z0+f*.081],[2.351,.653],f>0?0:Math.PI,true);

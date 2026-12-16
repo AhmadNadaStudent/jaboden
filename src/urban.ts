@@ -90,7 +90,7 @@ const leafShapes=[0,1,2].map(k=>{
   return g;
 });
 function palm(m:Model,x:number,y:number,z:number,rand:()=>number){
-  m.beam(tankDeck,[x-.633,-10,z],[x,y,z],.272,.265,2);
+  m.beam(tankDeck,[x-.633,-12.5,z],[x,y,z],.272,.265,2);
   for(let i=0;i<16;i++){
     const leaf=new T.Mesh(leafShapes[i%3],frond);
     leaf.rotation.y=i*2.398;
@@ -102,22 +102,22 @@ function palm(m:Model,x:number,y:number,z:number,rand:()=>number){
 
 function district(m:Model) {
   for (const [x,z,w,height] of [[39,-53,13,17],[60,-35,16,21],[34,23,9,11],[-65,-37,11,15],[-64,8,14,8]]){
-    m.box(cement,[x,height*.5-5,z],[w,height+10,14],2);
+    m.box(cement,[x,(height-12.5)*.5,z],[w,height+12.5,14],2);
     m.box(trim,[x,height+.24,z],[w+.42,.48,14.58],2);
     m.box(cement,[x-2,height+1.06,z],[4.83,2.12,6.25],2);
-    for(let j=0;j<height+4;j+=3.16){
+    for(let j=0;j<height+8;j+=3.16){
       for(const side of [-1,1]) {
         m.box(glass,[x+side*(w*.5+.04),height-j-1.5,z],[.12,1.39,13.65],2);
         m.box(glass,[x,height-j-1.5,z+side*7.06],[w-.39,1.39,.14],2);
         m.box(trim,[x,height-j-2.3,z+side*7.128],[w,.19,.28],2);
       }
     }
-    for(let j=-6.74;j<6.9;j+=1.951)m.box(trim,[x-Math.sign(x)*(w*.5+.14),height*.5-1,z+j],[.22,height+2,.128],2,[0,0,0]);
-    for(let j=-w*.5+.21;j<w*.5;j+=2.131)m.box(trim,[x+j,height*.5-1,z+7.12],[.187,height+2,.36],2);
+    for(let j=-6.74;j<6.9;j+=1.951)m.box(trim,[x-Math.sign(x)*(w*.5+.14),(height-11)*.5,z+j],[.22,height+11,.128],2,[0,0,0]);
+    for(let j=-w*.5+.21;j<w*.5;j+=2.131)m.box(trim,[x+j,(height-11)*.5,z+7.12],[.187,height+11,.36],2);
   }
   // A small neighbourhood prayer hall and a slender tower behind the shop roofs.
   const x=29,z=-19;
-  m.box(trim,[x,-3.31,z],[9.1,13.98,8.26],2);
+  m.box(trim,[x,-4.5,z],[9.1,16.4,8.26],2);
   m.cylinder(jade,[x,3.797,z],7.21,.526);
   const dome=new T.Mesh(new T.SphereGeometry(2.67,28,14,0,pi*2,0,pi/2),jade);
   dome.position.set(x,3.94,z); m.root.add(dome);
@@ -137,7 +137,7 @@ export function neighborhood(m:Model,env:Environment) {
     const w=5.44+roll()*2;
     const px=15.94+roll()*3.28;
     const x=px+w/2;
-    const h=level+10;
+    const h=level+12.5;
     m.box(skins[i%skins.length],[x,level-h/2,z],[w,h,6.1],3);
     m.box(trim,[x,level,z],[w+.35,.226,6.33],2);
     const canopy=i%3===1?jade:acotta;
@@ -152,11 +152,12 @@ export function neighborhood(m:Model,env:Environment) {
       for(const y of [.51,.826,1.146])m.box(rail,[px,level+y,z],[.056,.044,5.6]);
     }
     for(const dz of [-2.813,2.813]){
-      m.box(trim,[px-.089,level-3.02,z+dz],[.263,6.21,.184],2);
-      m.box(rail,[px-.249,level-3.02,z+dz],[.081,6.31,.086],2);
+      m.box(trim,[px-.089,level-4.4,z+dz],[.263,9.0,.184],2);
+      m.box(rail,[px-.249,level-4.4,z+dz],[.081,9.1,.086],2);
     }
-    for(let j=0;j<3;j++){
+    for(let j=0;j<4;j++){
       const y=level-1.535-j*3.067;
+      if(y<-10.2)continue;
       for(const dz of [-1.8,0,1.8]){
         m.box(rail,[px-.053,y,z+dz],[.125,1.613,1.427],2);
         if(j<2)m.sign(panes[(i+j+(dz<0?1:2))%4],[px-.122,y,z+dz],[1.274,1.466],-pi/2);
@@ -184,7 +185,7 @@ export function neighborhood(m:Model,env:Environment) {
   }
   // Secondary poles are lower and closer to the houses than the rail gantries.
   for(let z=-104;z<=96;z+=16) {
-    m.cylinder(rail,[13.35,-2.52,z],.206,13.46);
+    m.cylinder(rail,[13.35,-4.2,z],.206,16.8);
     m.box(dark,[13.35,3.881,z],[1.456,.1,.17]);
     for(const [dx,y] of [[-.484,4.086],[.49,4.086],[.24,1.716],[.39,1.534],[-.21,1.29]]){
       m.cylinder(trim,[13.35+dx,y-.11,z],.095,.231);

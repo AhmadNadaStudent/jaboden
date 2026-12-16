@@ -1,6 +1,10 @@
 import * as T from 'three';
-import { Model, paint } from './model';
-import { pose } from './geometry';
+import { Model, paint, releaseInstances } from './model';
+import {networkLines,type Scheduled} from './network';
+import {project,type Player} from './fleet';
+import {branchStart} from './layout';
+import {withAlignment} from './line';
+import {linePoint,returnJoin,pose} from './geometry';
 import { trainX } from './line';
 import { limitsAt } from './track';
 import { crossings, closure, type Movement } from './crossings';
@@ -79,17 +83,31 @@ function build(z:number){
   return {root,arms,lamps};
 }
 export function crossingScene(scene:T.Scene){
-  const pool=new Map<number,ReturnType<typeof build>>();
-  return (focus:number,clock:number,front:number,dir:number,traffic:Movement[])=>{
-    for(const item of pool.values())item.root.visible=false;
-    for(const {z} of crossings()){
-      if(Math.abs(z-focus)>448)continue;
-      let site=pool.get(z);
-      if(!site){
-        site=build(z);pool.set(z,site);scene.add(site.root);
+  const sites=networkLines.flatMap(({id})=>withAlignment(id,()=>crossings()
+    .filter(({z})=>!(id===true&&z<branchStart||id==='cikarang'&&z>=returnJoin))
+    .map(({z})=>({z,id,point:linePoint(id,z)}))));
+  const pool=new Map<typeof sites[number],ReturnType<typeof build>>();
+  return (camera:T.Vector3,clock:number,traffic:Scheduled[],player?:Player)=>{
+    for(const entry of sites){
+      const {z,id,point}=entry;
+      let site=pool.get(entry);
+      if(point.distanceToSquared(camera)>448**2){
+        if(site){
+          scene.remove(site.root);releaseInstances(site.root);
+          site.lamps.forEach(l=>l.dispose());pool.delete(entry);
+        }
+        continue;
       }
-      site.root.visible=true;
-      const down=closure(z,front,dir,traffic);
+      if(!site){
+        site=withAlignment(id,()=>build(z));pool.set(entry,site);scene.add(site.root);
+      }
+      const trains:Movement[]=[];
+      for(const t of traffic){
+        const p=project(t,id,z);
+        if(p&&Math.abs(p.front-z)<800)trains.push({...p,length:t.length});
+      }
+      const local=player&&project(player,id,z);
+      const down=closure(z,local?.front??Infinity,local?.dir??1,trains);
       site.arms.forEach((arm,i)=>arm.rotation.x=(i?1:-1)*1.43*(1-down));
       site.lamps.forEach((lamp,i)=>lamp.emissiveIntensity=down>0&&Math.floor(clock*2.5)%2===i?16:0);
     }

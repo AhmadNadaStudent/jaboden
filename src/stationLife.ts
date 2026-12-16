@@ -89,14 +89,16 @@ function panorama(stop:Stop,style:Style){
 // Fixtures stay on the back margin of side platforms, clear of the tactile
 // strip and all four pairs of opening doors. Island fixtures use the centre.
 function exhibit(m:Model,x:number,z:number,s:number,poster:T.Texture,accent:T.Material){
-  for(const d of [-1.92,1.92]){
-    m.box(frame,[x,.84,z+d],[.12,1.68,.114],2);
-    m.box(aluminium,[x,.115,z+d],[.25,.23,.224],2);
+  for(const d of [-1.96,1.96]){
+    m.box(frame,[x,.92,z+d],[.12,1.84,.12],2);
+    m.box(aluminium,[x,.06,z+d],[.28,.12,.34],2);
   }
-  m.box(frame,[x,1.69,z],[.188,1.61,4.92],2);
-  m.box(accent,[x,2.53,z],[.44,.117,5.06],2);
-  m.box(tube,[x+s*.165,2.452,z],[.106,.045,4.73],0);
-  m.sign(poster,[x+s*.103,1.69,z],[4.78,1.49],s*pi/2,true);
+  m.box(frame,[x,1.72,z],[.19,1.66,4.96],2);
+  // Central vertical mullion & crisp aluminium trim like dual-poster station cases.
+  m.box(aluminium,[x+s*.05,1.72,z],[.12,1.62,.06],2);
+  m.box(accent,[x,2.58,z],[.44,.12,5.08],2);
+  m.box(tube,[x+s*.165,2.50,z],[.106,.045,4.73],0);
+  m.sign(poster,[x+s*.104,1.72,z],[4.78,1.52],s*pi/2,true);
 }
 
 function garden(m:Model,x:number,z:number,accent:T.Material){

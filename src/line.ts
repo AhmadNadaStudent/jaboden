@@ -131,8 +131,10 @@ export function itinerary(branch:LineChoice):Stop[]{
 const mainLine=itinerary(false),spurLine=itinerary(true);
 export let stops=isNambo?spurLine:mainLine;
 const subscribers=new Set<()=>void>();
+const dimensions=new Set<()=>void>();
 export function onLineChange(refresh:()=>void){subscribers.add(refresh)}
-export function selectLine(branch:LineChoice){
+export function onLayoutChange(refresh:()=>void){dimensions.add(refresh)}
+function bindAlignment(branch:LineChoice){
   if(branch===currentLine())return;
   west=isWest(branch)?branch:null;
   isRegional=typeof branch==='string';
@@ -141,7 +143,21 @@ export function selectLine(branch:LineChoice){
   isNambo=branch===true;
   stops=west?westStops[west]:isPriuk?priukStops:isLoop?loopStops:isNambo?spurLine:mainLine;
   terminus=stops.length-1;
+  dimensions.forEach(refresh=>refresh());
+}
+export function selectLine(branch:LineChoice){
+  if(branch===currentLine())return;
+  bindAlignment(branch);
   subscribers.forEach(refresh=>refresh());
+}
+
+// Legacy model builders read live station/layout exports. Bind them only
+// while baking a synchronous chunk, never notify the UI or rebuild signals.
+export function withAlignment<T>(id:LineChoice,build:()=>T):T{
+  const previous=currentLine();
+  if(previous===id)return build();
+  bindAlignment(id);
+  try{return build()}finally{bindAlignment(previous)}
 }
 
 export const gambir = {code:'B06',name:'Gambir',z:data.gambir-data.chainage[manggarai]+noseZ,color:0x397956};

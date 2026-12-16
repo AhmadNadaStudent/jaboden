@@ -1,3 +1,4 @@
+import {groundBlocked,occupiedByOther,reserved} from './clearance';
 import {Model,paint} from './model';
 import {foliage} from './details';
 import {byCrossing} from './crossings';
@@ -13,6 +14,7 @@ const siding=[0x638292,0x9f5939,0x8b918c,0x3d6d7f].map(c=>paint(c));
 type Street=(m:Model,z:number,rand:()=>number,station:boolean,ground:boolean,margin:number)=>void;
 
 function tree(m:Model,x:number,z:number,r:()=>number,scale:number){
+  if(reserved(west!,z,x,2.6*scale,3.5*scale))return;
   const h=(4.2+r()*2.9)*scale;
   m.box(bark,[x,h*.46-2,z],[.34*scale,h,.33*scale],0);
   for(let i=0;i<6;i++){
@@ -22,6 +24,7 @@ function tree(m:Model,x:number,z:number,r:()=>number,scale:number){
   }
 }
 function dwelling(m:Model,x:number,z:number,s:number){
+  if(reserved(west!,z,x,3.9,4.5))return;
   m.box(plaster,[x,-.1,z],[6.57,3.7,7.68],2);
   for(const j of [-1,1]){
     m.box(tile,[x+j*1.82,2.27,z],[3.92,.19,8.61],2,[0,0,-j*.32]);
@@ -46,7 +49,7 @@ function field(m:Model,z:number,x:number,s:number,r:()=>number){
 }
 function sheds(m:Model,z:number,x:number,s:number){
   m.box(road,[x+s*7,-1.51,z],[15.2,.34,9.5],0);
-  if(z%36)return;
+  if(z%36||reserved(west!,z,x+s*20,15.5,17))return;
   const material=siding[(Math.floor(z/36)+(s+1))%4];
   m.box(concrete,[x+s*23,2.42,z],[22,8.19,32.84],2);
   m.box(material,[x+s*11.91,5.55,z],[.37,1.33,33],2);
@@ -64,7 +67,8 @@ function sheds(m:Model,z:number,x:number,s:number){
 function deck(m:Model,z:number,left:number,right:number,a:number,b:number){
   const length=b-a,deep=length>70;
   const y=deep?-6.4:-4.82;
-  m.box(water,[(left+right)/2,y,z],[183,.35,12.3],0);
+  // Banjir Kanal Barat already draws the real canal water under Rangkasbitung's first bridge.
+  if(!(west==='rangkas'&&a<1600))m.box(water,[(left+right)/2,y,z],[183,.35,12.3],0);
   for(const x of [left,right]){
     m.box(steel,[x,-1.72,z],[.51,1.06,9.35],2);
     if(z%27===0)m.box(concrete,[x,-4.35,z],[1.38,6.75,1.9],2);
@@ -81,6 +85,7 @@ function deck(m:Model,z:number,left:number,right:number,a:number,b:number){
 // Limit continuous development around the rural halts even near the sign.
 const park=paint(0x5b7843),mark=paint(0xe7dcb3),rubber=paint(0x292930);
 function forecourt(m:Model,z:number,x:number,s:number,r:()=>number,quiet:boolean,hasOffice:boolean){
+  if(reserved(west!,z,x+s*9.65,8.96,5))return;
   const lane=x+s*13.5;
   m.box(road,[lane,-1.41,z],[9.24,.47,9.58],0);
   m.box(mark,[lane,-1.163,z],[.123,.024,4.3],0);
@@ -140,7 +145,13 @@ export function westScenery(m:Model,z:number,r:()=>number,street:Street){
   if(dense&&!crossing)street(m,z,r,station,true,station?17:suburb?6:1);
   for(const side of [-1,1]){
     const x=side<0?left:right;
-    m.box(westGround,[x+side*45,-2.57,z],[92,1.07,12.1],0);
+    const hubNear=d<1750;
+    const pieces=hubNear?6:3,pw=hubNear?15:30;
+    for(let k=0;k<pieces;k++){
+      const gx=x+side*(pw*(k+.5));
+      if(!groundBlocked(west!,z,gx,pw*.5+.3,6.2,-2.02,true))
+        m.box(westGround,[gx,-2.57,z],[pw+.5,1.07,12.1],0);
+    }
     if(crossing)continue;
     if(st){
       const distance=z-st.z+52.5;
@@ -156,7 +167,7 @@ export function westScenery(m:Model,z:number,r:()=>number,street:Street){
     else if(!dense&&r()<.64)dwelling(m,x+side*(7+r()*7),z,side);
     if(!rural&&r()<.36)tree(m,x+side*(2+r()*2.6),z,r,.7+r()*.42);
     if(!dense&&!rural&&r()<.59)tree(m,x+side*(26+r()*18),z,r,1.46);
-    if(!rural&&!industrial&&z%90===0){
+    if(!rural&&!industrial&&z%90===0&&!occupiedByOther(west!,z,x+side*1.17,1.5,1.5,-1.5,2.5)){
       m.box(concrete,[x+side*1.17,.19,z],[.46,3.29,.4],2);
       m.box(trim,[x+side*1.17,1.67,z],[.6,.13,.55],2);
     }

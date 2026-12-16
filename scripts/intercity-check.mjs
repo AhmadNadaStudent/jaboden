@@ -10,6 +10,10 @@ try{
   await p.route(/\/src\/main\.ts(\?.*)?$/,async r=>{
     const response=await r.fetch();
     const source=(await response.text()).replace('function draw() {',`
+      const intercityTraffic=(clock,dir,z)=>{
+        const player={line:currentLine(),front:z,dir};
+        return localTraffic(fleet.sample(clock),player,z).filter(t=>t.stock);
+      };
       window.testLine={get stops(){return stops},intercityTraffic};
       window.activeTrains=()=>liveTraffic;
       window.meet=(origin,end,time,id,focus,ahead,angle,cam)=>{
@@ -53,8 +57,10 @@ try{
       for(const i of [5,32]){
         const dir=(i===5?1:-1)*(t.east?1:-1),z=stops[i].z;
         const a=intercityTraffic(t.times.BKS[0],dir,z).find(m=>m.id==='KA '+t.id);
-        if(!a||Math.abs(a.front-z)>.01||a.dir!==-dir)throw Error('Missed Bekasi '+t.id+' '+[i,z,dir,stops.length,JSON.stringify(intercityTraffic(t.times.BKS[0],dir,z))]);
-        if(!closure(z,z-750,1,[{...a,front:z+a.dir*185}]))throw Error('Early barrier opening');
+        // The reverse projection uses the other stop board, 105 m back.
+        const target=z-((t.terminal==='GMR')===(i===5)?0:105);
+        if(!a||Math.abs(a.front-target)>.01||a.dir!==-dir)throw Error('Missed Bekasi '+t.id+' '+[i,z,dir,stops.length,JSON.stringify(intercityTraffic(t.times.BKS[0],dir,z))]);
+        if(!closure(target,target-750,1,[{...a,front:target+a.dir*185}]))throw Error('Early barrier opening');
       }
     }
     for(const dir of [-1,1]){

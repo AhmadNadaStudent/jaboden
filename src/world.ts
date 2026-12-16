@@ -3,13 +3,12 @@ import './world.css';
 import {cameraGestures} from './gestures';
 import {createAtlas,loadTerrain} from './atlas';
 import {aerialMap} from './aerialMap';
-import {azimuth,linePoint,locationAt} from './geometry';
-import {branchStart} from './layout';
-import {corridor,networkLines} from './network';
-import {currentLine,selectLine,stops,lineName,type LineChoice} from './line';
-import {approaching,clockLabel} from './operations';
-import {intercityFleet} from './intercityModel';
-import {serviceBoard} from './series205';
+import {azimuth,mapToScene,sceneToMap,linePoint} from './geometry';
+import {corridor,networkLines,scheduledTrains} from './network';
+import {terrainHeight} from './spatial';
+import {withAlignment,selectLine,itinerary,lineName,type LineChoice} from './line';
+import {clockLabel} from './operations';
+import {trafficScene} from './fleet';
 import {crossingScene} from './crossingScene';
 import {nightLighting} from './night';
 import {stationFilm,sunDir,updateDaylight} from './optics';
@@ -24,6 +23,16 @@ type Setup=Pick<ReturnType<typeof createStation>,'scene'|'sun'|'hemi'|'train'|'p
 };
 const zero=new T.Vector2();
 const worldAxes=(v:T.Vector2)=>v.rotateAround(zero,azimuth);
+const compass=['U','TL','T','TG','S','BD','B','BL'];
+const lineColors=(id:LineChoice)=>id==='rangkas'?'#52ecab':id==='tangerang'?'#ffc584':id==='priuk'?'#ff86bc':id==='cikarang'?'#65d6ff':'#ff7882';
+
+function headingInfo(yaw:number,pitch:number){
+  const deg=((-(yaw+azimuth)*180/Math.PI)%360+360)%360;
+  const dir=compass[Math.round(deg/45)%8];
+  const pDeg=Math.round(pitch*180/Math.PI);
+  return {deg:Math.round(deg)%360,dir,pDeg};
+}
+
 function closest(p:T.Vector2,preferred:LineChoice,last:number){
   let best=Infinity,id=preferred,z=last;
   for(const route of networkLines){
@@ -40,66 +49,117 @@ function closest(p:T.Vector2,preferred:LineChoice,last:number){
   return {id,z};
 }
 
-// A shared low-detail railway remains in view when the camera crosses
-// corridors. The detailed scene replaces the nearby part of this mesh.
-function distantRails(){
-  const root=new T.Group();
-  const spans:{id:LineChoice;z:number;mesh:T.BufferGeometry;p:T.Vector2;start:number;count:number}[]=[];
-  const colors=[0x555253,0xb7b5a5,0x3b3739].map(x=>new T.Color(x));
-  const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
-  for(const route of networkLines){
-    const start=route.id===true?branchStart:route.vertices[0].z;
-    const end=route.id==='cikarang'?route.stops[26].z:route.vertices.at(-1)!.z;
-    const widths=route.id===true?[-1.9,-.61,-.46,.46,.61,1.9]:[-2,-.65,-.46,.46,.65,1.9,3.15,3.34,4.26,4.45,5.8];
-    const xyz:number[]=[],rgb:number[]=[],indices:number[]=[];
-    let row=0;
-    for(let z=start;z<end+22;z+=22){
-      const at=Math.min(z,end),p=worldAxes(route.at(at)),q=worldAxes(route.at(at+4)).sub(p).normalize();
-      const y=linePoint(route.id,at).y-1.08;
-      for(const [j,x] of widths.entries()){
-        xyz.push(p.x+q.y*x,y,p.y-q.x*x);
-        const band=j%5;
-        rgb.push(...colors[band===0?0:band===2||band===3?2:1].toArray());
-        if(row&&j){
-          const k=row*widths.length+j;
-          indices.push(k-widths.length-1,k-widths.length,k,k-widths.length-1,k,k-1);
+function worldMinimap(canvas:HTMLCanvasElement){
+  canvas.width=420;canvas.height=316;
+  const c=canvas.getContext('2d')!;
+  let stamp=-1,snapshot:ReturnType<typeof scheduledTrains>=[];
+  return (p:T.Vector2,yaw:number,height:number,focusLine:LineChoice,here:{code:string;name:string},clock:number)=>{
+    const sec=Math.floor(clock);
+    if(sec!==stamp){snapshot=scheduledTrains(clock);stamp=sec}
+    const ox=105,oy=94;
+    const metres=T.MathUtils.clamp(3.2+Math.max(0,height)*0.11,3.2,26);
+    const unit=metres<4.2?100:metres<9.5?250:metres<18?500:1000;
+    const step=unit/metres;
+    const angle=yaw+azimuth;
+    const ca=Math.cos(angle),sa=Math.sin(angle);
+    const screen=(x:number,y:number)=>{
+      const dx=(x-p.x)/metres,dy=(y-p.y)/metres;
+      return [ox+dx*ca-dy*sa,oy+dx*sa+dy*ca] as const;
+    };
+    const ink='#061834',gold='#ffc261',accent=lineColors(focusLine);
+    c.setTransform(2,0,0,2,0,0);
+    c.clearRect(0,0,210,158);
+    c.lineCap='round';c.lineJoin='round';
+    // Heading-up metric grid anchored to map coordinates.
+    c.save();c.translate(ox,oy);c.rotate(angle);
+    c.strokeStyle='#d4f1ff28';c.lineWidth=.7;
+    c.beginPath();
+    for(let n=-Math.ceil(160/step)-1;n<=Math.ceil(160/step)+1;n++){
+      const gx=n*step-(p.x%unit)/metres,gy=n*step-(p.y%unit)/metres;
+      c.moveTo(gx,-170);c.lineTo(gx,170);c.moveTo(-170,gy);c.lineTo(170,gy);
+    }
+    c.stroke();c.restore();
+
+    c.save();
+    c.beginPath();c.rect(0,22,210,136);c.clip();
+    const span=metres*155;
+    const drawLine=(road:typeof networkLines[number],stroke:string,width:number)=>{
+      c.beginPath();
+      const v=road.vertices;
+      let pen=false;
+      for(let i=1;i<v.length;i++){
+        const a=v[i-1],b=v[i];
+        if(Math.min(a.x,b.x)>p.x+span||Math.max(a.x,b.x)<p.x-span||
+          Math.min(a.y,b.y)>p.y+span||Math.max(a.y,b.y)<p.y-span){pen=false;continue}
+        if(!pen)c.moveTo(...screen(a.x,a.y));
+        c.lineTo(...screen(b.x,b.y));pen=true;
+      }
+      c.strokeStyle=stroke;c.lineWidth=width;c.stroke();
+    };
+    for(const road of networkLines)if(road.id!==focusLine)drawLine(road,'#9da9b9',2.2);
+    const active=corridor(focusLine);
+    drawLine(active,ink,5);
+    drawLine(active,accent,3);
+
+    const dot=(x:number,y:number,r:number,fill:string,border:string)=>{
+      c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fillStyle=fill;c.fill();c.strokeStyle=border;c.lineWidth=1.5;c.stroke();
+    };
+    const seen=new Set<string>();
+    for(const road of networkLines){
+      const isFocus=road.id===focusLine;
+      for(let i=0;i<road.stops.length;i++){
+        const s=road.stops[i];
+        if(seen.has(s.name))continue;
+        const pt=road.anchor(i);
+        if(Math.abs(pt.x-p.x)>span||Math.abs(pt.y-p.y)>span)continue;
+        seen.add(s.name);
+        const [sx,sy]=screen(pt.x,pt.y);
+        if(sx<4||sx>206||sy<26||sy>152)continue;
+        dot(sx,sy,isFocus?4.1:3,isFocus?'#ffffff':'#b8c7d9',ink);
+        if(Math.hypot(sx-ox,sy-oy)>18&&sy>31&&sy<136){
+          c.font=(isFocus?'bold ':'')+'10.5px Bahnschrift, sans-serif';
+          c.textAlign=sx<ox?'left':'right';
+          const tx=sx+(sx<ox?8:-8);
+          c.lineWidth=3;c.strokeStyle=ink;c.strokeText(s.name,tx,sy+3.5,82);
+          c.fillStyle=isFocus?'#fff':'#cbd9ea';c.fillText(s.name,tx,sy+3.5,82);
         }
       }
-      row++;
     }
-    const mesh=new T.BufferGeometry();
-    mesh.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
-    mesh.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
-    mesh.setIndex(indices);mesh.computeVertexNormals();
-    // One shared, indexed mesh per line. Group adjacent 110 m spans in
-    // range of the camera into a single draw call.
-    root.add(new T.Mesh(mesh,[mat]));
-    const count=30*(widths.length-1);
-    for(let i=0;i<indices.length;i+=count){
-      const z=start+i/count*110+55;
-      spans.push({id:route.id,z,mesh,p:route.at(Math.min(z,end)),start:i,count:Math.min(count,indices.length-i)});
+    for(const t of snapshot){
+      if(Math.abs(t.p.x-p.x)>span||Math.abs(t.p.y-p.y)>span)continue;
+      const [sx,sy]=screen(t.p.x,t.p.y);
+      if(sx<2||sx>208||sy<24||sy>154)continue;
+      dot(sx,sy,3.1,t.airport?'#f3df68':t.stock?'#ff975d':'#63f4ff',ink);
     }
-  }
-  const loop=corridor('cikarang'),total=loop.vertices[0].z+loop.vertices.at(-1)!.z;
-  const last=new T.Vector2(Infinity,Infinity);
-  let previous:LineChoice|undefined,lastZ=0;
-  const update=(id:LineChoice,z:number,p:T.Vector2)=>{
-    if(previous===id&&Math.abs(z-lastZ)<16&&last.distanceToSquared(p)<32**2)return;
-    previous=id;lastZ=z;last.copy(p);
-    const km=id==='cikarang'&&z>=loop.stops[26].z?total-z:z;
-    for(const line of root.children)(line as T.Mesh).geometry.clearGroups();
-    for(const part of spans){
-      if(part.p.distanceToSquared(p)>1990**2)continue;
-      const shared=id===true&&part.id===false&&part.z<branchStart;
-      const lead=typeof id==='boolean'&&typeof part.id==='boolean'&&part.id!==id&&
-        Math.abs(z-branchStart)<450&&Math.abs(part.z-branchStart)<243;
-      if(lead||((shared||part.id===id)&&Math.abs(part.z-km)<=390))continue;
-      const group=part.mesh.groups.at(-1);
-      if(group&&group.start+group.count===part.start)group.count+=part.count;
-      else part.mesh.addGroup(part.start,part.count,0);
-    }
+    // Camera view frustum wedge + heading chevron.
+    c.beginPath();c.moveTo(ox,oy);c.arc(ox,oy,24,-Math.PI/2-.56,-Math.PI/2+.56);c.closePath();
+    c.fillStyle='#58c9ff36';c.fill();
+    dot(ox,oy,10,'#2e94ff66','#9cdbff55');
+    c.beginPath();c.moveTo(ox,oy-9);c.lineTo(ox+6,oy+6);c.lineTo(ox,oy+3.5);c.lineTo(ox-6,oy+6);c.closePath();
+    c.fillStyle='#fff';c.fill();c.lineWidth=1.5;c.strokeStyle=ink;c.stroke();
+    c.restore();
+
+    // Header + scale bar + rotating north arrow.
+    c.fillStyle='#061b38bb';c.fillRect(0,0,210,22);
+    c.font='bold 11.5px Bahnschrift, sans-serif';c.textAlign='left';
+    c.fillStyle=accent;c.fillText(here.code,8,15);
+    c.fillStyle='#fff';c.fillText(here.name,42,15,158);
+    c.save();c.lineCap='butt';c.beginPath();
+    c.moveTo(10,146);c.lineTo(10+step,146);
+    for(const f of [0,.5,1]){const x=10+step*f;c.moveTo(x,f===.5?143:141);c.lineTo(x,148)}
+    c.strokeStyle=ink;c.lineWidth=4;c.stroke();
+    c.strokeStyle='#fff';c.lineWidth=1.7;c.stroke();
+    const sLabel=unit===1000?'1 km':unit+' m';
+    c.textAlign='center';c.font='bold 11px Bahnschrift, sans-serif';
+    c.lineWidth=3;c.strokeStyle=ink;c.strokeText(sLabel,10+step/2,137);
+    c.fillStyle='#fff';c.fillText(sLabel,10+step/2,137);
+    c.restore();
+    c.textAlign='center';c.font='bold 11px Bahnschrift, sans-serif';
+    c.lineWidth=3;c.strokeStyle=ink;c.strokeText('U',192,149);c.fillStyle='#fff';c.fillText('U',192,149);
+    c.save();c.translate(192,127);c.rotate(angle);
+    c.beginPath();c.moveTo(0,-8.5);c.lineTo(4,5.5);c.lineTo(0,2.5);c.lineTo(-4,5.5);c.closePath();
+    c.fillStyle=gold;c.fill();c.restore();
   };
-  return {root,update};
 }
 
 function terrainTile(scene:T.Scene,mobile:boolean,refresh:()=>void){
@@ -124,7 +184,7 @@ function terrainTile(scene:T.Scene,mobile:boolean,refresh:()=>void){
           #include <project_vertex>
           vec4 groundPoint=modelMatrix * instanceMatrix * vec4(transformed,1.);
           aerial.xy=(mapFrame*groundPoint).xy/3000.+.5;
-          aerial.z=smoothstep(42.,156.,cameraPosition.y-groundPoint.y);`);
+          aerial.z=smoothstep(12.,51.,cameraPosition.y-groundPoint.y);`);
       shader.fragmentShader='uniform sampler2D aerialTile; uniform vec3 tileTint; varying vec3 aerial;\n'+
         shader.fragmentShader.replace('#include <map_fragment>',`
           #include <map_fragment>
@@ -132,11 +192,14 @@ function terrainTile(scene:T.Scene,mobile:boolean,refresh:()=>void){
     };
     ground.needsUpdate=true;
   }
+  const horizon=new T.Mesh(new T.PlaneGeometry(12000,12000),new T.MeshLambertMaterial({color:0x838970}));
+  horizon.rotation.x=-Math.PI/2;scene.add(horizon);
   let terrain:Awaited<ReturnType<typeof loadTerrain>>|undefined;
   const origin=new T.Vector2(Infinity,Infinity);
   const detail=aerialMap(ctx,()=>{origin.x=Infinity;refresh()});
   void loadTerrain().then(data=>{terrain=data;origin.x=Infinity;refresh()}).catch(()=>{});
-  return (p:T.Vector2,shift:T.Vector2,y:number)=>{
+  let level:number|undefined;
+  return (p:T.Vector2,shift:T.Vector2,position:T.Vector3,y:number,snap:boolean)=>{
     if(origin.distanceToSquared(p)>250**2){
       origin.copy(p);
       ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#898c73';ctx.fillRect(0,0,size,size);
@@ -164,9 +227,14 @@ function terrainTile(scene:T.Scene,mobile:boolean,refresh:()=>void){
       texture.needsUpdate=true;
     }
     const local=worldAxes(origin.clone()).add(shift);
-    plane.position.set(local.x,y-14,local.y);
+    const height=terrainHeight(position.x,position.z);
+    if(level===undefined||snap)level=height??y-17;
+    if(height!==undefined)level+=T.MathUtils.clamp(height-level,-.35,.35);
+    plane.position.set(local.x,level,local.y);
+    horizon.position.copy(plane.position);horizon.position.y-=.1;
     plane.updateMatrix();
     mapFrame.copy(plane.matrix).invert();
+    return level;
   };
 }
 
@@ -174,7 +242,11 @@ export function explore({renderer,camera,scene,sun,hemi,line,train,place,showMan
   const app=document.querySelector<HTMLElement>('#experience')!;
   app.dataset.mode='world';
   const panel=document.createElement('div');panel.id='world-panel';
-  panel.innerHTML='<div><b>Freecam</b> <strong></strong><small></small></div><button>Peta · M</button><a href="/">Kembali</a>';
+  panel.innerHTML='<div><b>Freecam</b> <strong></strong><small class="world-status"></small><code class="world-coords"></code></div><button id="world-copy" title="Salin tautan & koordinat kamera">Salin Posisi</button><button id="world-map">Peta · M</button><button id="world-export" title="Ekspor area sekitar kamera untuk Blender">Ekspor GLB</button><a href="/">Kembali</a>';
+  const miniWrap=document.createElement('button');miniWrap.id='world-minimap-wrap';
+  miniWrap.type='button';miniWrap.title='Buka peta jaringan (M)';
+  const miniCanvas=document.createElement('canvas');miniCanvas.id='world-minimap';
+  miniWrap.append(miniCanvas);
   const help=document.createElement('div');help.id='world-help';
   const pad=document.createElement('div');pad.id='world-pad';
   for(const [code,label] of [['KeyA','←'],['KeyW','↑'],['KeyS','↓'],['KeyD','→'],['KeyQ','−'],['KeyE','+']]){
@@ -183,36 +255,76 @@ export function explore({renderer,camera,scene,sun,hemi,line,train,place,showMan
     btn.onlostpointercapture=()=>{keys.delete(code)};
     pad.append(btn);
   }
-  app.append(panel,help,pad,document.querySelector('.atlas-credit')!.cloneNode(true));
-  const label=panel.querySelector('strong')!,status=panel.querySelector('small')!;
+  app.append(panel,miniWrap,help,pad,document.querySelector('.atlas-credit')!.cloneNode(true));
+  const label=panel.querySelector('strong')!,status=panel.querySelector('.world-status')!;
+  const coordsEl=panel.querySelector<HTMLElement>('.world-coords')!;
+  const copyBtn=panel.querySelector<HTMLButtonElement>('#world-copy')!;
+  const drawMini=worldMinimap(miniCanvas);
   const keys=new Set<string>(),canvas=renderer.domElement;
   canvas.setAttribute('aria-label','Jelajah bebas jaringan Jaboden');
-  const film=stationFilm(renderer,camera,scene,sun,mobile),express=intercityFleet(scene);
+  const film=stationFilm(renderer,camera,scene,sun,mobile);
+  const fleet=trafficScene(scene,train,place);
+  train.visible=false;
   const lights=nightLighting(scene,mobile),gates=crossingScene(scene);
-  const roads=distantRails(),p=new T.Vector2(),shift=new T.Vector2();
-  scene.add(line.root,roads.root);
-  const fleet:T.Group[]=[train];
+  const p=new T.Vector2(),shift=new T.Vector2();
+  scene.add(line.root);
+  let focusLine=initial,stops=itinerary(initial);
   const ground=terrainTile(scene,mobile,()=>{dirty=true});
   const fog=scene.fog as T.FogExp2;
   let dirty=true,trackFocus=true,z=0,altitude=0,yaw=0,pitch=-.37,clock=time,lastFrame=-1,lastTraffic=false;
   function resize(){
     film.resize(innerWidth,innerHeight);
-    camera.near=.16;camera.far=1290;camera.fov=64;camera.aspect=innerWidth/innerHeight;
+    camera.near=.16;camera.far=5350;camera.fov=64;camera.aspect=innerWidth/innerHeight;
     camera.updateProjectionMatrix();dirty=true;
   }
+  function shareUrl(){
+    const params=new URLSearchParams({
+      line:typeof focusLine==='string'?focusLine:focusLine?'nambo':'bogor',
+      x:camera.position.x.toFixed(1),
+      y:camera.position.y.toFixed(1),
+      z:camera.position.z.toFixed(1),
+      zoom:camera.zoom.toFixed(4),
+      yaw:yaw.toFixed(5),
+      pitch:pitch.toFixed(5),
+      time:String(Math.floor(clock)),
+    });
+    return location.origin+location.pathname+'?'+params;
+  }
   function jump(id:LineChoice,i:number){
-    keys.clear();selectLine(id);trackFocus=true;
+    keys.clear();selectLine(id);focusLine=id;stops=itinerary(id);trackFocus=true;
     z=stops[i].z;
     const l=corridor(id);
     const forward=worldAxes(l.at(z+12).sub(l.at(z-12))).normalize();
     p.copy(l.at(z)).addScaledVector(new T.Vector2(forward.y,-forward.x).rotateAround(zero,-azimuth),25)
       .addScaledVector(forward.clone().rotateAround(zero,-azimuth),-62);
-    altitude=locationAt(z).y+32;
+    altitude=linePoint(focusLine,z).y+32;
     yaw=Math.atan2(-forward.x,-forward.y)-.39;pitch=-.41;camera.zoom=1;
+    if(stops[i].code==='B09'||stops[i].code==='C13'){
+      // Frame both decks from the same point regardless of the arrival line.
+      p.copy(sceneToMap(new T.Vector2(-72,132)));
+      altitude=25;yaw=Math.atan2(-79,206);pitch=-.113;
+    }
     const params=new URLSearchParams({line:typeof id==='string'?id:id?'nambo':'bogor',station:String(i),time:String(Math.floor(clock))});
     history.replaceState(null,'',location.pathname+'?'+params);
     panel.querySelector('a')!.href='/?'+params;
     resize();
+  }
+  const initialSearch=location.search;
+  function applyUrlCoords(search:string){
+    const q=new URLSearchParams(search);
+    const qx=Number(q.get('x')),qy=Number(q.get('y')),qz=Number(q.get('z'));
+    if(!q.has('y')||!Number.isFinite(qx)||!Number.isFinite(qy)||!Number.isFinite(qz)||!q.has('x')||!q.has('z'))return false;
+    keys.clear();trackFocus=false;
+    p.copy(sceneToMap(new T.Vector2(qx,qz)));
+    altitude=qy;
+    const zoom=Number(q.get('zoom'));
+    if(zoom>0)camera.zoom=T.MathUtils.clamp(zoom,.65,5);
+    const qYaw=Number(q.get('yaw')),qPitch=Number(q.get('pitch'));
+    if(q.has('yaw')&&Number.isFinite(qYaw))yaw=qYaw;
+    if(q.has('pitch')&&Number.isFinite(qPitch))pitch=T.MathUtils.clamp(qPitch,-1.56,1.56);
+    history.replaceState(null,'',location.pathname+search);
+    resize();
+    return true;
   }
   function nearestStop(){
     return stops.reduce((best,s,i)=>Math.abs(s.z-z)<Math.abs(stops[best].z-z)?i:best,0);
@@ -245,7 +357,44 @@ export function explore({renderer,camera,scene,sun,hemi,line,train,place,showMan
     atlas.open({canVisit:true,world:p,z,offset:0,yaw:yaw+azimuth,
       clock:clockLabel(clock),seconds:clock,here:stops[nearestStop()]});
   }
-  panel.querySelector('button')!.onclick=map;
+  panel.querySelector<HTMLButtonElement>('#world-map')!.onclick=map;
+  miniWrap.onclick=map;
+  let copyTimer=0;
+  const exportBtn=panel.querySelector<HTMLButtonElement>('#world-export')!;
+  exportBtn.onclick=async()=>{
+    exportBtn.disabled=true;
+    exportBtn.textContent='Mengekspor…';
+    keys.clear();
+    if(locked())document.exitPointerLock();
+    try{
+      const {downloadArea}=await import('./exportArea');
+      const near=stops[nearestStop()];
+      const center=trackFocus?linePoint(focusLine,near.z-52.5):camera.position.clone();
+      await downloadArea(scene,center,near.code,mobile?105:220);
+      exportBtn.textContent='GLB siap';
+    }catch(e){
+      console.error(e);
+      exportBtn.textContent=e instanceof RangeError?'Area kosong':'Ekspor gagal';
+    }finally{
+      window.setTimeout(()=>{exportBtn.disabled=false;exportBtn.textContent='Ekspor GLB'},1800);
+    }
+  };
+  copyBtn.onclick=async()=>{
+    const url=shareUrl();
+    const {deg,dir,pDeg}=headingInfo(yaw,pitch);
+    const near=stops[nearestStop()];
+    const text=`${near.name} (${lineName(focusLine)}) | XYZ (${camera.position.x.toFixed(1)}, ${camera.position.y.toFixed(1)}, ${camera.position.z.toFixed(1)}) | CH ${Math.round(z)} m | Hadap ${dir} ${deg}° (pitch ${pDeg}°) | ${url}`;
+    history.replaceState(null,'',new URL(url).pathname+new URL(url).search);
+    try{
+      await navigator.clipboard.writeText(text);
+      copyBtn.textContent='Tersalin!';
+    }catch{
+      // The address bar still contains a usable position on HTTP / denied permission.
+      copyBtn.textContent='Salin URL di alamat';
+    }
+    clearTimeout(copyTimer);
+    copyTimer=window.setTimeout(()=>{copyBtn.textContent='Salin Posisi'},1600);
+  };
   function look(dx:number,dy:number){
     const scale=.00225/camera.zoom;
     yaw-=dx*scale;
@@ -286,42 +435,37 @@ export function explore({renderer,camera,scene,sun,hemi,line,train,place,showMan
       if(locked())document.exitPointerLock();
       return;
     }
-    if(e.code==='Home')jump(currentLine(),nearestStop());
+    if(e.code==='Home')jump(focusLine,nearestStop());
     keys.add(e.code);
   });
   window.addEventListener('keyup',e=>keys.delete(e.code));
   function draw(){
-    const nearby=trackFocus?{id:currentLine(),z}:closest(p,currentLine(),z);z=nearby.z;
-    selectLine(nearby.id);
-    const rail=locationAt(z);
-    const anchor=worldAxes(corridor(nearby.id).at(z));
-    shift.set(rail.x-anchor.x,rail.z-anchor.y);
+    const nearby=trackFocus?{id:focusLine,z}:closest(p,focusLine,z);z=nearby.z;
+    focusLine=nearby.id;stops=itinerary(focusLine);
+    const rail=linePoint(focusLine,z);
+    shift.copy(mapToScene(new T.Vector2()));
     const local=worldAxes(p.clone()).add(shift);
-    altitude=T.MathUtils.clamp(altitude,rail.y-5,rail.y+660);
+    altitude=T.MathUtils.clamp(altitude,-34,900);
     camera.position.set(local.x,altitude,local.y);
     camera.rotation.set(pitch,yaw,0,'YXZ');
-    roads.root.position.set(shift.x,0,shift.y);
-    roads.update(nearby.id,z,p);
-    ground(p,shift,rail.y);
-    fog.density=T.MathUtils.lerp(.0044,.00083,T.MathUtils.smoothstep(altitude-rail.y,14,235));
+    const floor=ground(p,shift,camera.position,rail.y,trackFocus);
+    altitude=camera.position.y=Math.max(floor+.5,altitude);
+    fog.density=T.MathUtils.lerp(.00225,.00031,T.MathUtils.smoothstep(altitude-rail.y,14,235));
     updateDaylight(clock,scene,sun,hemi);lightWindows(sunDir.y);
     sun.target.position.copy(rail);
     sun.position.copy(sunDir).setY(Math.abs(sunDir.y)).multiplyScalar(130).add(rail);
     renderer.shadowMap.needsUpdate=true;
-    showManggarai(z);line.update(z);
-    const traffic=approaching(clock,0,z,NaN);
-    lastTraffic=traffic.length>0;
-    express(traffic);
-    for(const t of fleet)t.visible=false;
-    let n=0;
-    for(const t of traffic)if(!t.stock){
-      if(!fleet[n]){fleet[n]=train.clone();scene.add(fleet[n])}
-      const car=fleet[n++];car.visible=true;serviceBoard(car,t.end);place(t.front,car,0,t.dir);
-    }
-    gates(z,clock,Infinity,1,traffic);
-    lights(sunDir.y,undefined,z,z-600);
-    label.textContent=stops[nearestStop()].name;
-    status.textContent=lineName()+'   ·   '+Math.round(altitude-rail.y)+' m   ·   '+clockLabel(clock)+' WIB';
+    showManggarai(camera.position);line.update(z,camera.position,Math.min(5350,2.55/fog.density));
+    const traffic=fleet.sample(clock);
+    lastTraffic=fleet.update(camera.position,traffic,undefined,2.55/fog.density);
+    gates(camera.position,clock,traffic);
+    withAlignment(focusLine,()=>lights(sunDir.y,undefined,z,z-600));
+    const near=stops[nearestStop()];
+    const {deg,dir,pDeg}=headingInfo(yaw,pitch);
+    label.textContent=near.name;
+    status.textContent=lineName(focusLine)+'   ·   '+Math.round(altitude-rail.y)+' m di atas rel   ·   '+clockLabel(clock)+' WIB';
+    coordsEl.textContent=`X ${camera.position.x.toFixed(1)}  Y ${camera.position.y.toFixed(1)}  Z ${camera.position.z.toFixed(1)}  ·  CH ${Math.round(z)} m  ·  Hadap ${dir} ${deg}°  (Pitch ${pDeg >= 0 ? '+' : ''}${pDeg}°)`;
+    drawMini(p,yaw,altitude-rail.y,focusLine,near,clock);
     film.draw(0,false,z,0);
     dirty=false;
   }
@@ -343,5 +487,5 @@ export function explore({renderer,camera,scene,sun,hemi,line,train,place,showMan
     }
     requestAnimationFrame(step);
   }
-  jump(initial,index);draw();requestAnimationFrame(step);
+  jump(initial,index);applyUrlCoords(initialSearch);draw();requestAnimationFrame(step);
 }

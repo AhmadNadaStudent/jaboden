@@ -1,7 +1,8 @@
 import * as T from 'three';
-import {switchSites} from './layout';
+import {occupiedByOther} from './clearance';
+import {jatiRoutes,jatiCrossing,jatiFork,switchSites} from './layout';
 import { Model, paint } from './model';
-import { westBridge,openCountry,cikarangReach,dukuhOrigin,depotSites,isRegional,isLoop,isNambo, trainX, span, southJoin, stops, gambir } from './line';
+import { currentLine, westBridge,openCountry,cikarangReach,dukuhOrigin,depotSites,isRegional,isLoop,isNambo, trainX, span, southJoin, stops, gambir } from './line';
 import {byCrossing} from './crossings';
 import {loopSection,doubleTrack,parallelX,ease,inFork,branchStart} from './layout';
 import type { Environment } from './surfaces';
@@ -50,6 +51,29 @@ function strip(m:Model, mat:T.Material, ax:number, bx:number, a:number, b:number
   m.box(mat,[(ax+bx)/2,y,(a+b)/2],[w,h,Math.hypot(b-a,bx-ax)+.008],shadow,[0,tilt,0]);
 }
 
+// Turnout roads share longer bearers. Stacking an independent set of
+// sleepers under each blade caused flicker and gaps at the crossings.
+function jatiBearers(m:Model,z:number,d:number){
+  const s=loopSection(z);
+  const xs=[...s.runningRight,trainX,s.other,...s.runningLeft];
+  if(d>=jatiCrossing[0]&&d<=jatiCrossing[1]){
+    const r=jatiRoutes(d);
+    xs.push(r.inbound,r.outbound,r.expressIn,r.expressOut);
+  }
+  xs.sort((a,b)=>a-b);
+  let start=xs[0],lastPad=-Infinity;
+  for(let i=0;i<xs.length;i++){
+    const x=xs[i];
+    if(i===xs.length-1||xs[i+1]-x>2.2){
+      m.box(sleeper,[(x+start)/2,-.799,z],[x-start+2,.13,.25],2);
+      start=xs[i+1];
+    }
+    if(x-lastPad<.32)continue;
+    for(const side of [-1,1])m.box(pad,[x+side*.535,-.724,z],[.274,.032,.197],2);
+    lastPad=x;
+  }
+}
+
 export function track(m:Model,x:number,from:number,to:number,alignment?:(z:number)=>number, spur=false,electrified=true) {
   const distant=x < 0 || spur;
   const pos=alignment??((v:number)=>centre(x,v));
@@ -70,6 +94,10 @@ export function track(m:Model,x:number,from:number,to:number,alignment?:(z:numbe
   // Global sleeper spacing avoids a pair of ties or a missing sleeper at a join.
   for(let i=Math.ceil(from/.63);i<to/.63;i++){
     const z=i*.63, dx=pos(z);
+    if(isLoop&&z>stops[11].z+73&&z<=jatiFork){
+      if(!alignment&&x===trainX)jatiBearers(m,z,z-stops[11].z);
+      continue;
+    }
     const angle=Math.atan(pos(z+.5)-pos(z-.5));
     m.box(sleeper,[dx,spur?-.803:-.799,z],[2,.13,.25],2,[0,angle,0]);
     if(!distant) for(const s of [-1,1]){
@@ -101,7 +129,7 @@ export function limitsAt(z:number,branch=isNambo) {
   for(const s of stops){
     const d=z-s.z;
     if(s===stops[7]||d< -482||d>642)continue;
-    if(s===stops[0])widen(-2.24,99,d,-196,496,128);
+    if(s===stops[0])widen(-2.24,82,d,-196,245,95);
     else if(s===stops[12])widen(-10.55,21.24,d,-285,187,58);
     else if(s===stops[18])widen(-2.21,25.64,d,-310,217,82);
     else if(s===stops[19])widen(1.9,29.81,d,-343,231,80);
@@ -138,17 +166,24 @@ export function viaduct(m:Model,from:number,to:number,inside:boolean,ground=fals
     const site=isLoop?cikarangReach(z+1.5):null;
     const span=westBridge(z+1.5),fields=openCountry(z+1.5);
     const river=span||site&&Math.abs(z+1.5-site.river)<29;
-    if(wide<32)m.box(slab,[(x0+x1+x2+x3)/4,river?-1.43:-2.25,(a+b)/2],[wide+.36,river?.71:2.35,b-a+.002],2);
+    if(!ground&&wide<32)m.box(slab,[(x0+x1+x2+x3)/4,river?-1.43:-2.25,(a+b)/2],[wide+.36,river?.71:2.35,b-a+.002],2);
+    else if(river&&wide<32)m.box(slab,[(x0+x1+x2+x3)/4,-1.43,(a+b)/2],[wide+.36,.71,b-a+.002],2);
     else {
-      // The terminal apron spans several sidings. Keep the gravel below
-      // the individual track beds and overlap slices on the outside curve.
+      // At-grade formations and wide terminal aprons use continuous ballast
+      // below the individual track beds so no grey concrete cuts through gravel.
       m.box(ballast,[(x0+x1+x2+x3)/4,-1.57,(a+b)/2],[wide+.24,1.10,b-a+.74],2);
     }
     if(inside||byCrossing(z+1.5,5.3))continue;
     for(const [ax,bx] of [[x0,x1],[x2,x3]]){
       // Leave the inside of the Y free of fences on both approaches.
+      if(occupiedByOther(currentLine(),z+1.5,(ax+bx)/2,.75,2.2,-1.6,ground?1.3:.95))continue;
+      // Leave parapet open where the Manggarai express & airport leads merge into Bogor viaduct.
+      if(!isRegional&&((ax===x2&&z>=-1170&&z<=-740)||(ax===x0&&z>=740&&z<=1170)))continue;
       if(isLoop&&depotSites.some(site=>Math.abs(site.z-z)<384&&(site.side<0?ax===x0:ax===x2)))continue;
       if(inFork(z)&&(branch?ax===x0:ax===x2))continue;
+      if(isLoop&&ax===x2&&[16,17].some(i=>z<stops[i].z-165&&z>stops[i].z-570))continue;
+      if(isRegional&&!isLoop&&z<stops[0].z+371)continue;
+      if(!isRegional&&z>stops[0].z+55&&z<stops[0].z+580&&ax===x2)continue;
       // Keep the street fence out of the enclosed platform and the Karet walkway.
       if(isLoop){
         const d=z+1.5-dukuhOrigin;

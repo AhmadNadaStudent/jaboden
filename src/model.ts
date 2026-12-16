@@ -10,6 +10,19 @@ export function random(seed: number) {
   };
 }
 
+// Canvas signs are created while a district is baked. Only the owning
+// district releases them. Shared shader maps and unit geometry stay alive.
+const owned=new WeakMap<T.Group,Set<T.Texture>>();
+let baking:Set<T.Texture>|undefined;
+export function bakeBlock(build:()=>T.Group){
+  const outer=baking;
+  baking=new Set();
+  try{
+    const node=build();
+    if(baking.size)owned.set(node,baking);
+    return node;
+  }finally{baking=outer}
+}
 export function canvasTexture(width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -18,6 +31,7 @@ export function canvasTexture(width: number, height: number, draw: (ctx: CanvasR
   if (!context) throw new Error('Canvas 2D tidak tersedia.');
   draw(context);
   const texture = new T.CanvasTexture(canvas);
+  baking?.add(texture);
   texture.colorSpace = T.SRGBColorSpace;
   texture.anisotropy = 4;
   return texture;
@@ -29,6 +43,8 @@ export const paint = (color: T.ColorRepresentation, roughness = .86, metalness =
 // Immutable unit primitives are shared across all streamed chunks.
 const geometry=new T.BoxGeometry(),cylinder=new T.CylinderGeometry(.5,.5,1,20),panel=new T.PlaneGeometry();
 export function releaseInstances(group:T.Group){
+  owned.get(group)?.forEach(map=>map.dispose());
+  owned.delete(group);
   group.traverse(object=>{if(object instanceof T.InstancedMesh)object.dispose()});
 }
 

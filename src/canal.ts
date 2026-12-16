@@ -1,6 +1,7 @@
+import {canalBanks,groundBlocked,occupiedByOther,reserved} from './clearance';
 import * as T from 'three';
 import {canvasTexture,Model,paint,random} from './model';
-import {dukuhOrigin} from './line';
+import {dukuhOrigin,loopStops} from './line';
 import {foliage} from './details';
 
 const banks=paint(0x857f70),asphalt=paint(0x47484a),lime=paint(0xe2e1d3);
@@ -52,6 +53,13 @@ export function lightCanal(elevation:number){
 }
 
 function tower(m:Model,x:number,z:number,w:number,d:number,h:number,style:number){
+  // Shift the entire tower behind the second row if the elevated
+  // approach occupies its frontage. Never clip individual floors.
+  if(reserved('cikarang',z,x,w/2+3.5,d/2+3.5)){
+    if(x>0||x< -110)return;
+    x=-170;
+    if(reserved('cikarang',z,x,w/2+3.5,d/2+3.5))return;
+  }
   const face=facades[style],edge=style===2?banks:lime;
   const layers=Math.ceil(h/56),step=h/layers;
   for(let i=0;i<layers;i++){
@@ -66,12 +74,14 @@ function tower(m:Model,x:number,z:number,w:number,d:number,h:number,style:number
   }
 }
 function tree(m:Model,x:number,z:number,r:()=>number){
+  if(reserved('cikarang',z,x,2.4,4.6,false))return;
   const y=2.7+r()*5;
   m.box(bronze,[x,y/2-1,z],[.32,y+2,.29],2);
   for(let i=0;i<5;i++)m.plane(foliage[i%3],[x+r()-.5,y+r(),z+r()],[6.1+r(),5.4+r()],[i*.275,i*1.74,.05]);
 }
 
 function car(m:Model,x:number,y:number,z:number,i:number){
+  if(reserved('cikarang',z,x,1,2.2,false))return;
   const body=[lime,steel,busBlue,banks][i%4];
   m.box(body,[x,y+.57,z],[1.84,.78,4.25],2);
   m.box(steel,[x,y+1.14,z],[1.706,.78,2.71],2);
@@ -86,29 +96,43 @@ function car(m:Model,x:number,y:number,z:number,i:number){
 // The road and the maintenance bank move outboard with the track boundary.
 export function canalReach(m:Model,z:number,left:number,right:number,crossing:boolean){
   const u=z-dukuhOrigin,r=random(z*1367),core=u>-350&&u<924;
-  const edge=Math.max(23,right+3)+Math.min(10,Math.max(0,-u-95)*.086);
-  const width=37+3*Math.sin(u/126),far=edge+width;
+  const {edge,width,far,street}=canalBanks(z,left,right);
   const terminal=u>218&&u<996;
-  const street=Math.min(terminal?-11.7:-8,left-5.55);
+  const atTanahAbang=Math.abs(z-loopStops[16].z+52.5)<215;
   m.box(water,[edge+width/2,-2.38,z],[width+1,.14,10],2);
-  m.box(banks,[(edge+left-2)/2,-1.97,z],[edge-left+4,1.4,9.9],2);
-  m.box(banks,[street,-1.88,z],[16,1.15,9.95],2);
-  m.box(asphalt,[street,-1.215,z],[8,.143,9.64],2);
-  m.box(lime,[street,-1.125,z],[.116,.015,3.32],2);
-  m.box(asphalt,[far+6,-1.47,z],[12,.55,10.41],2);
-  m.box(lime,[far+6,-1.175,z],[.13,.05,4.14],2);
+  if(!groundBlocked('cikarang',z,(edge+left-2)/2,(edge-left+4)/2,5.1,-1.27,false))
+    m.box(banks,[(edge+left-2)/2,-1.97,z],[edge-left+4,1.4,9.9],2);
+  if(!groundBlocked('cikarang',z,street,8.2,5.1,-1.3,false)){
+    m.box(banks,[street,-1.88,z],[16,1.15,9.95],2);
+    m.box(asphalt,[street,-1.215,z],[8,.143,9.64],2);
+    m.box(lime,[street,-1.125,z],[.116,.015,3.32],2);
+  }
+  if(!groundBlocked('cikarang',z,far+6,6.4,5.4,-1.18,false)){
+    m.box(asphalt,[far+6,-1.47,z],[12,.55,10.41],2);
+    m.box(lime,[far+6,-1.175,z],[.13,.05,4.14],2);
+  }
   for(const x of [edge,far]){
     for(const d of [-3,0,3]){
+      if(occupiedByOther('cikarang',z+d,x,1.5,2.0,-2.3,1.2))continue;
       m.box(banks,[x,-1.647,z+d],[1.19,2.17,3.18],2);
       m.box(lime,[x,-.574,z+d],[1.33,.16,3.17],2);
       m.box(steel,[x,-.034,z+d],[.087,1.05,.086],2);
       for(const y of [.45,-.14])m.box(steel,[x,y,z+d],[.08,.063,3.14],2);
     }
   }
-  m.box(leaf,[far+90,-2.68,z],[158,2.5,12.88],2);
-  m.box(leaf,[street-87,-2.71,z],[160,2.6,12.57],2);
+  for(let k=0;k<8;k++){
+    const gx=far+11+k*20;
+    if(!groundBlocked('cikarang',z,gx,10.2,6.6,-1.4,false))
+      m.box(leaf,[gx,-2.68,z],[20.4,2.5,12.88],2);
+  }
+  for(let k=0;k<8;k++){
+    const gx=street-17-k*20;
+    if(!groundBlocked('cikarang',z,gx,10.2,6.5,-1.4,false))
+      m.box(leaf,[gx,-2.71,z],[20.4,2.6,12.57],2);
+  }
   if(z%27===0){
     for(const x of [street-3.88,far+1.2]){
+      if(reserved('cikarang',z,x+.77,1.34,.3,false))continue;
       m.box(steel,[x,2.47,z],[.138,7.49,.14],2);
       m.beam(steel,[x,6.13,z],[x+1.58,6.56,z],.115,.113,2);
       m.box(lamp,[x+1.59,6.522,z],[.85,.127,.26],2);
@@ -118,18 +142,24 @@ export function canalReach(m:Model,z:number,left:number,right:number,crossing:bo
     if(r()<.55)car(m,street+(r()<.5?-2:2),-1.14,z,Math.floor(r()*4));
     if(r()<.34)car(m,far+3,-1.179,z,Math.floor(r()*4));
     if(r()<.8&&Math.abs(u-166)>25)tree(m,far+12,z,r);
-    if(!terminal&&r()<.53&&Math.abs(u-166)>25&&Math.abs(u+151)>8&&Math.abs(u-96)>34)tree(m,street+4.6,z,r);
-    if(!core&&r()<.59)tree(m,edge-2,z,r);
-    if(edge-right>7&&!terminal&&Math.abs(u-166)>28){
+    if(!terminal&&!atTanahAbang&&r()<.53&&Math.abs(u-166)>25&&Math.abs(u+151)>8&&Math.abs(u-96)>34)tree(m,street+4.6,z,r);
+    if(!core&&!atTanahAbang&&r()<.59)tree(m,edge-2,z,r);
+    if(edge-right>7&&!terminal&&!atTanahAbang&&Math.abs(u-166)>28){
       // Drain, sloping turf and canal-side cycle / maintenance path.
       const width=edge-right-4.7;
-      m.box(leaf,[right+width*.5,-1.24,z],[width+.1,.27,9.74],2);
-      m.box(asphalt,[edge-3.21,-1.236,z],[2.85,.22,9.62],2);
-      m.box(lime,[edge-3.21,-1.11,z],[.124,.019,3.51],2);
+      if(!groundBlocked('cikarang',z,right+width*.5,width*.5+.2,5.1,-1.1,false)){
+        m.box(leaf,[right+width*.5,-1.24,z],[width+.1,.27,9.74],2);
+      }
+      if(!groundBlocked('cikarang',z,edge-3.21,1.6,5.1,-1.1,false)){
+        m.box(asphalt,[edge-3.21,-1.236,z],[2.85,.22,9.62],2);
+        m.box(lime,[edge-3.21,-1.11,z],[.124,.019,3.51],2);
+      }
       if(r()<.64)tree(m,right+width*.48,z,r);
-      for(let j=0;j<4;j++)m.plane(foliage[j%3],[right+1.5,-.1+r()*.48,z+j*2.24-3.56],[3.9,2.5],[.1,j*1.87,.04]);
+      if(!occupiedByOther('cikarang',z,right+1.5,1.8,4.8,-1.5,2.5)){
+        for(let j=0;j<4;j++)m.plane(foliage[j%3],[right+1.5,-.1+r()*.48,z+j*2.24-3.56],[3.9,2.5],[.1,j*1.87,.04]);
+      }
     }
-    if(z%18===0&&Math.abs(u-166)>30&&Math.abs(u-80)>23){
+    if(z%18===0&&!atTanahAbang&&Math.abs(u-166)>30&&Math.abs(u-80)>23&&!reserved('cikarang',z,street-13.6,9.7,9.15,false)){
       // Mixed-use street, shop awnings and recessed ribbon windows.
       const floors=core?3+Math.floor(4*r()):1+Math.floor(3*r());
       const x=street-14.8,h=3.33*floors;
@@ -158,7 +188,7 @@ export function canalReach(m:Model,z:number,left:number,right:number,crossing:bo
     // the long masonry bank without encroaching on the boarding edge.
     if(z%18===0)tree(m,far+21+r()*3,z,r);
     for(let i=0;i<4;i++)m.plane(foliage[i%3],[far+14+r()*2,.55+r(),z-4+2.4*i],[6.43,4.8],[.11,i*1.59,.04]);
-    if(z%36===0){
+    if(z%36===0&&!reserved('cikarang',z,far+33,9.2,14.25)){
       const x=far+33,h=5+r()*12;
       m.box(banks,[x,h/2-1.5,z],[16,h,27.46],2);
       m.box(lime,[x,h-1.45,z],[18,.48,28.25],2);

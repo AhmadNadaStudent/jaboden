@@ -177,7 +177,7 @@ export function routeMap(canvas:HTMLCanvasElement){
       if(traffic.some(n=>('id' in n)&&(n.id===t.id||'KA '+n.id===t.id)))continue;
       const [x,y]=screen(t.p.x,t.p.y);
       if(x<0||y<18||x>198||y>148||Math.hypot(x-ox,y-oy)<13)continue;
-      dot(x,y,3.4,t.stock?'#ff975d':'#63f4ff',ink);
+      dot(x,y,3.4,t.airport?'#f3df68':t.stock?'#ff975d':'#63f4ff',ink);
     }
     for(const train of traffic){
       const [x,y]=project(train.front);

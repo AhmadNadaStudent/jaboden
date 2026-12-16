@@ -1,8 +1,9 @@
+import {occupiedByOther} from './clearance';
 import * as T from 'three';
 import { Model, paint } from './model';
 import { trainPose, pose } from './geometry';
 import { limitsAt } from './track';
-import { stops, gambir, trainX, southJoin } from './line';
+import { currentLine, stops, gambir, trainX, southJoin } from './line';
 import { platformSide, parallelX } from './layout';
 import { carLights } from './series205';
 import type { Driving } from './driving';
@@ -20,6 +21,7 @@ function anchor(world:number) {
 export function waysideLamp(m:Model,z:number,world:number){
   if([gambir,...stops].some(s=>world>s.z-172&&world<s.z+68))return;
   const {x,side}=anchor(world),tip=x-side*.63;
+  if(occupiedByOther(currentLine(),world,x,.7,.5,-1,4.8))return;
   m.cylinder(housing,[x,1.74,z],.094,5.5,undefined,0);
   m.beam(housing,[x,4.45,z],[tip,4.72,z],.067,.076,0);
   m.box(housing,[tip,4.714,z],[.83,.109,.33],0);

@@ -87,9 +87,9 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
   };
   function info(){
     if(chosen){
-      el('tag').textContent=chosen.id+'  ·  '+(chosen.stock??'KRL');
+      el('tag').textContent=chosen.id+'  ·  '+(chosen.airport?'KA Bandara':chosen.stock??'KRL');
       el('name').textContent=chosen.end;
-      el('detail').textContent='Simulasi  ·  '+lineName(chosen.line)+'  ·  '+Math.round(chosen.speed*3.6)+' km/jam';
+      el('detail').textContent='Simulasi  ·  '+(chosen.airport?'Lin Soekarno-Hatta':lineName(chosen.line))+'  ·  '+Math.round(chosen.speed*3.6)+' km/jam';
       return;
     }
     if(enabled()&&!selected){
@@ -189,7 +189,7 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
         const r=train===chosen?10:scale<.02?4.7:7;
         c.beginPath();c.moveTo(0,-r);c.lineTo(.78*r,r*.74);c.lineTo(0,r*.43);c.lineTo(-.78*r,r*.74);c.closePath();
         c.lineJoin='round';c.strokeStyle=train===chosen?'#ffffff':'#041627';c.lineWidth=3;c.stroke();
-        c.fillStyle=train.stock?'#ff975d':'#63f4ff';c.fill();c.restore();
+        c.fillStyle=train.airport?'#f3df68':train.stock?'#ff975d':'#63f4ff';c.fill();c.restore();
         blocks.push({x:x-r,y:y-r,w:r*2,h:r*2});
       }
     }

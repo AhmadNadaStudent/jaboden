@@ -30,11 +30,11 @@ export class Driving {
   private checkpoint=0;
   private dwellTime=0;
   doorSide:number;
-  constructor(readonly origin=manggarai,readonly end=origin+1,readonly startTime=17*3600) {
+  constructor(readonly origin=manggarai,readonly end=origin+1,readonly startTime=17*3600,departure=startTime) {
     if(!stops[origin] || !stops[end] || end===origin) throw new Error('Rute tidak tersedia');
     this.direction=Math.sign(end-origin);
     if(passes(stops[origin],this.direction)||passes(stops[end],this.direction))throw new Error(isPriuk?'JIS hanya dilayani ke arah Jakarta Kota':'Pasar Senen hanya dilayani ke arah Kemayoran');
-    this.service=departures(origin,end).find(t=>t.time===startTime)?.id??'';
+    this.service=departures(origin,end).find(t=>t.time===departure)?.id??'';
     this.previous=origin;
     this.next=this.following(origin);
     this.doorSide=platformSide(this.target,this.direction);

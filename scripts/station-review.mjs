@@ -21,7 +21,7 @@ try{
         selectLine(branch);
         visit=from=index;
         to=index===stops.length-1||passes(stops[index],1)?0:stops.length-1;
-        startTime=hour*3600;
+        worldClock=startTime=hour*3600;
         stationLabel();goToSpawn();draw();
         const stop=stops[visit],z=stop.z;
         const view=(x,y,d)=>camera.position.clone().set(x-trainX,y,0).applyMatrix4(pose(z+d));
@@ -29,11 +29,11 @@ try{
         renderer.shadowMap.needsUpdate=true;
         if(args){
           const focus=z+args[2];
-          line.update(focus);
           if(Math.abs(args[2])>270) train.visible=false;
-          showManggarai(focus);
           camera.fov=args[6]||60;camera.updateProjectionMatrix();
           camera.position.copy(view(...args));
+          line.update(focus,camera.position);
+          showManggarai(camera.position);
           camera.lookAt(view(...args.slice(3)));
           sun.target.position.copy(view(6,0,args[2]));
           sun.position.copy(sunDir).setY(Math.abs(sunDir.y)).multiplyScalar(130).add(sun.target.position);

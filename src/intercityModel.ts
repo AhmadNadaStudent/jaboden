@@ -211,7 +211,7 @@ function consist(stock:Stock,count:number){
 
 export function intercityFleet(scene:T.Scene){
   const pool=new Map<Stock,T.Group[]>();
-  return (trains:Service[])=>{
+  return <S extends Service>(trains:S[],point?:(t:S,z:number,v:T.Vector3)=>T.Vector3)=>{
     for(const groups of pool.values())for(const model of groups)model.visible=false;
     for(const t of trains){
       if(!t.stock||!t.length)continue;
@@ -226,7 +226,8 @@ export function intercityFleet(scene:T.Scene){
       model.children.forEach((part,i)=>{
         const z=t.front-t.dir*(i?locoLength+(i-.5)*coachPitch:locoLength/2);
         const half=t.dir*(i?7:4.335);
-        bogie(z+half,t.dir,front);bogie(z-half,t.dir,rear);
+        if(point){point(t,z+half,front);point(t,z-half,rear)}
+        else {bogie(z+half,t.dir,front);bogie(z-half,t.dir,rear)}
         part.matrix.lookAt(front,rear,up).setPosition(front.lerp(rear,.5));
         part.matrixWorldNeedsUpdate=true;
       });

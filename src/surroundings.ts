@@ -1,3 +1,4 @@
+import {occupied} from './clearance';
 import * as T from 'three';
 import { Model, paint } from './model';
 
@@ -27,6 +28,7 @@ export function addNeighborhood(model: Model, roll: Roll) {
         const width = 4 + roll() * 4;
         const depth = 5.9 + roll() * 3;
         const height = 3.25 + roll() * 5.9;
+        if(occupied(x,z,width/2+.55,depth/2+.45))continue;
         const top = -10.17 + height;
         model.box(pick(walls), [x, top - height / 2, z], [width, height, depth], 0);
         const roof = pick(roofs);
@@ -60,6 +62,7 @@ export function addNeighborhood(model: Model, roll: Roll) {
     const width = 8 + roll() * 18;
     const height = 10 + Math.pow(roll(), 2.4) * 63;
     const depth = 8 + roll() * 14;
+    if(occupied(x,z,width/2+.25,depth/2+.25))continue;
     const body = pick(towers);
     model.box(body, [x, -10 + height / 2, z], [width, height, depth], 0);
     model.box(body, [x - width * .12, height - 9, z], [width * .65, 3.9, depth * .77], 0);

@@ -1,10 +1,10 @@
 import measuredSwitches from './switches.json';
-import {loopStart,west,westStops,isRegional,isPriuk,priukStops,isLoop,loopStops,onLineChange,isNambo, stops, gambir, trainX, type Stop} from './line';
+import {loopStart,west,westStops,isRegional,isPriuk,priukStops,isLoop,loopStops,onLayoutChange,isNambo, stops, gambir, trainX, type Stop} from './line';
 
 export const doubleTrack = trainX+4.25;
 export const islandPitch = 8.7;
 export const yards=[stops[0],gambir,stops[12],stops[18],stops[19],stops[20],stops[23]];
-onLineChange(()=>{if(!isRegional)yards[yards.length-1]=stops[23]});
+onLayoutChange(()=>{if(!isRegional)yards[yards.length-1]=stops[23]});
 // Cross-sections are ordered from the driver's right towards the left.
 // The outbound rail stays on the map alignment. Other tracks fan out.
 export function layout(stop:Stop){
@@ -59,8 +59,13 @@ function pairs(){return isNambo?[
   [stops[22].z-315,stops[22].z+207],
 ]:[[-Infinity,Infinity]]}
 export let pairedRanges=pairs();
-onLineChange(()=>{pairedRanges=pairs()});
+onLayoutChange(()=>{pairedRanges=pairs()});
+export const mirrorZ=(z:number)=>loopStops[0].z+loopStops[37].z-105-z;
+export const returnJoin=loopStops[26].z-155;
 export function parallelX(z:number){
+  // The return service follows the same physical platform tapers in
+  // reverse. Rebuilding the asymmetric entry/exit eases shifts the axles.
+  if(isLoop&&z>=returnJoin)return loopSection(mirrorZ(z),'cikarang').other;
   if(west==='tangerang'&&z<stops[0].z+205){
     // Both Tangerang directions share platform track 5 at Duri.
     return trainX+(loopSection(z).other-trainX)*ease(z-stops[0].z,76,205);
@@ -117,19 +122,19 @@ function section(count:number,pair:number,islands:number[],edges=''):Profile{
 const side=section(2,0,[],'rl'),island=section(2,0,[0]);
 const hub=section(8,2,[0,2,4,6]),ddt=section(4,2,[2]);
 const profiles:Record<string,Profile>={
-  R01:section(6,1,[0,2,4],'l'),R02:side,R03:section(3,0,[1],'rl'),
+  R01:section(6,0,[0,2,4],'l'),R02:side,R03:section(3,0,[1],'rl'),
   R04:side,R05:side,R06:section(3,0,[1],'rl'),R07:side,R08:section(4,1,[0,2],'r'),
   R09:side,R10:side,R11:side,R12:section(4,1,[0,2],'r'),R13:side,
   R14:section(3,1,[0],'l'),R15:section(2,0,[0],'l'),R16:section(4,1,[0,2],'r'),R17:side,
   R18:section(3,0,[1],'r'),R19:section(3,0,[0,1]),R20:section(9,2,[0,2,4,6]),
-  T01:section(5,0,[0,2],'l'),T02:side,T03:side,T04:side,T05:side,T06:section(3,0,[1],'r'),
+  T01:section(5,0,[1,3],'r'),T02:side,T03:side,T04:side,T05:side,T06:section(3,0,[1],'r'),
   T07:side,T08:side,T09:section(4,2,[1],'rl'),T10:side,T11:section(4,0,[1],'rl'),
   TP01:section(11,3,[0,2,4,6,8],'l'),TP02:side,TP03:side,
   TP04:section(2,0,[],'l'),TP05:section(8,5,[0,2,4,6]),
   C26:hub,C25:side,C24:island,C23:section(4,1,[0,2]),C22:island,C21:section(8,4,[0,2,4,6]),
   C20:ddt,C19:section(6,3,[2,4]),C18:ddt,C17:ddt,C16:ddt,C15:hub,
   C14:island,C13:section(8,2,[1,3,5]),C12:side,C11:side,C10:section(6,2,[0,2,4],'r'),
-  C09:section(5,2,[0,2],'l'),C08:section(3,1,[1],'r'),C07:section(6,2,[1,3]),
+  C09:section(5,2,[0,2],'l'),C08:section(3,1,[1],'r'),C07:section(3,1,[0],'l'),
   C06:section(4,1,[1],'r'),C05:section(4,1,[0,2],'rl'),C04:section(6,2,[1,3],'rl'),
   C03:side,C02:side,C01:side,
 };
@@ -163,19 +168,57 @@ export const westSwitches={rangkas:shifted(measuredSwitches.rangkas),tangerang:s
 export const priukSwitches=shifted(measuredSwitches.priuk);
 export const loopSwitches=shifted(measuredSwitches.cikarang);
 export const switchSites=()=>west?westSwitches[west]:isPriuk?priukSwitches:isLoop?loopSwitches:isNambo?branchPoints:mainPoints;
-export function loopSection(z:number){
-  const station=(west?westYards[west]:isPriuk?priukYards:loopYards).find(s=>z>=s.stop.z-389&&z<=s.stop.z+280);
+const sectionSource=()=>west??(isPriuk?'priuk':'cikarang');
+// One west throat serves both arms of the Cikarang loop. The two north
+// roads continue to Pondok Jati, the south pair climbs towards Matraman.
+// The two arms use independent track frames beyond this turnout.
+export const jatiFork=loopStops[11].z+262;
+export const jatiCrossing=[83,219] as const;
+const jatiNorth=trainX-4.25;
+export function jatiRoutes(d:number){
+  const south=doubleTrack+(islandPitch-4.25)*(1-ease(d,74,273));
+  const outer=jatiNorth-islandPitch+(islandPitch-4.25)*ease(d,75,184);
+  const t=ease(d,...jatiCrossing);
+  // Both connecting roads start and end tangent to the through tracks.
+  const inbound=south+(jatiNorth-south)*t;
+  const outbound=trainX+(outer-trainX)*t;
+  const expressIn=jatiNorth+(south-jatiNorth)*t;
+  const expressOut=outer+(trainX-outer)*t;
+  return {south,north:jatiNorth,outer,inbound,outbound,expressIn,expressOut};
+}
+export function loopSection(z:number,source:'rangkas'|'tangerang'|'cikarang'|'priuk'=sectionSource()){
+  const west=source==='rangkas'||source==='tangerang'?source:null,isPriuk=source==='priuk',isLoop=source==='cikarang';
+  const station=(west?westYards[west]:isPriuk?priukYards:loopYards).find(s=>{
+    if(isLoop&&s.index===11)return z>=s.stop.z-389&&z<=s.stop.z+345;
+    return z>=s.stop.z-389&&z<=s.stop.z+280;
+  });
   const d=station?z-station.stop.z:Infinity;
+  const jngRet=isLoop&&station?.index===26;
+  const jngWest=isLoop&&station?.index===11&&d>0;
   const width=ease(d,-382,-184)*(1-ease(d,74,273));
-  const other=doubleTrack+((station?.pitch??4.25)-4.25)*width;
+  let other=doubleTrack+((station?.pitch??4.25)-4.25)*width;
+  if(jngRet&&d< -105){
+    const {inbound,outbound}=jatiRoutes(-105-d);
+    other=trainX+inbound-outbound;
+  }
   function rails(side:'left'|'right',start:number,sign:number,through:boolean){
+    if(jngRet&&d< -155)return [];
+    if(jngWest&&side==='right')return z<=jatiFork?[jatiNorth,jatiRoutes(d).outer]:[];
     const gaps=station?.[side]??[],xs:number[]=[];
     let x=start;
     for(let j=0;j<Math.max(gaps.length,through?2:0);j++){
       // Keep all tracks parallel alongside the entire platform, even
       // for the outermost roads in Jakarta Kota's eleven-track fan.
       const step=isPriuk||west?j*.48:j;
-      const scale=ease(d,-379+27*step,-269+24*step)*(1-ease(d,164-step*24,269-step*26));
+      let scale:number;
+      if(jngWest){
+        // Merge outer sidings first. Removing an inner entry while the
+        // outer rail still exists swaps indices and produces diagonal spikes.
+        const begin=73+(gaps.length-1-j)*40;
+        scale=1-ease(d,begin,begin+66);
+      }else{
+        scale=ease(d,-379+27*step,-269+24*step)*(1-ease(d,164-step*24,269-step*26));
+      }
       const base=through&&j<2?4.25:0;
       const gap=base+((gaps[j]??0)-base)*scale;
       if(gap>.001)xs.push(x+=sign*gap);
@@ -185,6 +228,19 @@ export function loopSection(z:number){
   // The intercity pair is north of the KRL pair on the eastern trunk.
   const rightTracks=rails('right',trainX,-1,isLoop&&z>=loopStops[5].z&&z<=loopStops[11].z);
   const leftTracks=rails('left',other,1,isLoop&&z>=loopStops[26].z&&z<=loopStops[32].z);
+  // Kampung Bandan IRL: 3 tracks approaching from Angke / Jakarta Gudang,
+  // tapering cleanly down to 2 tracks immediately east toward Rajawali.
+  if(isLoop){
+    const kd=z-loopStops[19].z;
+    if(kd>=-1260&&kd<=285){
+      const approach3=ease(kd,-1250,-1110)*(1-ease(kd,74,225));
+      const islandW=ease(kd,-355,-184)*(1-ease(kd,74,225));
+      const gap=4.25*approach3+(islandPitch-4.25)*islandW;
+      rightTracks.length=0;
+      leftTracks.length=0;
+      if(gap>.001)rightTracks.push(trainX-gap);
+    }
+  }
   // Bekasi, north to south: 1 / 2-3 through intercity / 4 /
   // 5-6 commuter / 7 / 8 storage. Track 4 splits from the inner
   // intercity rail, rather than displacing the through pair at a switch.

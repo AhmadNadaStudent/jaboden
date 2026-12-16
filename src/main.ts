@@ -10,11 +10,10 @@ import {routeMap} from './minimap';
 import { stops, marker, platformBounds, manggarai, west, isRegional, isWest, lineName, noseZ, trainX, isNambo, itinerary, selectLine, isPriuk, isLoop, currentLine, passes, type LineChoice } from './line';
 import {crossingScene} from './crossingScene';
 import {nightLighting} from './night';
-import { serviceBoard, setDestination } from './series205';
+import { setDestination } from './series205';
 import { createRun, lightWindows } from './route';
-import { approaching, clockLabel, departures } from './operations';
-import {intercityFleet} from './intercityModel';
-import {intercityTraffic} from './intercity';
+import { clockLabel, departures } from './operations';
+import {trafficScene,localTraffic,type Player} from './fleet';
 import { signalSystem } from './signals';
 import {layout,platformSide,parallelX} from './layout';
 import { trainPose, trackPoint, locationAt, pose } from './geometry';
@@ -135,6 +134,7 @@ const selectedTime=(a:number,b:number,t:number,branch:LineChoice)=>{
   return entries.reduce((v,w)=>Math.abs(v.time-t)<=Math.abs(w.time-t)?v:w).time;
 };
 let startTime=selectedTime(from,to,Number(params.get('time'))||17*3600,requested);
+let worldClock=startTime;
 const branchChoice=()=>choice(branchSelect.value);
 const lastIndex=()=>itinerary(branchChoice()).length-1;
 const originButton=document.querySelector<HTMLButtonElement>('#choose-origin')!;
@@ -192,7 +192,7 @@ function stationLabel(){
 function summary(){
   const loop=isLoop&&stops[from].name===stops[to].name;
   const label=loop?stops[from].name+' ↻ '+(from<to?'via Manggarai':'via Pasar Senen'):stops[from].name+' → '+stops[to].name;
-  routeLabel.textContent=label+' · '+clockLabel(startTime);
+  routeLabel.textContent=label+' · '+clockLabel(worldClock);
 }
 function refreshTrip(){
   const branch=branchChoice(),list=itinerary(branch);
@@ -254,7 +254,7 @@ document.querySelector('#route-choice')!.addEventListener('click',()=>{
   routeDialog.showModal();
 });
 document.querySelector('#select-route')!.addEventListener('click',()=>{
-  startTime=Number(departureSelect.value);
+  worldClock=startTime=Number(departureSelect.value);
   from=Number(originSelect.value);to=Number(endSelect.value);
   const branch=branchChoice();
   const url=travelUrl(branch,from,to,startTime,from);
@@ -359,7 +359,7 @@ async function start() {
   renderer.domElement.setAttribute('aria-label', 'Peron interaktif. Gunakan tombol WASD atau panah untuk bergerak.');
   viewport.append(renderer.domElement);
 
-  const camera = new T.PerspectiveCamera(58, 1, .055, 450);
+  const camera = new T.PerspectiveCamera(58, 1, .075, 5350);
   camera.rotation.order = 'YXZ';
   const environment = await loadEnvironment();
   const { scene, sun, hemi, train, place, setDoors, reflect, showManggarai } = createStation(coarse.matches, environment);
@@ -371,8 +371,7 @@ async function start() {
     return;
   }
   const signals=signalSystem();
-  const fleet:T.Group[]=[];
-  const showExpress=intercityFleet(scene);
+  const fleet=trafficScene(scene,train,place);
   scene.add(signals.root);
   const cab = createCab();
   scene.add(line.root, cab.root);
@@ -422,7 +421,6 @@ async function start() {
   }
   function goToSpawn() {
     zoom(0);
-    walkElapsed=0;
     yaw = viewport.clientWidth / viewport.clientHeight < .85 ? .073 : spawn.yaw;
     pitch = spawn.pitch;
     step = 0;
@@ -440,45 +438,35 @@ async function start() {
     updated = true;
   }
 
-  let walkElapsed=0;
   let shadowZ = -5;
   let nearby=false;
-  let liveTraffic: ReturnType<typeof approaching> = [];
+  let liveTraffic: ReturnType<typeof localTraffic> = [];
   let trafficClock=NaN,trafficView=NaN,trafficTrip:Driving|undefined;
+  function observer(ride?:Driving):Player{
+    const dir=ride?.direction??parkedDirection();
+    const front=ride?.position??(!isRegional&&visit===manggarai?noseZ:marker(stops[visit],dir));
+    return {line:currentLine(),dir,front,service:ride?.service};
+  }
   function currentTraffic(ride:Driving){
     if(trafficClock!==ride.clock||trafficView!==ride.viewZ||trafficTrip!==ride){
       trafficClock=ride.clock;trafficView=ride.viewZ;trafficTrip=ride;
-      liveTraffic=approaching(ride.clock,ride.direction,ride.viewZ,ride.position);
+      const player=observer(ride);
+      liveTraffic=localTraffic(fleet.sample(ride.clock,player),player,ride.viewZ);
     }
     return liveTraffic;
   }
   function draw() {
     const z = run?.position ?? stops[visit].z;
     const previousSun=sunDir.clone();
-    updateDaylight(run?.clock??(startTime+walkElapsed),scene,sun,hemi);
+    updateDaylight(run?.clock??worldClock,scene,sun,hemi);
     lightWindows(sunDir.y);
     const focus=run?.viewZ??z;
-    showManggarai(focus);
-    for(const t of fleet)t.visible=false;
+
     signals.root.visible=!!run;
     if(run){
       const dir=run.direction;
-      line.update(focus);
       const traffic=currentTraffic(run);
       map(run,traffic);
-      nearby=traffic.length>0;
-      traffic.filter(t=>!t.stock).forEach((t,i)=>{
-        if(!fleet[i]){
-          setDoors(0,0);
-          fleet[i]=train.clone();
-          scene.add(fleet[i]);
-        }
-        const other=fleet[i];
-        other.visible=true;
-        other.name='KA '+t.id+' · '+t.end;
-        serviceBoard(other,t.end);
-        place(t.front,other,0,t.dir,(carZ,car)=>motion.carRoll(carZ,car,t.dir,14,false));
-      });
       const {aspect,nearest}=signals.update(run,traffic,focus);
       signalText.dataset.aspect=String(aspect);
       signalText.textContent=Number.isFinite(nearest)?['Merah','Kuning','Hijau'][aspect]+' '+Math.round(nearest)+' m':'Sepur buntu';
@@ -540,17 +528,19 @@ async function start() {
       progress.style.width = run.fraction * 100 + '%';
     } else {
       camera.rotation.set(pitch, yaw, 0);
-      line.update(focus);
       if(isRegional||visit!==manggarai){
         pose(walkPos.y,walkFrame);
         camera.position.set(walkPos.x-trainX,eyeHeight,0).applyMatrix4(walkFrame);
         camera.quaternion.premultiply(facing.setFromRotationMatrix(walkFrame));
       }
     }
-    if(!run)liveTraffic=intercityTraffic(startTime+walkElapsed,1,focus);
-    showExpress(liveTraffic);
+    showManggarai(camera.position);
+    line.update(focus,camera.position);
+    const clock=run?.clock??worldClock,player=observer(run);
+    const all=fleet.sample(clock,player);
+    nearby=fleet.update(camera.position,all,(z,i,dir)=>motion.carRoll(z,i,dir,14,false));
+    updateGates(camera.position,clock,all,player);
     const lightZ = run ? focus + 14*run.direction : (!isRegional&&visit===manggarai)?camera.position.z:walkPos.y;
-    updateGates(focus,run?.clock??startTime+walkElapsed,run?.position??marker(stops[visit],parkedDirection()),run?.direction??parkedDirection(),liveTraffic);
     night(sunDir.y,run,run?focus:lightZ,(!isRegional&&visit===manggarai)?noseZ:marker(stops[visit],parkedDirection()));
     if (previousSun.distanceToSquared(sunDir)>1e-12 || Math.abs(lightZ - shadowZ) > 30 || (run && run.distance !== 0 && shadowZ !== lightZ)) {
       shadowZ = lightZ;
@@ -576,7 +566,9 @@ async function start() {
   }
 
   function resetTrain() {
+    if(run)worldClock=run.clock;
     run = undefined;
+    liveTraffic=[];
     motion.resetState();
     setDoors(0,0);
     place(noseZ);
@@ -602,7 +594,7 @@ async function start() {
   });
   function visitStation(branch:LineChoice,index:number){
     const dest=validEnd(branch,index,itinerary(branch).length-1);
-    const time=selectedTime(index,dest,startTime,branch);
+    const time=selectedTime(index,dest,worldClock,branch);
     selectLine(branch);
     history.replaceState(null,'',travelUrl(branch,index,dest,time,index));
     visit=from=index;to=dest;startTime=time;
@@ -620,7 +612,7 @@ async function start() {
       renderer.shadowMap.needsUpdate=true;
     } else if (!run || run.finished) {
       resetTrain();
-      run = new Driving(from,to,startTime);
+      run = new Driving(from,to,worldClock,startTime);
       setDestination(run.finalStop.name);
       yaw = 0;
       pitch = -.17;
@@ -760,7 +752,7 @@ async function start() {
     locked=false;
     if(document.pointerLockElement)document.exitPointerLock();
     atlas.open({canVisit:!run,z,offset:x-trainX,yaw:run?(run.direction>0?Math.PI:0):yaw,
-      seconds:run?.clock??startTime+walkElapsed,service:run?.service,clock:clockLabel(run?.clock??startTime+walkElapsed),here:run?.last??stops[visit],
+      seconds:run?.clock??worldClock,service:run?.service,clock:clockLabel(run?.clock??worldClock),here:run?.last??stops[visit],
       next:run&&!run.finished?run.target:undefined,remaining:run?.remaining});
   }
   const mapButton=document.querySelector<HTMLButtonElement>('#map-toggle')!;
@@ -890,9 +882,9 @@ async function start() {
     if(atlas.dialog.open||leave.open)return;
     const pressed = (primary: string, secondary: string) => Number(keys.has(primary) || keys.has(secondary));
     if(mode==='walking'){
-      const prev=Math.floor(walkElapsed);
-      walkElapsed+=delta;
-      updated ||= liveTraffic.length>0||Math.floor(walkElapsed)!==prev;
+      const prev=Math.floor(worldClock);
+      worldClock+=delta;
+      updated ||= nearby||Math.floor(worldClock)!==prev;
     }
     if (mode === 'driving' && run) {
       if(!run.finished){

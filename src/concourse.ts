@@ -2,7 +2,7 @@ import * as T from 'three';
 import {canvasTexture, Model, paint, random} from './model';
 import {west,lineName,westColor,isPriuk,isLoop,stops, marker, trainX, type Stop} from './line';
 import {weatherSurface, type Environment} from './surfaces';
-import {binLabels, drinks} from './amenities';
+import {binLabels, drinks, vendingHeader, vendingLower} from './amenities';
 import {passengers} from './commuters';
 
 const pi=Math.PI;
@@ -11,7 +11,8 @@ const white=paint(0xe4dfcd), vermilion=paint(0xb22f30), enamel=paint(0x273747);
 const lit=new T.MeshStandardMaterial({color:0xfff3d2,emissive:0xffe5bf,emissiveIntensity:3.1});
 const drain=paint(0x56544d), riser=paint(0xb6b09e);
 const bins=[0x277556,0xdaa130,0x356297].map(c=>paint(c));
-const labels=binLabels(), products=drinks();
+const labels=binLabels(), products=drinks(), vendTop=vendingHeader(), vendBot=vendingLower();
+const seatWarm=paint(0xc98b54,.55,.18);
 const contact=new T.MeshBasicMaterial({transparent:true,depthWrite:false,map:canvasTexture(128,128,c=>{
   const g=c.createRadialGradient(64,64,0,64,64,64);
   g.addColorStop(0,'#15100cd8');g.addColorStop(.41,'#130f0c75');g.addColorStop(1,'#190c0500');
@@ -114,23 +115,108 @@ function diagram(stop:Stop){
   });
 }
 
-// Illustrated cards are non-commercial neighbourhood motifs drawn in canvas.
-const posters=['Kota Tua','Ruang Kota','Rimbun','Kopi Sore','Senja'].map((title,i)=>canvasTexture(384,576,c=>{
+// Editorial high-resolution Indonesian station posters (railway photo, Nusantara cuisine,
+// local coffee, Bogor botanical & Jakarta maritime themes) drawn procedurally in canvas.
+const posters=[0,1,2,3,4].map(i=>canvasTexture(512,768,c=>{
   const rand=random(i*431+92);
-  c.fillStyle=['#c75936','#14566b','#276653','#8c3832','#283757'][i];c.fillRect(0,0,384,576);
-  c.fillStyle='#f7c663';c.beginPath();c.arc(266,260,98,0,2*pi);c.fill();
-  c.fillStyle='#fff2d7';c.font='italic bold 63px Georgia';c.fillText(title,27,94,340);
-  c.font='bold 18px Arial';c.fillText(['J A K A R T A','S E L A S A   S O R E','K A M P U S   H I J A U','S E D U H   L O K A L','K O T A   D E P O K'][i],32,135);
-  for(let j=0;j<3;j++){
-    c.fillStyle=['#eb9952','#477471','#142f43'][j];
-    for(let k=-1;k<14;k++){
-      const h=rand()*103+210-j*49,x=k*34;
-      if(i===2){c.beginPath();c.arc(x,554-h,53,0,2*pi);c.fill()}
-      else {c.fillRect(x,530-h,31,183);c.fillRect(x+9,520-h,15,21)}
-      c.fillRect(x,573-h,40,h);
+  if(i===0){
+    // Railway photography exhibition poster (dawn mountain & commuter viaduct)
+    const sky=c.createLinearGradient(0,0,0,410);
+    sky.addColorStop(0,'#173a5c');sky.addColorStop(.55,'#35698c');sky.addColorStop(1,'#e8b36b');
+    c.fillStyle=sky;c.fillRect(0,0,512,420);
+    c.fillStyle='#f6e09d';c.beginPath();c.arc(256,286,44,0,2*pi);c.fill();
+    // Mt. Salak / Gede silhouette
+    c.fillStyle='#243b4f';c.beginPath();c.moveTo(0,370);c.lineTo(145,255);c.lineTo(256,195);c.lineTo(368,262);c.lineTo(512,370);c.lineTo(512,420);c.lineTo(0,420);c.fill();
+    c.fillStyle='#dce5e8';c.beginPath();c.moveTo(256,195);c.lineTo(222,235);c.lineTo(246,228);c.lineTo(258,242);c.lineTo(286,232);c.closePath();c.fill();
+    // Foreground golden grass & commuter train silhouette
+    c.fillStyle='#6c6334';c.fillRect(0,366,512,56);
+    c.fillStyle='#eef1ef';c.fillRect(34,344,444,24);
+    c.fillStyle='#be2a33';c.fillRect(34,358,444,7);
+    c.fillStyle='#1f2c36';for(let k=0;k<18;k++)c.fillRect(46+k*23,349,15,8);
+    // Editorial white lower band
+    c.fillStyle='#edeae0';c.fillRect(0,420,512,348);
+    c.fillStyle='#ffffff';c.font='italic 36px Georgia';c.fillText('Perjalanan terus berlanjut.',34,88);
+    c.fillStyle='#1b2b38';c.font='bold 38px Georgia';c.fillText('Kereta di Pagi Jakarta.',34,504);
+    c.fillStyle='#45545e';c.font='23px Arial';c.fillText('Kisah rel & stasiun dari Kota hingga Bogor',34,552);
+    c.fillStyle='#1b2b38';c.fillRect(34,588,160,4);
+    c.font='bold 28px Arial';c.fillText('PAMERAN FOTO REL',34,644);
+    c.fillStyle='#5c666d';c.font='21px Arial';c.fillText('09.00 – 20.00 WIB  •  Aula Stasiun Jakarta Kota',34,686);
+    c.font='bold 18px Arial';c.fillText('RAILWAY PHOTO EXHIBITION  /  01',34,732);
+  }else if(i===1){
+    // Nusantara culinary poster: rich bowl of Soto / Bakmi on dark slate backdrop
+    const bg=c.createLinearGradient(0,0,0,768);
+    bg.addColorStop(0,'#171413');bg.addColorStop(1,'#29221f');
+    c.fillStyle=bg;c.fillRect(0,0,512,768);
+    c.fillStyle='#efe3cc';c.font='italic bold 42px Georgia';c.textAlign='center';
+    c.fillText('Hangat sampai suapan akhir.',256,88);
+    // Ceramic bowl & golden aromatic broth
+    c.fillStyle='#463a35';c.beginPath();c.arc(256,374,196,0,2*pi);c.fill();
+    c.fillStyle='#63534c';c.beginPath();c.arc(256,374,178,0,2*pi);c.fill();
+    const soup=c.createRadialGradient(236,348,25,256,374,166);
+    soup.addColorStop(0,'#e8ad45');soup.addColorStop(.65,'#b86326');soup.addColorStop(1,'#6d2c15');
+    c.fillStyle=soup;c.beginPath();c.arc(256,374,164,0,2*pi);c.fill();
+    // Noodles swirl, sliced egg, meat & scallions
+    c.strokeStyle='#f5d98c';c.lineWidth=6;
+    for(let k=0;k<8;k++){c.beginPath();c.arc(240+Math.cos(k)*26,370+Math.sin(k)*24,52+k*7,0.3,2.5);c.stroke()}
+    c.fillStyle='#f8f3e6';c.beginPath();c.ellipse(185,358,42,52,-.3,0,2*pi);c.fill();
+    c.fillStyle='#e69628';c.beginPath();c.arc(188,364,22,0,2*pi);c.fill();
+    c.fillStyle='#964334';c.beginPath();c.ellipse(314,344,54,40,.4,0,2*pi);c.fill();
+    c.fillStyle='#5c9442';for(let k=0;k<18;k++){c.beginPath();c.arc(170+rand()*170,295+rand()*150,7,0,2*pi);c.fill()}
+    // Vertical crimson stamp
+    c.fillStyle='#a62624';c.fillRect(422,226,48,176);
+    c.fillStyle='#fcefd4';c.font='bold 22px Arial';
+    for(const [k,ch] of [...'KULINER'].entries())c.fillText(ch,446,256+k*22);
+    c.fillStyle='#f3e8d2';c.font='bold 40px Georgia';c.fillText('Bakmi & Soto Cikini',256,646);
+    c.fillStyle='#c9b79c';c.font='22px Arial';c.fillText('2 menit berjalan kaki dari Pintu Timur Stasiun',256,690);
+    c.fillStyle='#c47b39';c.font='bold 18px Arial';c.fillText('JELAJAH RASA JAKARTA  /  02',256,732);
+    c.textAlign='left';
+  }else if(i===2){
+    // Botanical Bogor poster
+    c.fillStyle='#1f5445';c.fillRect(0,0,512,768);
+    c.fillStyle='#f4c668';c.beginPath();c.arc(335,280,126,0,2*pi);c.fill();
+    for(let j=0;j<3;j++){
+      c.fillStyle=['#3b7c60','#27624c','#13382e'][j];
+      for(let k=-1;k<11;k++){c.beginPath();c.arc(k*56,365+j*68+rand()*34,58,0,2*pi);c.fill()}
+      c.fillRect(0,415+j*68,512,360);
     }
+    c.fillStyle='#f7eed9';c.font='italic bold 66px Georgia';c.fillText('Rimbun',34,112);
+    c.font='bold 24px Arial';c.fillText('K E B U N   R A Y A   B O G O R',36,158);
+    c.fillStyle='#f5e6c4';c.font='24px Arial';c.fillText('Nikmati teduhnya Kota Hujan',34,648);
+    c.fillStyle='#f4c668';c.font='bold 22px Arial';c.fillText('LIN BOGOR  •  TURUN STASIUN BOGOR',34,692);
+    c.fillStyle='#dce8dc';c.font='18px Arial';c.fillText('JELAJAH AKHIR PEKAN  /  03',34,734);
+  }else if(i===3){
+    // Local coffee roastery poster
+    c.fillStyle='#5c251f';c.fillRect(0,0,512,768);
+    c.fillStyle='#d98c45';c.beginPath();c.arc(256,348,148,0,2*pi);c.fill();
+    c.fillStyle='#f7efe0';c.beginPath();c.arc(256,348,108,0,2*pi);c.fill();
+    c.fillStyle='#3b2115';c.beginPath();c.arc(256,348,86,0,2*pi);c.fill();
+    c.fillStyle='#d9b282';c.beginPath();c.arc(256,348,32,0,2*pi);c.fill();
+    c.fillStyle='#fdf4e3';c.font='italic bold 62px Georgia';c.fillText('Kopi Sore',34,108);
+    c.font='bold 22px Arial';c.fillText('S E D U H   L O K A L   N U S A N T A R A',36,152);
+    c.fillStyle='#f7e6c9';c.font='bold 34px Georgia';c.fillText('Arabika Gayo & Toraja',34,606);
+    c.font='22px Arial';c.fillText('Tersedia di area komersial stasiun utama',34,650);
+    c.fillStyle='#f2ba5c';c.font='bold 18px Arial';c.fillText('RUANG SINGGAH KOMUTER  /  04',34,724);
+  }else{
+    // Twilight skyline & Kota Tua heritage poster
+    const g=c.createLinearGradient(0,0,0,520);
+    g.addColorStop(0,'#1a2b49');g.addColorStop(.55,'#3f4f73');g.addColorStop(1,'#df8c52');
+    c.fillStyle=g;c.fillRect(0,0,512,768);
+    c.fillStyle='#fbd27c';c.beginPath();c.arc(348,296,92,0,2*pi);c.fill();
+    for(let j=0;j<2;j++){
+      c.fillStyle=j?'#132236':'#253c56';
+      for(let k=0;k<12;k++){
+        const h=120+rand()*175-j*48;
+        c.fillRect(k*44,545-h,40,h+230);
+        c.fillStyle='#ffd98a88';
+        for(let y=560-h;y<540;y+=20)if(rand()<.4)c.fillRect(k*44+8,y,24,7);
+        c.fillStyle=j?'#132236':'#253c56';
+      }
+    }
+    c.fillStyle='#fff3d9';c.font='italic bold 66px Georgia';c.fillText('Senja Kota',34,112);
+    c.font='bold 22px Arial';c.fillText('K O T A   T U A   •   J A K A R T A',36,156);
+    c.fillStyle='#f3d6a2';c.font='bold 22px Arial';c.fillText('PULANG NYAMAN NAIK COMMUTER LINE',34,676);
+    c.fillStyle='#d4dfe8';c.font='18px Arial';c.fillText('JELAJAH JAKARTA  /  05',34,724);
   }
-  c.fillStyle='#f2d7ab';c.font='bold 21px Arial';c.fillText('JELAJAH   /   0'+(i+1),26,541);
 }));
 export function destination(stop:Stop,side:number,label:string){
   const gmr=stop.code==='B06';
@@ -150,68 +236,87 @@ export function destination(stop:Stop,side:number,label:string){
     c.fillStyle='#c6d5d8';c.font='27px Arial';c.fillText(otherLine?'Transit   /   Transfer':west?'Commuter Line   /   '+lineName():express?'Kereta Api Indonesia':isPriuk?'Commuter Line   /   Lin Tanjung Priuk':isLoop?'Commuter Line   /   Lin Cikarang':gmr?'Keberangkatan':'Commuter Line   /   Lin Bogor',263,142,476);
   });
 }
-function mapCase(m:Model,x:number,z:number,map:T.Texture,ad:T.Texture){
-  shade(m,x,z,1.73,.61);
-  for(const d of [-.483,.483]){
-    m.box(inox,[x+d,1.054,z],[.065,2.096,.088]);
-    m.box(frame,[x+d,.055,z],[.163,.108,.257],2);
+function mapCase(m:Model,x:number,z:number,map:T.Texture,ad:T.Texture,ad2:T.Texture){
+  shade(m,x,z,1.95,.66);
+  // Twin-frame aluminium display case with anchor shoes and top downlight bar.
+  for(const d of [-.76,.76]){
+    m.box(frame,[x+d,1.12,z],[.072,2.22,.092]);
+    m.box(inox,[x+d,.052,z],[.18,.095,.32],2);
   }
-  m.box(enamel,[x,1.366,z],[.951,1.367,.126]);
-  m.box(white,[x,2.086,z],[1.036,.064,.171],2);
-  for(const s of [-1,1])m.sign(s===1?map:ad,[x,1.366,z+s*.068],[.884,1.259],s>0?0:pi,true);
+  m.box(frame,[x,1.42,z],[1.56,1.48,.13]);
+  m.box(inox,[x,1.42,z],[.045,1.44,.145],2);
+  m.box(frame,[x,2.19,z],[1.66,.075,.22],2);
+  for(const s of [-1,1]){
+    m.box(lit,[x,2.14,z+s*.085],[1.42,.025,.035],0);
+    m.sign(s===1?map:ad,[x-.38,1.42,z+s*.071],[.70,1.34],s>0?0:pi,true);
+    m.sign(s===1?ad:ad2,[x+.38,1.42,z+s*.071],[.70,1.34],s>0?0:pi,true);
+  }
 }
 function vending(m:Model,x:number,z:number,ad:T.Texture){
-  shade(m,x,z,1.98,1.34);
-  m.box(rubber,[x,.101,z],[1.01,.18,.712]);
-  m.box(white,[x,1.123,z],[1.117,1.966,.753]);
-  m.box(enamel,[x,1.13,z+.387],[1.088,1.877,.071]);
-  m.sign(products,[x-.089,1.411,z+.43],[.826,1.112],0,true);
-  for(let i=0;i<5;i++){
-    m.box(inox,[x-.089,.86+i*.276,z+.444],[.849,.025,.062],2);
-    m.box(lit,[x-.089,.879+i*.276,z+.477],[.823,.011,.018],0);
+  shade(m,x,z,2.15,1.38);
+  m.box(rubber,[x,.09,z],[1.14,.17,.74]);
+  m.box(white,[x,1.14,z],[1.24,2.02,.78]);
+  m.box(enamel,[x,1.15,z+.398],[1.18,1.94,.052]);
+  // Illuminated header lightbox ("segar+ 24j")
+  m.sign(vendTop,[x,1.96,z+.43],[1.12,.21],0,true);
+  m.box(lit,[x,2.075,z+.428],[1.12,.022,.022],0);
+  // Wide 3-shelf refrigerated beverage showcase with crisp metallic bezel & LED strips
+  m.box(frame,[x,1.38,z+.422],[1.14,.92,.04]);
+  m.sign(products,[x,1.38,z+.446],[1.09,.88],0,true);
+  for(let i=0;i<=3;i++){
+    m.box(inox,[x,.94+i*.293,z+.456],[1.10,.018,.044],2);
+    m.box(lit,[x,.952+i*.293,z+.463],[1.08,.008,.015],0);
   }
-  m.box(rubber,[x+.428,1.381,z+.441],[.164,.654,.093],2);
-  m.box(lit,[x+.428,1.57,z+.494],[.118,.073,.012],0);
-  for(let i=0;i<3;i++)for(let j=0;j<4;j++)
-    m.box(inox,[x+.39+i*.039,1.461-j*.046,z+.49],[.03,.03,.014],2);
-  m.box(rubber,[x,.542,z+.427],[.832,.259,.047]);
-  m.box(inox,[x,.598,z+.467],[.778,.074,.057],2);
-  for(const s of [-1,1])m.sign(ad,[x+s*.565,1.298,z],[.717,1.091],s*pi/2);
-  m.sign(ad,[x,1.184,z-.385],[.966,1.469],pi);
-  for(let j=0;j<5;j++)m.box(frame,[x,.294+.031*j,z-.385],[.806,.013,.021],2);
+  // Lower QRIS/KMT graphic + tap reader terminal
+  m.sign(vendBot,[x-.16,.71,z+.43],[.72,.24],0,true);
+  m.box(rubber,[x+.40,.71,z+.442],[.25,.27,.055],2);
+  m.box(lit,[x+.40,.77,z+.472],[.15,.085,.012],0);
+  m.box(inox,[x+.40,.64,z+.472],[.13,.048,.016],2);
+  // Lower pickup flap & chute
+  m.box(rubber,[x-.04,.37,z+.436],[.94,.24,.055]);
+  m.box(inox,[x-.04,.43,z+.468],[.86,.042,.038],2);
+  for(const s of [-1,1])m.sign(ad,[x+s*.625,1.26,z],[.72,1.18],s*pi/2);
+  m.sign(ad,[x,1.18,z-.396],[1.02,1.54],pi);
+  for(let j=0;j<5;j++)m.box(frame,[x,.294+.031*j,z-.396],[.86,.013,.021],2);
 }
 function recycle(m:Model,x:number,z:number){
-  shade(m,x,z,1.81,.92);
-  m.box(rubber,[x,.091,z],[1.167,.15,.405],2);
+  shade(m,x,z,1.86,.96);
+  m.box(rubber,[x,.08,z],[1.18,.14,.44],2);
+  // Modern dark-hooded station recycling bin with circular bottle/can apertures.
   for(let i=0;i<3;i++){
     const px=x+(i-1)*.39;
-    m.box(inox,[px,.48,z],[.378,.711,.414]);
-    m.box(bins[i],[px,.91,z],[.388,.216,.429]);
-    m.box(inox,[px,1.018,z],[.392,.037,.441],2);
+    m.box(white,[px,.47,z],[.378,.72,.42]);
+    m.box(enamel,[px,.92,z],[.386,.24,.436]);
+    m.box(inox,[px,1.045,z],[.392,.034,.446],2);
     for(const side of [-1,1]){
-      m.box(rubber,[px,.907,z+side*.221],[.278,.103,.018],2);
-      m.box(white,[px,.965,z+side*.233],[.306,.017,.037],2);
-      m.sign(labels[i],[px,.528,z+side*.211],[.253,.249],side>0?0:pi);
+      // Circular aperture bezel + dark throw-in recess
+      m.cylinder(inox,[px,.93,z+side*.222],.108,.024,[pi/2,0,0]);
+      m.cylinder(rubber,[px,.93,z+side*.226],.088,.026,[pi/2,0,0]);
+      m.box(bins[i],[px,.815,z+side*.222],[.35,.046,.018],2);
+      m.sign(labels[i],[px,.48,z+side*.215],[.27,.27],side>0?0:pi);
     }
   }
 }
 function seats(m:Model,x:number,z:number,s:number,red:boolean){
-  const seat=red?vermilion:inox;
-  m.box(frame,[x,.386,z],[.083,.075,2.163],2);
-  shade(m,x,z,1.126,3.296);
-  for(const dz of [-.822,.822]){
-    m.box(frame,[x,.216,z+dz],[.077,.421,.102]);
-    m.box(inox,[x,.044,z+dz],[.548,.076,.091]);
+  const seat=red?vermilion:seatWarm;
+  m.box(frame,[x,.36,z],[.09,.08,2.24],2);
+  shade(m,x,z,1.18,3.34);
+  for(const dz of [-.84,.84]){
+    m.box(frame,[x,.20,z+dz],[.08,.40,.11]);
+    m.box(inox,[x,.04,z+dz],[.58,.07,.10]);
   }
   for(let j=0;j<4;j++){
-    const p=z+(j-1.5)*.536;
-    for(let k=0;k<4;k++)m.box(seat,[x+s*(.203-k*.122),.476,p],[.108,.051,.502],2);
-    for(let k=0;k<4;k++)m.box(seat,[x-s*(.202+k*.019),.577+k*.105,p],[.055,.089,.496],2,[0,0,s*.18]);
-    m.beam(frame,[x,.389,p],[x-s*.326,.96,p],.041,.045,2);
+    const p=z+(j-1.5)*.548;
+    // Contoured individual shell cushion + ergonomic curved backrest
+    m.box(seat,[x+s*.04,.46,p],[.44,.065,.48],2,[0,0,-s*.06]);
+    m.box(seat,[x+s*.24,.435,p],[.08,.055,.47],2,[0,0,s*.22]);
+    m.box(seat,[x-s*.23,.73,p],[.075,.45,.47],2,[0,0,s*.16]);
+    m.box(inox,[x-s*.25,.73,p],[.03,.38,.36],2,[0,0,s*.16]);
+    m.beam(frame,[x,.37,p],[x-s*.28,.94,p],.042,.044,2);
   }
-  for(const dz of [-1.06,0,1.06]){
-    m.box(inox,[x,.687,z+dz],[.431,.042,.035],2);
-    for(const k of [-.191,.191])m.box(frame,[x+k,.564,z+dz],[.035,.244,.038],2);
+  for(const dz of [-1.09,-.545,0,.545,1.09]){
+    m.box(inox,[x+s*.02,.66,z+dz],[.41,.038,.036],2);
+    for(const k of [-.17,.17])m.box(frame,[x+k,.54,z+dz],[.034,.22,.036],2);
   }
 }
 const clockFace=new T.MeshBasicMaterial({map:clock,transparent:true,alphaTest:.48});
@@ -250,7 +355,8 @@ const clockWarning=canvasTexture(448,100,c=>{
 });
 export function concourse(m:Model,stop:Stop,compact:boolean){
   const n=west?70+Number(stop.code.slice(1)):isPriuk?60+Number(stop.code.slice(2)):isLoop?30+Number(stop.code.slice(1)):Number(stop.code.slice(1)),map=diagram(stop),crowd=passengers(m);
-  const art=posters[n===1?0:n<=8?1:n===17||n===18?2:n>=19?4:3];
+  const artIdx=n===1?0:n<=8?1:n===17||n===18?2:n>=19?4:3;
+  const art=posters[artIdx], art2=posters[(artIdx+1)%posters.length];
   const randomize=random(1859+n*761);
   const walk=(x:number,z:number,f:number,staff=false)=>{
     let style=Math.floor(randomize()*7);
@@ -270,8 +376,8 @@ export function concourse(m:Model,stop:Stop,compact:boolean){
     if(!inOffice){
       if(bay===0||bay===4)seats(m,x,next,s,n===18||n===10);
       if(bay===1||bay===5){
-        mapCase(m,x,z+1.404,map,art);
-        recycle(m,x,z+2.084);
+        mapCase(m,x,z+1.404,map,art,art2);
+        recycle(m,x,z+2.24);
       }
       if(bay===3&&spaced&&n!==13)vending(m,x,next,art);
       if(bay===6){

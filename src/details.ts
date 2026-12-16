@@ -1,3 +1,5 @@
+import {occupiedByOther} from './clearance';
+import {currentLine} from './line';
 import * as T from 'three';
 import { Model, canvasTexture, paint, random } from './model';
 
@@ -242,10 +244,24 @@ export function platformDetails(m: Model) {
 }
 
 export function catenary(m: Model, z: number, left: number, right: number, nextLeft=left, nextRight=right) {
-  const center = (left + right) / 2;
-  const width = right - left;
-  for (const x of [left, right]) {
-    const side = x === left ? 1 : -1;
+  const line = currentLine();
+  const clearPost = (x: number) => !occupiedByOther(line, z, x, 1.45, 1.45, -1.2, 7.6);
+  let L = left, R = right;
+  if (!clearPost(L)) {
+    const shifted = [1.8, 3.6, 5.4].map(d => left - d).find(clearPost);
+    if (shifted === undefined) return;
+    L = shifted;
+  }
+  if (!clearPost(R)) {
+    const shifted = [1.8, 3.6, 5.4].map(d => right + d).find(clearPost);
+    if (shifted === undefined) return;
+    R = shifted;
+  }
+  const center = (L + R) / 2;
+  const width = R - L;
+  if (occupiedByOther(line, z, center, width / 2, .7, 6.8, 8)) return;
+  for (const x of [L, R]) {
+    const side = x === L ? 1 : -1;
     m.box(iron, [x, 3.09, z], [.233, 8.97, .247]);
     m.box(brushed, [x, -.35, z], [.42, 1.42, .47]);
     m.beam(iron, [x, 5.56, z], [x + side*1.8, 7.18, z], .105);
@@ -255,7 +271,7 @@ export function catenary(m: Model, z: number, left: number, right: number, nextL
     for (let j = 0; j < 7; j++) m.box(ceramic, [x+side*(.33+j*.053), 6.21, z], [.032, .136, .137], 0);
     for (const y of [4.02, 4.23, 4.72]) {
       m.box(iron, [x, y, z], [.194, .24, .37]);
-      const end=x===left?nextLeft:nextRight;
+      const end=x===L?nextLeft+(L-left):nextRight+(R-right);
       m.beam(rubber, [x, y, z], [(x+end)/2, y-.266, z+9], .024, .024, 0);
       m.beam(rubber, [(x+end)/2, y-.266, z+9], [end, y, z+18], .024, .024, 0);
     }
@@ -263,7 +279,7 @@ export function catenary(m: Model, z: number, left: number, right: number, nextL
   for (const y of [7.18, 7.69]) m.box(iron, [center, y, z], [width+.28, .103, .141]);
   const cells = Math.ceil(width / .84);
   for (let i=0; i<cells; i++) {
-    const start = left + i*width/cells;
+    const start = L + i*width/cells;
     m.beam(brushed, [start, i%2 ? 7.18 : 7.69, z], [start+width/cells, i%2 ? 7.69 : 7.18, z], .051, .054);
   }
 }

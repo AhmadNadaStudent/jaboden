@@ -80,10 +80,10 @@ export function yardTracks(m:Model,stop:Stop){
   const paths=new Map<number,(v:number)=>number>();
   for(let i=2;i<rails.length;i++){
     const x=rails[i], through=i===4||i===9;
-    const distance=through?486:i===3?368:128+(i%5)*31;
+    const distance=through?255:i===3?245:128+(i%5)*31;
     const target=i<=3?1:i<=7?4:9;
     function side(v:number,idx:number){
-      return rails[idx]+(idx===9?30:14)*ease(v-z,82,419);
+      return rails[idx]+(idx===9?5:3)*ease(v-z,82,240);
     }
     const alignment=(v:number)=>{
       if(i===3)return x+(17.6-x)*ease(v-z,60,202);
@@ -92,6 +92,11 @@ export function yardTracks(m:Model,stop:Stop){
       return side(v,i)*(1-f)+to*f;
     };
     paths.set(i,alignment);
+    // The Priuk tracks continue into the branch instead of ending at buffers.
+    if(i===3||i===4){
+      track(m,x,z-179,z+64,undefined,true);
+      continue;
+    }
     track(m,x,z-179,z+distance,alignment,true);
     if(through||i===3)buffer(m,alignment(z+distance),z+distance,-1);
   }

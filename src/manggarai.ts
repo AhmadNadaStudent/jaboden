@@ -1,12 +1,11 @@
+import {reservedWorld} from './clearance';
+import {linePoint} from './geometry';
 import {platformEnds} from './stationLife';
 import * as T from 'three';
 import {canvasTexture, Model, paint, random} from './model';
-import {serviceBoard} from './series205';
-import {carLength, carPitch, isLoop, loopStops, northJoin, southJoin, trainX} from './line';
+import {loopStops, trainX} from './line';
 import {ease, layout, loopSection, platforms} from './layout';
-import {limitsAt, secondX, track, viaduct} from './track';
-import {catenary} from './details';
-import {pose} from './geometry';
+import {secondX, track} from './track';
 import {passengers} from './commuters';
 import {stoneFloor, tactile} from './concourse';
 import type {Environment} from './surfaces';
@@ -14,6 +13,8 @@ import type {Environment} from './surfaces';
 // The two local survey frames run in opposite directions. Both platform
 // centres are 50 m behind the reference mark in their own frame.
 const rise=14, mezz=8.04, mid=-50;
+const centre=new T.Vector3(8,-7,mid);
+export const insideInterchange=(p:T.Vector3)=>p.distanceToSquared(centre)<495**2;
 const stop=loopStops[13];
 const islands=platforms(stop).map(p=>p.x);
 const {rails}=layout(stop);
@@ -30,41 +31,6 @@ export function manggaraiSidings(m:Model,from:number,to:number){
     const a=Math.max(from,-368),b=Math.min(to,240);
     if(b>a)track(m,base,a,b,z=>base+side*11.1*ease(z,-368,-171)*(1-ease(z,69,240)),true);
   }
-}
-
-// Only the inactive line needs stand-in approach tracks. On the active line
-// route.ts streams them along the measured alignment up to the deck joints.
-function upperLeads(){
-  const m=new Model();
-  for(const [a,b] of [[northJoin-324,northJoin],[southJoin,southJoin+324]]){
-    viaduct(m,a,b,false);
-    for(const x of [trainX,secondX])track(m,x,a,b,undefined,true);
-    manggaraiSidings(m,a,b);
-    for(let z=a;z<b;z+=18){
-      const [l,r]=limitsAt(z),[ll,rr]=limitsAt(z+18);
-      catenary(m,z,l,r,ll,rr);
-    }
-  }
-  return m.finish();
-}
-
-function lowerLeads(){
-  const m=new Model();
-  const section=(z:number)=>loopSection(stop.z+z);
-  for(const x of [trainX,secondX])track(m,x,-452,352,undefined,true);
-  for(const side of ['rightTracks','leftTracks'] as const){
-    const origin=side==='rightTracks'?trainX:secondX;
-    for(let i=0;i<section(0)[side].length;i++){
-      const at=(z:number)=>section(z)[side][i]??section(z)[side].at(-1)??origin;
-      track(m,origin,-379+27*i,269-26*i,at,true);
-    }
-  }
-  for(let z=-446;z<=346;z+=18){
-    if(Math.abs(z-mid)<133)continue;
-    const {left,right}=section(z),end=section(z+18);
-    catenary(m,z,left,right,end.left,end.right);
-  }
-  return m.finish();
 }
 
 function board(first:string,second:string,light=false){
@@ -185,9 +151,9 @@ function concourse(m:Model,compact:boolean){
     m.box(bone,[x,7.92,mid],[1.1,.62,144]);
     m.sign(title,[x+s*.69,10.1,mid],[18,1.69],s*Math.PI/2,true);
   }
-  for(const x of [-8.71,31.65]){
-    m.box(stone,[x,11.99,mid],[17.14,.28,144]);
-    for(let z=-118;z<=22;z+=6)m.box(tube,[x,11.76,z],[11,.065,.15],0);
+  for(const [x,w] of [[-5.7,12.6],[31.65,17.14]] as const){
+    m.box(stone,[x,11.99,mid],[w,.28,144]);
+    for(let z=-118;z<=22;z+=6)m.box(tube,[x,11.76,z],[w-3.6,.065,.15],0);
   }
 }
 
@@ -234,12 +200,47 @@ function structure(m:Model){
       }
     }
   }
-  // Portal bents over the flaring surface yard. No isolated pier in a lead.
+  // Viaduct-hugging portal bents aligned directly beneath the upper Bogor
+  // deck, with flared pier capitals and elastomeric steel bearing pads.
+  const bp=new T.Vector3();
   for(const s of [-1,1])for(let j=0;j<13;j++){
     const z=mid+s*(144+j*27);
-    const half=j<4?33.4:18;
-    for(const side of [-1,1])m.box(concrete,[7.675+side*half,4.17,z],[1.14,11.04,1.84]);
-    m.box(stone,[7.675,10.13,z],[2*half+1.3,1.83,2.18]);
+    const wz=2*mid-z;
+    linePoint(false,wz,bp);
+    // Convert upper Bogor deck centre to lower Manggarai local coordinates.
+    const cx=trainX+secondX-bp.x-2.125;
+    const beamY=bp.y+rise-3.05;
+    // Pick the tightest clean portal span that clears EVERY lower track & siding.
+    // Do NOT ignore 'cikarang' here so no pier ever stands on a lower rail.
+    let half=0;
+    const clear=(h:number)=>{
+      for(const side of [-1,1]){
+        const wx=trainX+secondX-(cx+side*h);
+        if(reservedWorld(wx,-rise,wz,1.55,1.9,-1.5,beamY-2.0))return false;
+      }
+      return true;
+    };
+    for(const cand of [10.5,13.5,17,21.5,27,33,39,44]){
+      if(clear(cand)){half=cand;break}
+    }
+    if(!half)continue;
+    if(reservedWorld(trainX+secondX-cx,-rise+beamY,wz,half+.8,1.2,-1.1,1.1,1,0,'cikarang',loopStops[13].z))continue;
+    const pierH=beamY+.45;
+    for(const side of [-1,1]){
+      const px=cx+side*half;
+      // Weathered concrete column, pedestal plinth, capital corbel & downpipe.
+      m.box(concrete,[px,pierH*.5-1,z],[1.22,pierH+1,1.76]);
+      m.box(stone,[px,-.42,z],[1.56,1.16,2.08],2);
+      m.box(concrete,[px,beamY-1.15,z],[1.68,.95,1.94],2);
+      m.box(steel,[px-side*.65,pierH*.5-1,z],[.12,pierH,.12],2);
+    }
+    // Box-girder crosshead beam & elastomeric bearing pedestals supporting the viaduct.
+    m.box(concrete,[cx,beamY,z],[2*half+2.1,1.52,2.05]);
+    m.box(stone,[cx,beamY+.78,z],[2*half+2.3,.18,2.24],2);
+    for(const dx of [-3.4,3.4]){
+      m.box(steel,[cx+dx,beamY+1.06,z],[1.42,.38,1.42],2);
+      m.box(navy,[cx+dx,beamY+1.29,z],[1.24,.12,1.24],2);
+    }
   }
 }
 
@@ -291,6 +292,17 @@ export function trainHall(m:Model,compact:boolean){
       if(z===-116||z===16)m.box(bone,[a+.75,(y+next)/2-.48,z],[1.53/Math.cos(angle),1.18,.27],3,[0,0,angle]);
     }
   }
+  // Architectural gable signage on both ends of Manggarai's upper train hall.
+  const hallBanner=canvasTexture(1536,160,c=>{
+    c.fillStyle='#103052';c.fillRect(0,0,1536,160);
+    c.fillStyle='#e57724';c.fillRect(0,144,1536,16);
+    c.fillStyle='#f6f7f2';c.font='bold 92px Arial';c.textAlign='center';
+    c.fillText('STASIUN MANGGARAI',768,108);
+  });
+  for(const [z,rot] of [[-116.25,Math.PI],[16.25,0]] as const){
+    m.box(navy,[center,9.25,z],[19.4,2.04,.28],2);
+    m.sign(hallBanner,[center,9.25,z+(rot?-.16:.16)],[18.8,1.9],rot,true);
+  }
   for(const side of [-1,1]){
     const x=center+side*17.57;
     m.box(glass,[x,4.09,mid],[.094,7.58,132],2);
@@ -303,14 +315,14 @@ export function trainHall(m:Model,compact:boolean){
   }
 }
 
-export function interchange(precinct:T.Group,env:Environment,compact:boolean,train:T.Group){
+export function interchange(precinct:T.Group,env:Environment,compact:boolean){
   const m=new Model();
   lowerPlatforms(m,env,compact);
   concourse(m,compact);
   structure(m);
-  m.box(concrete,[9,-1.71,mid],[94,1.19,716],2);
-  // Access street and the covered entry to the interchange.
-  const asphalt=paint(0x565859);
+  m.box(concrete,[9,-1.84,mid],[94,1.19,716],2);
+  // West entrance (Jl. Dr. Saharjo / KA Bandara) access street & covered drop-off.
+  const asphalt=paint(0x565859),terracotta=paint(0x9a5539),workshopGreen=paint(0x3f6556);
   m.box(asphalt,[46,-1.36,mid],[10,.57,336],2);
   m.box(stone,[39.88,-.91,mid],[3.6,.65,230]);
   for(let z=-214;z<115;z+=6)m.box(bone,[46,-1.065,z],[.119,.018,2.83],2);
@@ -324,41 +336,52 @@ export function interchange(precinct:T.Group,env:Environment,compact:boolean,tra
     m.box(pane,[39.96,3.62,z],[2.97,8.61,4.12]);
     for(const dz of [-2,2])m.box(bone,[41.51,3.62,z+dz],[.19,8.61,.18]);
   }
+  // East entrance (Jl. Manggarai Utara) pedestrian walk & slim shelter, clear of street poles & shops.
+  m.box(asphalt,[-16.4,-1.36,mid],[4.4,.55,240],2);
+  m.box(stone,[-13.1,-.92,mid],[2.4,.62,165],2);
+  for(let z=-120;z<=24;z+=10){
+    m.box(steel,[-12.9,1.4,z],[.16,4.2,.16],2);
+    m.beam(steel,[-12.9,2.7,z],[-14.4,3.4,z],.12,.12,2);
+    m.box(tube,[-13.4,3.38,z],[.1,.06,5.2],0);
+  }
+  m.box(aluminium,[-13.35,3.54,mid],[2.5,.18,144],2);
+  m.box(blue,[-14.62,3.5,mid],[.14,.42,144],2);
+  // Balai Yasa Manggarai (west-south railway workshop complex along Jl. Dr. Saharjo).
+  const bySign=canvasTexture(1024,128,c=>{
+    c.fillStyle='#133458';c.fillRect(0,0,1024,128);
+    c.fillStyle='#e57724';c.fillRect(0,114,1024,14);
+    c.fillStyle='#ffffff';c.font='bold 64px Arial';c.textAlign='center';
+    c.fillText('BALAI YASA MANGGARAI',512,84,960);
+  });
+  for(const [bx,bz,bw,bl,mat] of [
+    [68,-265,20,126,workshopGreen],
+    [92,-285,22,144,terracotta],
+    [68,-390,18,86,concrete],
+  ] as const){
+    const wx=trainX+secondX-bx,wz=2*mid-bz;
+    if(reservedWorld(wx,-rise,wz,bw*.5+2.5,bl*.5+2.5,-2,12,1,0,'cikarang',loopStops[13].z))continue;
+    m.box(bone,[bx,3.6,bz],[bw,9.6,bl],2);
+    m.box(mat,[bx-bw*.26,9.5,bz],[bw*.54,.28,bl+1.5],3,[0,0,.22]);
+    m.box(mat,[bx+bw*.26,9.5,bz],[bw*.54,.28,bl+1.5],3,[0,0,-.22]);
+    m.box(glass,[bx,10.65,bz],[2.2,.45,bl-4],2);
+    for(let dz=-bl*.45;dz<=bl*.45;dz+=12){
+      m.box(steel,[bx-bw*.5-.08,3.6,bz+dz],[.16,9.4,.28],2);
+      m.box(pane,[bx-bw*.5-.06,5.8,bz+dz+6],[.12,2.1,9.5],2);
+    }
+    if(bx===68&&bz===-265){
+      m.box(navy,[bx-bw*.5-.2,7.6,bz+15],[.24,1.9,16.5],2);
+      m.sign(bySign,[bx-bw*.5-.34,7.6,bz+15],[16,1.76],-Math.PI/2,true);
+    }
+  }
   const lower=m.finish();
   lower.name='Manggarai · C13';
   lower.position.set(trainX+secondX,-rise,2*mid);
   lower.rotation.y=Math.PI;
-  const surface=lowerLeads(),bridge=upperLeads();
-  surface.name='C13 · tracks';
-  bridge.name='B09 · viaduct';
-  lower.add(surface);
-  precinct.add(lower,bridge);
-  precinct.name='Manggarai · B09';
-  // Dress only the off-route level. Reuse the player's geometry, but give
-  // this stationary train independent door matrices and destination panels.
-  const parked=train.clone();
-  parked.name='Manggarai · KRL';
-  parked.children.forEach((car,i)=>{
-    car.matrix.makeTranslation(0,0,50-carLength/2-i*carPitch);
-    car.matrixWorldNeedsUpdate=true;
-  });
-  precinct.matrixAutoUpdate=false;
-  let aligned:boolean|undefined;
-  return (focus:number)=>{
-    precinct.visible=Math.abs(focus-(isLoop?stop.z:0)-mid)<831;
-    parked.visible=!compact&&Math.abs(focus-(isLoop?stop.z:0)-mid)<358;
-    if(aligned===isLoop)return;
-    aligned=isLoop;
-    (isLoop?precinct:lower).add(parked);
-    serviceBoard(parked,isLoop?'BOGOR':'TANAH ABANG');
-    bridge.visible=isLoop;
-    surface.visible=!isLoop;
-    precinct.matrix.identity();
-    if(isLoop){
-      pose(stop.z+mid,precinct.matrix,true);
-      precinct.matrix.multiply(new T.Matrix4().makeRotationY(Math.PI))
-        .multiply(new T.Matrix4().makeTranslation(-secondX,rise,-mid));
-    }
-    precinct.matrixWorldNeedsUpdate=true;
+  precinct.add(lower);
+  precinct.name='Manggarai · B09 / C13';
+  // Both decks always live in this frame. Their approaches and traffic
+  // are streamed independently of the player's chosen service.
+  return (camera:T.Vector3)=>{
+    precinct.visible=insideInterchange(camera);
   };
 }
