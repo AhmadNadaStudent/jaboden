@@ -80,6 +80,13 @@ export class Driving {
   get remaining(){return this.direction*(this.targetZ-this.position)}
   get arrived(){return this.speed===0&&Math.abs(this.remaining)<=8}
   get overrun(){return this.remaining< -8}
+  // Once the dwell expires, next already points to the following station.
+  // Keep the same platform available until the train actually leaves it.
+  get stoppedAt(){
+    if(this.arrived)return this.next;
+    if(this.speed!==0||this.previous===this.origin||Math.abs(this.position-this.startZ)>8)return;
+    return this.previous;
+  }
   get finished(){return this.arrived&&this.next===this.end&&this.dwellTime>=doorTravel}
   get position(){return noseZ+this.distance}
   get pedalCountdown(){

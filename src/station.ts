@@ -329,7 +329,7 @@ function furniture(model: Model) {
 export function createStation(lowPower: boolean, environment: Environment) {
   obstacles.length = 0;
   const scene = new T.Scene();
-  scene.fog = new T.FogExp2(new T.Color(.65, .556, .46), .00235);
+  scene.fog = new T.Fog(new T.Color(.65, .556, .46),460,1100);
   scene.add(skyDome(environment.panorama));
   scene.environment = environment.panorama;
   scene.environmentIntensity = .16;
@@ -365,7 +365,6 @@ export function createStation(lowPower: boolean, environment: Environment) {
     canopy(model,center,center===0);
     for(const z of stairwell.centers)stairs(model,z,center);
   }
-  trainHall(model,lowPower);
   for(const x of [trainX,secondX])track(model,x,-244,joint);
   manggaraiSidings(model,-244,joint);
   // Fill between the four track beds, leaving the real stair slots open.
@@ -401,6 +400,7 @@ export function createStation(lowPower: boolean, environment: Environment) {
   row.position.set(18,-5,0);
   model.root.add(row);
   for (const z of [18.5, -9.5, -37.5]) preventWalkingThrough(0, z, 2.13, .52);
+  trainHall(model,lowPower,canWalk);
   const {train,place,setDoors,reflect} = series205(environment,lowPower);
   scene.add(train);
   const district=new Model();
@@ -409,6 +409,7 @@ export function createStation(lowPower: boolean, environment: Environment) {
   city.position.y=-5;
   model.root.add(city);
   const precinct=model.finish();
+  precinct.userData.staticScenery=true;
   const showManggarai=interchange(precinct,environment,lowPower);
   scene.add(precinct);
   return { scene, sun, hemi, train, place, setDoors, reflect, showManggarai };

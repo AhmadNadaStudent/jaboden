@@ -1,3 +1,5 @@
+import {reflectionLayer} from './reflections';
+import {ultra} from './graphics';
 import * as T from 'three';
 
 type Point = [number, number, number];
@@ -105,6 +107,7 @@ export class Model {
       material = luminous
         ? new T.MeshBasicMaterial({ map: texture, toneMapped: false })
         : new T.MeshStandardMaterial({ map: texture, roughness: .85, emissive: 0x443c35, emissiveMap: texture, emissiveIntensity: .45 });
+      material.userData.fixedBoard=texture instanceof T.CanvasTexture;
       cache.set(texture,material);
     }
     this.piece.position.set(...at);
@@ -118,8 +121,9 @@ export class Model {
       for (const [shadow, matrices] of variants) {
         const batch = new T.InstancedMesh(shadow&8 ? panel : shadow&4 ? cylinder : geometry, material, matrices.length);
         matrices.forEach((matrix, index) => batch.setMatrixAt(index, matrix));
-        batch.castShadow = Boolean(shadow & 1);
-        batch.receiveShadow = Boolean(shadow & 2);
+        batch.castShadow = Boolean(shadow & 1) || (ultra && !(shadow&8) && !material.transparent && material instanceof T.MeshStandardMaterial);
+        batch.receiveShadow = Boolean(shadow & 2) || (ultra && !(shadow&8));
+        if(material.userData.screenReflection)batch.layers.enable(reflectionLayer);
         batch.computeBoundingSphere();
         this.root.add(batch);
       }

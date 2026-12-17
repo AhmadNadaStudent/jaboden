@@ -1,5 +1,5 @@
 import {intercityTraffic,type Service} from './intercity';
-import {stops, marker, gambir,itinerary,type LineChoice} from './line';
+import {stops, marker, gambir,itinerary,passes,type LineChoice} from './line';
 import data from './timetable.json';
 import namboData from './timetable-nambo.json';
 import {branchStart} from './layout';
@@ -104,6 +104,28 @@ for(const trip of workings as Trip[]){
 
 const tables=new Map<LineChoice,Trip[]>([[false,data],[true,namboData],['cikarang',workings],
   ['priuk',priukData],['rangkas',rangkas],['tangerang',tangerang]]);
+// Merge transfer platforms by physical name. B23 and B24 are reused on
+// the Nambo branch, and a Cikarang loop can visit the same station twice.
+const calls=new Map<string,number[]>();
+export function stationCalls(name:string){
+  if(!calls.size){
+    for(const [line,trips] of tables){
+      const stations=itinerary(line);
+      for(const trip of trips){
+        if(typeof line==='boolean'&&line!==(trip.end==='Nambo'||Number(trip.id)>=1500&&Number(trip.id)<1600))continue;
+        trip.times.forEach((minutes,i)=>{
+          const stop=stations[trip.start+trip.dir*i];
+          if(!stop||passes(stop,trip.dir))return;
+          if(!calls.has(stop.name))calls.set(stop.name,[]);
+          const seconds=Math.round(minutes*60);
+          calls.get(stop.name)!.push(seconds<10800?seconds+86400:seconds);
+        });
+      }
+    }
+    for(const times of calls.values())times.sort((a,b)=>a-b);
+  }
+  return calls.get(name);
+}
 export function scheduledCommuters(seconds:number,except?:string){
   const seen=new Set<string>(),services=[];
   for(const [line,trips] of tables){

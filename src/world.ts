@@ -1,3 +1,4 @@
+import {effects,focalPixels} from './graphics';
 import * as T from 'three';
 import './world.css';
 import {cameraGestures} from './gestures';
@@ -18,6 +19,7 @@ import {westGround} from './westScenery';
 import type {createStation} from './station';
 
 type Setup=Pick<ReturnType<typeof createStation>,'scene'|'sun'|'hemi'|'train'|'place'|'showManggarai'>&{
+  fps:ReturnType<typeof import('./graphics').setupFps>;
   renderer:T.WebGLRenderer;camera:T.PerspectiveCamera;line:ReturnType<typeof createRun>;
   initial:LineChoice;index:number;time:number;mobile:boolean;
 };
@@ -162,28 +164,50 @@ function worldMinimap(canvas:HTMLCanvasElement){
   };
 }
 
+// Offsets in local east/south metres, calibrated against tile 3263-2118.
+// Sample source coordinates instead of translating the entire city.
+export function tileOffset(x:number,y:number){
+  const smooth=T.MathUtils.smoothstep;
+  const east=smooth(x,3840,4250)*(1-smooth(x,6550,8800))*
+    (1-smooth(Math.abs(y-8490),330,1150));
+  const west=smooth(x,-420,290)*(1-smooth(x,2000,3400))*
+    (1-smooth(Math.abs(y-7250),390,1160));
+  return [east*14+west*17, -east*(96-7*smooth(x,5350,5900))-west*81];
+}
+
 function terrainTile(scene:T.Scene,mobile:boolean,refresh:()=>void){
   const tile=document.createElement('canvas'),size=tile.width=tile.height=mobile?1024:2048;
   const texture=new T.CanvasTexture(tile);
   texture.colorSpace=T.SRGBColorSpace;
+  texture.anisotropy=8;
   const ctx=tile.getContext('2d')!;
-  const plane=new T.Mesh(new T.PlaneGeometry(3000,3000),new T.MeshStandardMaterial({map:texture,color:0xabb6bc,roughness:.86}));
+  const plane=new T.Mesh(new T.PlaneGeometry(3000,3000,60,60),new T.MeshStandardMaterial({
+    map:texture,color:0xb8c0c4,roughness:.88,polygonOffset:true,polygonOffsetFactor:2,polygonOffsetUnits:2
+  }));
   plane.rotation.order='YXZ';plane.rotation.set(-Math.PI/2,-azimuth,0);
   scene.add(plane);
 
-  // Project the same map onto the solid ground strips underneath the
-  // near scenery. Fade in with altitude to keep street-level colours.
+  // Project the same map onto any remaining ground strips underneath near scenery.
+  // Share the terrain's 50 m displacement grid with the trackside strips.
+  // Row zero points north. Store signed east/north metres in two bytes.
+  const shifts=new Uint8Array(61*61*2);
+  const shiftMap=new T.DataTexture(shifts,61,61,T.RGFormat);
+  shiftMap.minFilter=shiftMap.magFilter=T.LinearFilter;
   const mapFrame=new T.Matrix4();
   for(const ground of [bogorGround,loopGround,westGround]){
     ground.onBeforeCompile=shader=>{
       shader.uniforms.mapFrame={value:mapFrame};
+      shader.uniforms.shiftMap={value:shiftMap};
       shader.uniforms.aerialTile={value:texture};
       shader.uniforms.tileTint={value:plane.material.color};
-      shader.vertexShader='uniform mat4 mapFrame; varying vec3 aerial;\n'+
+      shader.vertexShader='uniform mat4 mapFrame; uniform sampler2D shiftMap; varying vec3 aerial;\n'+
         shader.vertexShader.replace('#include <project_vertex>',`
           #include <project_vertex>
           vec4 groundPoint=modelMatrix * instanceMatrix * vec4(transformed,1.);
-          aerial.xy=(mapFrame*groundPoint).xy/3000.+.5;
+          vec2 localMap=(mapFrame*groundPoint).xy;
+          vec2 cell=localMap*vec2(.02,-.02)+30.5;
+          vec2 offsetMap=texture2D(shiftMap,cell/61.).rg*255.-128.;
+          aerial.xy=(localMap+offsetMap)/3200.+.5;
           aerial.z=smoothstep(12.,51.,cameraPosition.y-groundPoint.y);`);
       shader.fragmentShader='uniform sampler2D aerialTile; uniform vec3 tileTint; varying vec3 aerial;\n'+
         shader.fragmentShader.replace('#include <map_fragment>',`
@@ -192,18 +216,51 @@ function terrainTile(scene:T.Scene,mobile:boolean,refresh:()=>void){
     };
     ground.needsUpdate=true;
   }
-  const horizon=new T.Mesh(new T.PlaneGeometry(12000,12000),new T.MeshLambertMaterial({color:0x838970}));
+  const horizon=new T.Mesh(new T.PlaneGeometry(12000,12000),new T.MeshLambertMaterial({
+    color:0x838970,polygonOffset:true,polygonOffsetFactor:4,polygonOffsetUnits:4
+  }));
   horizon.rotation.x=-Math.PI/2;scene.add(horizon);
   let terrain:Awaited<ReturnType<typeof loadTerrain>>|undefined;
   const origin=new T.Vector2(Infinity,Infinity);
-  const detail=aerialMap(ctx,()=>{origin.x=Infinity;refresh()});
+  const detail=aerialMap(ctx,()=>{origin.x=Infinity;refresh()},1600);
   void loadTerrain().then(data=>{terrain=data;origin.x=Infinity;refresh()}).catch(()=>{});
-  let level:number|undefined;
-  return (p:T.Vector2,shift:T.Vector2,position:T.Vector3,y:number,snap:boolean)=>{
+  // Sample terrain under each patch of the tile, not at the camera. A
+  // single flat moving plane used to slice through buildings and lower
+  // approaches whenever the freecam crossed a change in grade.
+  const terrainOrigin=new T.Vector2(Infinity,Infinity);
+  const v=new T.Vector2();
+  const {position:points,uv}=plane.geometry.attributes;
+  let floorY=-17;
+  function shapeSurface(shift:T.Vector2,fallback:number){
+    if(terrainOrigin.equals(origin))return;
+    terrainOrigin.copy(origin);
+    floorY=Infinity;
+    for(let i=0;i<points.count;i++){
+      const east=points.getX(i),south=-points.getY(i);
+      const x=east+origin.x,y=south+origin.y;
+      worldAxes(v.set(x,y)).add(shift);
+      const h=terrainHeight(v.x,v.y)??fallback;
+      floorY=Math.min(floorY,h);
+      points.setZ(i,h);
+      // Match the OpenFreeMap rail vectors at the tight Cikarang curve,
+      // Jatinegara and Sudirman. Fade the correction before reaching the
+      // fixed Manggarai and Tanah Abang anchors. Never move the 3D switches.
+      const [dx,dy]=tileOffset(x,y);
+      shifts[2*i]=128+Math.round(dx);
+      shifts[2*i+1]=128-Math.round(dy);
+      // 100 m of overscan leaves room for the largest local offset.
+      uv.setXY(i,.5+(east+dx)/3200,.5-(south+dy)/3200);
+    }
+    shiftMap.needsUpdate=true;
+    points.needsUpdate=uv.needsUpdate=true;
+    plane.geometry.computeVertexNormals();
+    plane.geometry.computeBoundingSphere();
+  }
+  return (p:T.Vector2,shift:T.Vector2,position:T.Vector3,y:number)=>{
     if(origin.distanceToSquared(p)>250**2){
       origin.copy(p);
       ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#898c73';ctx.fillRect(0,0,size,size);
-      ctx.translate(size/2,size/2);ctx.scale(size/3000,size/3000);ctx.translate(-p.x,-p.y);
+      ctx.translate(size/2,size/2);ctx.scale(size/3200,size/3200);ctx.translate(-p.x,-p.y);
       // A muted aerial texture keeps the mapped streets, tree canopy
       // and surface water readable beyond the full-detail districts.
       if(terrain){
@@ -216,33 +273,25 @@ function terrainTile(scene:T.Scene,mobile:boolean,refresh:()=>void){
         }
       }
       detail(p.x,p.y);
-      // Ground-level ballast doubles as a footprint when neighbouring
-      // elevation samples would otherwise sink through the local tile.
-      ctx.strokeStyle='#494748';ctx.lineWidth=7;
-      for(const route of networkLines){
-        ctx.beginPath();
-        for(const v of route.vertices)ctx.lineTo(v.x,v.y);
-        ctx.stroke();
-      }
       texture.needsUpdate=true;
     }
     const local=worldAxes(origin.clone()).add(shift);
-    const height=terrainHeight(position.x,position.z);
-    if(level===undefined||snap)level=height??y-17;
-    if(height!==undefined)level+=T.MathUtils.clamp(height-level,-.35,.35);
-    plane.position.set(local.x,level,local.y);
-    horizon.position.copy(plane.position);horizon.position.y-=.1;
+    shapeSurface(shift,y-2.65);
+    const level=terrainHeight(position.x,position.z)??y-2.65;
+    plane.position.set(local.x,0,local.y);
+    horizon.position.set(local.x,floorY-3.5,local.y);
     plane.updateMatrix();
     mapFrame.copy(plane.matrix).invert();
     return level;
   };
 }
 
-export function explore({renderer,camera,scene,sun,hemi,line,train,place,showManggarai,initial,index,time,mobile}:Setup){
+export function explore({fps,renderer,camera,scene,sun,hemi,line,train,place,showManggarai,initial,index,time,mobile}:Setup){
   const app=document.querySelector<HTMLElement>('#experience')!;
   app.dataset.mode='world';
   const panel=document.createElement('div');panel.id='world-panel';
   panel.innerHTML='<div><b>Freecam</b> <strong></strong><small class="world-status"></small><code class="world-coords"></code></div><button id="world-copy" title="Salin tautan & koordinat kamera">Salin Posisi</button><button id="world-map">Peta · M</button><button id="world-export" title="Ekspor area sekitar kamera untuk Blender">Ekspor GLB</button><a href="/">Kembali</a>';
+  fps.world(panel);
   const miniWrap=document.createElement('button');miniWrap.id='world-minimap-wrap';
   miniWrap.type='button';miniWrap.title='Buka peta jaringan (M)';
   const miniCanvas=document.createElement('canvas');miniCanvas.id='world-minimap';
@@ -270,7 +319,8 @@ export function explore({renderer,camera,scene,sun,hemi,line,train,place,showMan
   scene.add(line.root);
   let focusLine=initial,stops=itinerary(initial);
   const ground=terrainTile(scene,mobile,()=>{dirty=true});
-  const fog=scene.fog as T.FogExp2;
+  const fog=scene.fog as T.Fog;
+  let shadowClock=-Infinity;
   let dirty=true,trackFocus=true,z=0,altitude=0,yaw=0,pitch=-.37,clock=time,lastFrame=-1,lastTraffic=false;
   function resize(){
     film.resize(innerWidth,innerHeight);
@@ -448,16 +498,28 @@ export function explore({renderer,camera,scene,sun,hemi,line,train,place,showMan
     altitude=T.MathUtils.clamp(altitude,-34,900);
     camera.position.set(local.x,altitude,local.y);
     camera.rotation.set(pitch,yaw,0,'YXZ');
-    const floor=ground(p,shift,camera.position,rail.y,trackFocus);
+    const floor=ground(p,shift,camera.position,rail.y);
     altitude=camera.position.y=Math.max(floor+.5,altitude);
-    fog.density=T.MathUtils.lerp(.00225,.00031,T.MathUtils.smoothstep(altitude-rail.y,14,235));
-    updateDaylight(clock,scene,sun,hemi);lightWindows(sunDir.y);
-    sun.target.position.copy(rail);
-    sun.position.copy(sunDir).setY(Math.abs(sunDir.y)).multiplyScalar(130).add(rail);
-    renderer.shadowMap.needsUpdate=true;
-    showManggarai(camera.position);line.update(z,camera.position,Math.min(5350,2.55/fog.density));
+    // Raise camera.near smoothly with altitude so top-view depth precision stays crisp (zero Z-fighting).
+    const nextNear=T.MathUtils.clamp(.16+Math.max(0,altitude-floor-14)*.0075,.16,6);
+    if(Math.abs(camera.near-nextNear)>.08){
+      camera.near=nextNear;
+      camera.updateProjectionMatrix();
+    }
+    updateDaylight(clock,scene,sun,hemi,altitude-rail.y);lightWindows(sunDir.y);
+    camera.userData.serviceTime=clock;
+    // At city scale the single shadow map covers a tiny part of the view.
+    // Keep its transform paired with the cached depth until the next refresh.
+    if(!effects.cascades&&(altitude-rail.y<180*camera.zoom||Math.abs(clock-shadowClock)>.09||
+        sun.target.position.distanceToSquared(rail)>9||!sun.shadow.map)){
+      shadowClock=clock;
+      sun.target.position.copy(rail);
+      sun.position.copy(sunDir).setY(Math.abs(sunDir.y)).multiplyScalar(130).add(rail);
+      renderer.shadowMap.needsUpdate=true;
+    }
+    showManggarai(camera.position);line.update(z,camera.position,Math.min(5350,fog.far));
     const traffic=fleet.sample(clock);
-    lastTraffic=fleet.update(camera.position,traffic,undefined,2.55/fog.density);
+    lastTraffic=fleet.update(camera.position,traffic,undefined,fog.far,focalPixels(camera));
     gates(camera.position,clock,traffic);
     withAlignment(focusLine,()=>lights(sunDir.y,undefined,z,z-600));
     const near=stops[nearestStop()];
@@ -483,7 +545,10 @@ export function explore({renderer,camera,scene,sun,hemi,line,train,place,showMan
         altitude+=d('E','Q')*dt*speed;
         dirty=true;
       }
-      if(dirty||lastTraffic||now-lastFrame>750){draw();lastFrame=now}
+      film.frameBudget(now,Boolean(dirty||lastTraffic));
+      const rendered=dirty||lastTraffic||now-lastFrame>750;
+      if(rendered){draw();lastFrame=now}
+      fps.sample(now,rendered);
     }
     requestAnimationFrame(step);
   }

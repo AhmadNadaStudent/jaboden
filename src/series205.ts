@@ -1,3 +1,5 @@
+import {packConsist,poseConsist} from './batches';
+import {worldMode} from './graphics';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { canvasTexture, Model, paint } from './model';
@@ -5,6 +7,7 @@ import { weatherSurface, type Environment } from './surfaces';
 import { trainX as x, noseZ } from './driving';
 import { trackPoint } from './geometry';
 import { stops, carLength as length, carPitch } from './line';
+import {reflectionLayer} from './reflections';
 import { trainGlass } from './glazing';
 
 // KAI Commuter, JR East 205-46. Eight-car consist used in the simulation.
@@ -355,6 +358,7 @@ export function series205(env:Environment,mobile:boolean) {
   }
   const glazing=trainGlass(env,mobile);
   const glass=glazing.material;
+  glass.userData.screenReflection=steel.userData.screenReflection=edge.userData.screenReflection=true;
   for(const mat of [steel,edge,red,shade,skirt,gear])weatherSurface(mat,env.aggregate,false,true);
   // Hollow arch above both cabs. A filled end cap would block half the glass.
   const arch=crown(2.235,0,true);
@@ -367,6 +371,7 @@ export function series205(env:Environment,mobile:boolean) {
   consist.forEach((number,car)=>{
     const m=new Model(), panels=new Model(), z=0;
     const top=new T.Mesh(shell,steel);
+    top.layers.enable(reflectionLayer);
     top.castShadow=top.receiveShadow=true;
     top.position.set(x,0,z-length/2);
     m.root.add(top);
@@ -489,6 +494,7 @@ export function series205(env:Environment,mobile:boolean) {
     body.matrixAutoUpdate=false;
     train.add(body);
   });
+  if(!worldMode)packConsist(train);
   const offset=new T.Matrix4().makeTranslation(-x,0,0);
   // The two bogie pivots follow the track. Their chord determines the
   // centre and heading of the rigid body, including on vertical curves.
@@ -508,6 +514,7 @@ export function series205(env:Environment,mobile:boolean) {
       body.matrix.multiply(offset);
       body.matrixWorldNeedsUpdate=true;
     });
+    if(!worldMode)poseConsist(consist);
   }
   place(noseZ);
   return {train,place,setDoors,reflect:glazing.reflect};

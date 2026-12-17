@@ -1,4 +1,6 @@
+import {overpasses,roadSpace,wooded,trees} from './roads';
 import {canalSection,groundBlocked,occupiedByOther,reserved} from './clearance';
+import {worldMode} from './graphics';
 import {dukuhStation,insideHall} from './dukuhAtas';
 import {canalReach} from './canal';
 import {metlandApproach,paddyScenery} from './paddies';
@@ -12,7 +14,8 @@ import {track,secondX,viaduct,limitsAt} from './track';
 import {waysideLamp} from './night';
 import {catenary,foliage} from './details';
 import {byCrossing} from './crossings';
-import {bend} from './geometry';
+import {bend,locationAt} from './geometry';
+import {loopGrade} from './spatial';
 import {intercityX} from './intercity';
 
 const concrete=paint(0xb2b2a8),frame=paint(0x495766),ceramic=paint(0xe4e2d5);
@@ -214,7 +217,7 @@ function harbour(m:Model,stop:Stop,center:number,span:number){
   }
 }
 
-type Neighborhood=(m:Model,z:number,rand:()=>number,station:boolean,ground:boolean,margin:number)=>void;
+type Neighborhood=(m:Model,z:number,rand:()=>number,station:boolean,ground:boolean,margin:number,world?:number,otherLead?:boolean,groundY?:number)=>void;
 export function loopScenery(alongLine:Neighborhood){
   return (at:number,limit:number)=>{
     const m=new Model(),rand=random(at*29+19),end=limit;
@@ -310,6 +313,9 @@ export function loopScenery(alongLine:Neighborhood){
         westScenery(m,z,rand,alongLine);
         continue;
       }
+      if(isLoop&&!byCrossing(z,13))for(const s of [-1,1]){
+        if(wooded(z,s))trees(m,z,s,limitsAt(z)[s>0?1:0]);
+      }
       if(isLoop&&paddyScenery(m,z))continue;
       const crossing=byCrossing(z,12);
       if(isLoop&&canalSection(z)){
@@ -333,39 +339,43 @@ export function loopScenery(alongLine:Neighborhood){
       // Kampung Bandan IRL green triangle southwest of the curve (-X) & WTC commercial north (+X).
       const kpbPark=isLoop&&z>stops[19].z-740&&z<stops[19].z-55;
       if(jngThroat){
-        // South side (+X): Jl. Bekasi Barat wide avenue & urban blocks.
+        // South side (+X): Jl. Bekasi Barat wide avenue & dense urban shophouses.
         const rd=right+8.5;
-        if(!groundBlocked('cikarang',z,rd,5.5,5.2,-1.15)){
-          m.box(road,[rd,-1.35,z],[10.4,.28,9.5],2);
+        if(!groundBlocked('cikarang',z,rd,5.2,4.55,-1.15)){
+          m.box(road,[rd,-1.35,z],[10.4,.28,9.02],2);
           m.box(creamRoad,[rd,-1.2,z],[.14,.02,4.2],2);
-          m.box(concrete,[rd-5.1,-1.15,z],[.75,.4,9.4],2);
+          m.box(concrete,[rd-5.1,-1.15,z],[.75,.4,9.02],2);
         }
-        if(z%27===0&&!reserved('cikarang',z,rd+12.5,6.8,11)){
-          const h=7+rand()*9;
-          m.box(ceramic,[rd+12.5,h*.5-1.5,z],[11.5,h,20],2);
-          m.box(roof,[rd+12.5,h-1.4,z],[12,.38,20.5],2);
-          for(let y=1.2;y<h-2;y+=3.1)m.box(glass,[rd+6.68,y,z],[.14,1.55,17.8],2);
+        if(!reserved('cikarang',z,rd+11.5,5.8,4.6)&&!roadSpace('cikarang',z,rd+11.5,6)){
+          const h=6+rand()*8;
+          m.box(z%18===0?ceramic:concrete,[rd+11.5,h*.5-1.6,z],[10.5,h,8.6],2);
+          m.box(z%27===0?brick:roof,[rd+11.5,h-1.5,z],[11,.36,8.8],2);
+          for(let y=1.0;y<h-2;y+=3.1)m.box(glass,[rd+6.2,y,z],[.14,1.45,6.8],2);
+        }
+        if(z%18===0&&!reserved('cikarang',z,rd+5.4,1.8,2.4)){
+          m.box(tree,[rd+5.4,1.4,z],[.32,5.4,.32],0);
+          for(let j=0;j<5;j++)m.plane(foliage[j%foliage.length],[rd+5.4+rand()*1.6-.8,3.8+rand()*1.4,z+rand()*2-1],[4.4,4.2],[.2*j,rand()*3.14,0]);
         }
         // North side (-X): Dipo Lokomotif Jatinegara (terracotta heritage shed + dark corrugated bay).
         const dz=z-stops[11].z;
         const apronX=left-18;
-        if(!groundBlocked('cikarang',z,apronX,15,5.1,-1.25))
-          m.box(concrete,[apronX,-1.55,z],[30,.6,9.5],0);
+        if(!groundBlocked('cikarang',z,apronX,15,4.55,-1.25))
+          m.box(concrete,[apronX,-1.55,z],[30,.6,9.02],0);
         if(dz>145&&dz<325&&z%9===0){
           // Main terracotta-roofed locomotive shed + parallel dark-steel service bay.
           const shedX=left-26;
           if(!reserved('cikarang',z,shedX,11.5,5.5)){
-            m.box(concrete,[shedX,3.2,z],[20,9.2,9.1],2);
-            m.box(brick,[shedX-5.2,8.85,z],[11.2,.28,9.4],3,[0,0,.22]);
-            m.box(brick,[shedX+5.2,8.85,z],[11.2,.28,9.4],3,[0,0,-.22]);
+            m.box(concrete,[shedX,3.2,z],[20,9.2,9.02],2);
+            m.box(brick,[shedX-5.2,8.85,z],[11.2,.28,9.04],3,[0,0,.22]);
+            m.box(brick,[shedX+5.2,8.85,z],[11.2,.28,9.04],3,[0,0,-.22]);
             m.box(glass,[shedX+10.05,5.1,z],[.14,2.1,7.8],2);
             m.box(frame,[shedX+10.05,1.2,z],[.16,4.6,5.2],2);
-            m.box(rust,[shedX+10.12,7.1,z],[.22,.62,9.1],2);
+            m.box(rust,[shedX+10.12,7.1,z],[.22,.62,9.02],2);
           }
           const annexX=left-47;
           if(!reserved('cikarang',z,annexX,9.5,5.5)){
-            m.box(frame,[annexX,2.6,z],[16,8,9.1],2);
-            m.box(roof,[annexX,6.8,z],[17,.32,9.3],2);
+            m.box(frame,[annexX,2.6,z],[16,8,9.02],2);
+            m.box(roof,[annexX,6.8,z],[17,.32,9.04],2);
             m.box(glass,[annexX+8.06,4.4,z],[.14,1.6,7.4],2);
           }
         }
@@ -374,34 +384,40 @@ export function loopScenery(alongLine:Neighborhood){
           m.box(frame,[left-6,11.9,z],[2.4,.22,.28],2);
           m.box(light,[left-6,11.72,z],[1.9,.12,.55],0);
         }
-        for(const side of [-1,1]){
+        if(!worldMode)for(const side of [-1,1]){
           const x=side<0?left:right;
           for(let k=0;k<5;k++){
             const gx=x+side*(3+k*6);
-            if(!groundBlocked(currentLine(),z,gx,3.2,5.2,-2.35))
-              m.box(loopGround,[gx,-2.67,z],[6.2,.55,9.63],0);
+            if(!groundBlocked(currentLine(),z,gx,3.0,4.55,-2.35))
+              m.box(loopGround,[gx,-2.67,z],[6.0,.55,9.02],0);
           }
         }
         continue;
       }
       if(jngRetThroat){
-        // Keep the Pondok Jati curve approaching Jatinegara clear of suburban clutter inside the Dipo wedge.
+        // Populate outer edges of the Pondok Jati–Jatinegara flyover curve (clear of Dipo wedge).
+        alongLine(m,z,rand,false,true,4);
         for(const side of [-1,1]){
           const x=side<0?left:right;
-          for(let k=0;k<5;k++){
+          const tx=x+side*3.8;
+          if(rand()<.55&&!reserved(currentLine(),z,tx,2.4,4.4)&&!roadSpace(currentLine(),z,tx,4)){
+            m.box(tree,[tx,1.4,z],[.32,5.6,.34],0);
+            for(let i=0;i<5;i++)m.plane(foliage[i%foliage.length],[tx,3.3+rand()*1.8,z+rand()*2-1],[4.5,4.2],[.2*i,rand()*3.14,0]);
+          }
+          if(!worldMode)for(let k=0;k<5;k++){
             const gx=x+side*(3+k*6);
-            if(!groundBlocked(currentLine(),z,gx,3.2,5.2,-2.35))
-              m.box(loopGround,[gx,-2.67,z],[6.2,.55,9.63],0);
+            if(!groundBlocked(currentLine(),z,gx,3.0,4.55,-2.35))
+              m.box(loopGround,[gx,-2.67,z],[6.0,.55,9.02],0);
           }
         }
         continue;
       }
       if(kpbPark){
         // Kampung Bandan southwest green triangle (-X): lush tropical woodland & parkland.
-        for(let k=0;k<9;k++){
+        if(!worldMode)for(let k=0;k<9;k++){
           const gx=left-(4+k*8);
-          if(!groundBlocked('cikarang',z,gx,4.2,5.2,-2.25))
-            m.box(loopGround,[gx,-2.58,z],[8.4,.62,9.6],0);
+          if(!groundBlocked('cikarang',z,gx,4.0,4.55,-2.25))
+            m.box(loopGround,[gx,-2.58,z],[8.0,.62,9.02],0);
         }
         for(let t=0;t<3;t++){
           const tx=left-4-rand()*58;
@@ -411,10 +427,10 @@ export function loopScenery(alongLine:Neighborhood){
           for(let j=0;j<6;j++)m.plane(foliage[(j+t)%foliage.length],[tx+rand()*2.4-1.2,h-1.2+rand()*2,z+rand()*3-1.5],[5.2,4.8],[j*.25,rand()*3.14,0]);
         }
         // North/east side (+X): Ancol / WTC Mangga Dua commercial & logistics blocks.
-        for(let k=0;k<6;k++){
+        if(!worldMode)for(let k=0;k<6;k++){
           const gx=right+(4+k*8);
-          if(!groundBlocked('cikarang',z,gx,4.2,5.2,-2.25))
-            m.box(loopGround,[gx,-2.58,z],[8.4,.62,9.6],0);
+          if(!groundBlocked('cikarang',z,gx,4.0,4.55,-2.25))
+            m.box(loopGround,[gx,-2.58,z],[8.0,.62,9.02],0);
         }
         if(z%36===0&&!reserved('cikarang',z,right+22,12,14)){
           const h=9+rand()*12;
@@ -449,43 +465,57 @@ export function loopScenery(alongLine:Neighborhood){
             for(let t=-1;t<=1;t+=.2)m.box(frame,[bx-3.119,.38,bz+t],[.039,2.645,.044],0);
           }
         }
-      }else if(isLoop||Math.abs(z-stops[3].z)>186)alongLine(m,z,rand,station,!elevated,station?7:1);
+      }else if(isLoop||Math.abs(z-stops[3].z)>186){
+        const base=isLoop&&z>33300&&z<36480?loopGrade(z)-locationAt(z).y:undefined;
+        alongLine(m,z,rand,station,!elevated,station?7:1,z,false,base);
+      }
+      const groundY=elevated&&isLoop?loopGrade(z)-locationAt(z).y:-6.13;
+      const lift=groundY+6.13;
+      if(elevated&&isLoop&&z%27===0&&groundY<-5.4){
+        const center=(left+right)/2;
+        if(!occupiedByOther('cikarang',z,center,1.65,1.3,groundY-1,-3)){
+          const height=-4-groundY+1;
+          m.box(concrete,[center,-4-height/2,z],[2.16,height,2.06],2);
+          m.box(concrete,[center,-3.94,z],[right-left-.42,1.12,2.41],2);
+          m.box(frame,[center,-3.47,z],[right-left-.68,.24,2.42],2);
+        }
+      }
       for(const side of [-1,1]){
-        if(depot&&side===depot.side)continue;
+        if(depot&&side===depot.side||wooded(z,side)||roadSpace(currentLine(),z,side<0?left:right,10))continue;
         const x=side<0?left:right;
         if(elevated){
           const lane=x+side*5.45;
-          const roadClear=!occupiedByOther(currentLine(),z,lane,6.4,5.2,-6.5,1.5)&&
-            !groundBlocked(currentLine(),z,lane,6.4,5.2,-5.2);
+          const roadClear=!occupiedByOther(currentLine(),z,lane,6.4,5.2,lift-6.5,1.5)&&
+            !groundBlocked(currentLine(),z,lane,6.4,5.2,lift-5.2);
           if(roadClear){
-            m.box(road,[lane,-5.54,z],[10.9,.25,9.57],2);
-            m.box(creamRoad,[lane,-5.387,z],[.14,.02,4.41],2);
-            m.box(concrete,[lane+side*4.85,-5.12,z],[1.37,.69,9.33],2);
+            m.box(road,[lane,lift-5.54,z],[10.9,.25,9.57],2);
+            m.box(creamRoad,[lane,lift-5.387,z],[.14,.02,4.41],2);
+            m.box(concrete,[lane+side*4.85,lift-5.12,z],[1.37,.69,9.33],2);
             if(rand()<.37){
               const dir=rand()<.5?-1:1;
               const cx=lane+dir*2.19,body=[frame,ceramic,red,accentBlue][Math.floor(rand()*4)];
-              m.box(body,[cx,-4.88,z],[1.79,.64,4.23]);
-              m.box(glass,[cx,-4.293,z],[1.62,.57,2.63]);
-              m.box(body,[cx,-3.97,z],[1.63,.11,2.61]);
+              m.box(body,[cx,lift-4.88,z],[1.79,.64,4.23]);
+              m.box(glass,[cx,lift-4.293,z],[1.62,.57,2.63]);
+              m.box(body,[cx,lift-3.97,z],[1.63,.11,2.61]);
               for(const s of [-1,1]){
-                m.box(body,[cx+s*.808,-4.29,z],[.048,.58,.12]);
+                m.box(body,[cx+s*.808,lift-4.29,z],[.048,.58,.12]);
                 for(const d of [-1,1]){
-                  m.cylinder(frame,[cx+s*.815,-5.12,z+d*1.37],.62,.23,[0,0,Math.PI/2]);
-                  m.box(d===dir?light:red,[cx+s*.606,-4.87,z+d*2.126],[.411,.183,.047]);
+                  m.cylinder(frame,[cx+s*.815,lift-5.12,z+d*1.37],.62,.23,[0,0,Math.PI/2]);
+                  m.box(d===dir?light:red,[cx+s*.606,lift-4.87,z+d*2.126],[.411,.183,.047]);
                 }
               }
             }
           }
-          if(z%18===0&&!reserved(currentLine(),z,x+side*12,2.4)&&!occupiedByOther(currentLine(),z,x+side*12,2.6,3.2,-6.2,1)){
-            m.box(tree,[x+side*12,-3.39,z],[.28,5.51,.32]);
-            for(let j=0;j<6;j++)m.plane(foliage[j%foliage.length],[x+side*12,-.89+rand()*1.47,z],[4.54,5.23],[j*.32,j*1.51,0]);
+          if(z%18===0&&!reserved(currentLine(),z,x+side*12,2.4)&&!occupiedByOther(currentLine(),z,x+side*12,2.6,3.2,lift-6.2,1)){
+            m.box(tree,[x+side*12,lift-3.39,z],[.28,5.51,.32]);
+            for(let j=0;j<6;j++)m.plane(foliage[j%foliage.length],[x+side*12,lift-.89+rand()*1.47,z],[4.54,5.23],[j*.32,j*1.51,0]);
           }
         }
-        const gy=elevated?-6.13:-2.67;
-        for(let k=0;k<5;k++){
+        const gy=elevated?groundY:-2.67;
+        if(!worldMode)for(let k=0;k<5;k++){
           const gx=x+side*(3+k*6);
-          if(!groundBlocked(currentLine(),z,gx,3.2,5.2,gy+.3))
-            m.box(loopGround,[gx,gy,z],[6.2,.55,9.63],0);
+          if(!groundBlocked(currentLine(),z,gx,3.0,4.55,gy+.3))
+            m.box(loopGround,[gx,gy,z],[6.0,.55,9.02],0);
         }
         if(!elevated&&rand()<.47&&!station){
           const tx=x+side*3.12;
@@ -497,6 +527,7 @@ export function loopScenery(alongLine:Neighborhood){
     }
     const group=m.finish();
     bend(group,0,false);
+    overpasses(group,at,end);
     return group;
   };
 }

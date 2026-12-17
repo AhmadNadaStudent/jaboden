@@ -354,7 +354,7 @@ const clockWarning=canvasTexture(448,100,c=>{
   c.fillStyle='#eee';c.font='32px Arial';c.fillText('Exit',345,69);
 });
 export function concourse(m:Model,stop:Stop,compact:boolean){
-  const n=west?70+Number(stop.code.slice(1)):isPriuk?60+Number(stop.code.slice(2)):isLoop?30+Number(stop.code.slice(1)):Number(stop.code.slice(1)),map=diagram(stop),crowd=passengers(m);
+  const n=west?70+Number(stop.code.slice(1)):isPriuk?60+Number(stop.code.slice(2)):isLoop?30+Number(stop.code.slice(1)):Number(stop.code.slice(1)),map=diagram(stop),crowd=passengers(m,stop.name,contact);
   const artIdx=n===1?0:n<=8?1:n===17||n===18?2:n>=19?4:3;
   const art=posters[artIdx], art2=posters[(artIdx+1)%posters.length];
   const randomize=random(1859+n*761);
@@ -362,7 +362,6 @@ export function concourse(m:Model,stop:Stop,compact:boolean){
     let style=Math.floor(randomize()*7);
     if(style===6)style=7;
     crowd.add(staff?6:style,x,z,f*pi/2+(randomize()-.5)*1.273,staff?1:.892+randomize()*.128);
-    shade(m,x,z,.867,.789);
   };
   function dress(x:number,s:number,y:number,z:number,idx:number,span:number,island:boolean){
     const d=z-stop.z;
@@ -388,11 +387,11 @@ export function concourse(m:Model,stop:Stop,compact:boolean){
         m.box(frame,[x,2.89,next],[2.285,.435,.094],2);
       }
       const busy=west?['R01','R02','R03','R06','R08','R09','R12','R20','T01','T09','T11'].includes(stop.code):isLoop?['C10','C13','C15','C21','C26','C12'].includes(stop.code):n===1||n===5||n===6||n===10||n===11||n===14||n===19||n===20||n===22||n===25;
-      if((idx%2===0||busy)&&d<28&&d>-158){
+      if(d<28&&d>-158){
         const pos=next+(randomize()-.5)*1.43;
         walk(x+s*(.909+randomize()*.42),pos,s,idx===22&&s===1);
-        if(busy&&idx%3===0&&!compact)walk(x+s*1.16,pos+.916,s);
-        if(!compact&&island&&idx%3===1)walk(x-s*1.221,next-.428,-s);
+        if(busy||!compact&&idx%2===0)walk(x+s*1.16,pos+.96,s);
+        if(island&&(!compact||idx%2===0))walk(x-s*1.221,next-.428,-s);
       }
     }
     // Suspended wiring tray with transverse rungs, ballast and twin tubes.
@@ -421,8 +420,8 @@ export function concourse(m:Model,stop:Stop,compact:boolean){
     }
     if(Math.abs(x-trainX)>9){
       // Far islands are visible through the carriage and from the reverse cab.
-      if(!compact&&(!island||s===1)){
-        for(const a of [-143,-69,-32,27]){
+      if(!island||s===1){
+        for(const a of compact?[-130,-63,14]:[-143,-126,-107,-89,-69,-49,-32,-15,8,27]){
           walk(x+s*1.27,z+a+randomize()*3,s);
           if(island)walk(x-s*1.16,z+a+1+randomize()*3,-s);
         }
@@ -446,6 +445,11 @@ export function concourse(m:Model,stop:Stop,compact:boolean){
     }
     for(let car=0;car<8;car++)for(const offset of [2.676,7.331,12.219,16.874]){
       const pos=(n===9?z:marker(stop,dir))-dir*(car*19.89+offset);
+      // Flank each doorway, leaving its centre and the tactile strip free.
+      if(pos>z+lo+2&&pos<z+hi-2&&(!compact||car%2===0)){
+        walk(x+s*1.55,pos-1.1,s);
+        if(!compact)walk(x+s*1.49,pos+1.1,s);
+      }
       for(const dir of [-1,1]){
         const j=pos+dir*.929;
         m.box(white,[x+s*1.676,.013,j],[.739,.015,.055],2);

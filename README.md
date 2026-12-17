@@ -62,7 +62,7 @@ Kedua rekaman menampilkan perjalanan menuju Jayakarta dari kamera luar dan kabin
 - **Dinamika Gerak Realistis (Goyangan & Kemiringan Belok)** — Simulasi goyangan suspensi bogie (*train sway*), sentakan wesel, anggukan rem/akselerasi, serta kemiringan rel otomatis ke dalam tikungan (*curve banking / cant*) pada kabin dan seluruh rangkaian 8 kereta, yang intensitasnya bisa diatur bebas (`0%–150%`) lewat menu **Pengaturan**.
 - **Sistem Audio Kereta, Ambience Hidup & Announcer KRL Jabodetabek Autentik**:
   - **Menu Pengaturan Terpadu & Mixer 5 Kanal:** Kontrol volume `Master`, `SFX Kereta`, `Environment`, `Announcer PA`, dan `Iklan KRL`, pemilihan gaya PA, serta pengaturan gerakan kereta dalam satu menu HUD ringkas (tersimpan otomatis di browser).
-  - **PA Announcer KRL (4 Mode):** `Kombinasi` (template jernih + mic PA kondektur), `Kondektur` (tipikal suara mic PA), `Otomatis` (pengumuman dwibahasa ID/EN jernih + jingle KRL), dan `Mati`, dilengkapi lima spot audio. Mode Kombinasi dan Kondektur juga memutar imbauan barang bawaan, kebersihan dan emisi bila masih cukup waktu sebelum tiba.
+  - **Pengumuman KRL** tersedia dalam empat mode. Kombinasi memadukan pengumuman otomatis dwibahasa dengan suara petugas saat pintu bergerak. Kondektur memakai mikrofon untuk seluruh pengumuman. Otomatis memakai suara stasiun dan jingle. Mati menonaktifkan PA. Pilih suara pria, wanita, atau pemilihan otomatis yang tetap selama satu perjalanan.
   - **Audio Traksi, Ambience & Kabin:** Suara motor mengikuti tabel `MOTOR_P1/P2/B1/B2`, roda lintas kecepatan, gesekan flens tikungan, benturan wesel, **efek Doppler & hempasan angin KRL berpapasan sesuai kecepatan relatif asli**, klakson 2 nada, pintu pneumatik, melodi **Westminster KAI** utuh 16 nada + suasana peron & senja kota *gapless*, **SFX mekanis deadman pedal**, serta tiga rekaman palang pintu. Suara palang memudar hingga senyap pada jarak 66 m. Rekaman utama berasal dari Indonesia, dua variasi dari Jepang. Sumber dan status izin ada di [kredit audio](public/CREDITS.txt).
   - **Akustik Kamera Adaptif:** Suara PA, iklan, mesin, dan kabin otomatis berubah antara sudut pandang dalam kabin (`1`), luar rangkaian (`2`), dan peron stasiun berikutnya (`3`).
 - **Jelajah peron dan siklus waktu** memakai pencahayaan HDR dari pagi hingga malam, bayangan kontak, berkas cahaya matahari (*sun shafts*), *bloom*, dan dukungan kontrol desktop maupun layar sentuh.
@@ -128,11 +128,37 @@ Rute Bogor dan Nambo dapat dipilih tanpa memuat ulang halaman. Percabangan selat
 
 ---
 
+### Android dan bermain offline
+
+Buka versi produksi melalui HTTPS di Chrome Android. Di **Pengaturan**, tekan **Layar penuh**. Tunggu hingga tertulis **Siap dimainkan offline** sebelum memutus internet. Unduhan awal mencakup semua lintas dan audio lokal, sekitar 30 MB. Di menu Chrome, pilih **Instal aplikasi** atau **Tambahkan ke layar utama** jika tersedia. Buka lagi saat terhubung untuk mengambil pembaruan. Penghapusan data situs atau ruang penyimpanan yang menipis dapat menghapus cache.
+
+Gunakan `npm run build` dan `npm run preview` untuk menguji secara lokal di localhost. Server pengembangan tidak memasang service worker. Alamat IP LAN melalui HTTP tidak mendukung instalasi offline.
+
+### Grafis
+
+Di **Pengaturan → Tampilan**, pilih Low, Med, High atau Ultra. Radius detail penuh bawaan adalah 175 m, 300 m dan 500 m untuk tiga preset pertama. Ultra memuat seluruh jaringan secara bertahap dan memakai detail **Adaptif** sesuai ukuran objek di layar dan zoom. Pilih **Tanpa LOD** untuk memaksa model lengkap. Geometri di luar jangkauan kamera tetap berada di RAM. Gunakan Ultra di PC dengan memori dan GPU yang memadai.
+
+Di **Grafis lanjut**, ubah radius detail, target resolusi dinamis (mati, 30, 45, 60, 75, 90 atau 120 FPS), MSAA, occlusion culling, SSAO, bayangan matahari, refleksi layar (SSR) dan kabut secara terpisah. Misalnya, pilih Ultra lalu atur **Detail penuh** ke 500 m untuk mempertahankan efek tanpa memuat seluruh jaringan. **Pulihkan preset** mengembalikan setelan grafis bawaan preset terpilih.
+
+Ultra memakai SSAO tinggi, tiga tingkat bayangan (hingga 4096, 4096 dan 2048 piksel per sisi), SSR untuk kaca dan panel baja JR 205, kabut volumetrik dan occlusion culling untuk kelompok objek statis. Resolusi dinamis menyesuaikan ukuran render antara 60% dan 100% per sisi saat adegan terus diperbarui. Ultra menargetkan 75 FPS. Hasilnya bergantung pada perangkat dan kepadatan adegan. Bayangan menengah diperbarui setiap 6 frame dan bayangan jauh setiap 24 frame, atau lebih cepat saat kamera atau matahari berpindah jauh. Tanpa dukungan HDR WebGL, efek layar dan MSAA dinonaktifkan.
+
+Pengaturan menjeda perjalanan selama panel terbuka. **Terapkan dan mulai ulang** menyimpan perubahan grafis dan mengakhiri perjalanan. Menutup dengan tombol silang atau Esc membatalkan perubahan grafis yang belum diterapkan. Volume, gerakan dan tampilan FPS langsung berlaku.
+
+Kabut mengikuti jam simulasi WIB di semua preset. Kabut mulai terbentuk setelah tengah malam, paling tebal pukul 04.45–05.15, lalu hilang pukul 07.00. Ini siklus harian tetap. Pada siang hari, hanya objek dekat batas jarak pandang yang memudar.
+
+Aktifkan **Tampilkan FPS** untuk melihat laju bingkai di kanan atas peron atau di kiri Pengaturan saat mengemudi. Di mode pengembang `/world`, angka FPS muncul di samping nama stasiun dan aktif secara bawaan jika belum ada pilihan tersimpan. Saat gambar statis, gim melewati render yang tidak perlu sehingga angkanya bisa turun.
+
+Keramaian peron dan volume suara penumpang mengikuti jam simulasi WIB dan jadwal perjalanan. Peron cenderung ramai sekitar pukul 06.00–09.00 dan 16.00–19.00. Pola stasiun transit, permukiman, pusat kota, dan perkantoran berbeda. Kepadatan ini merupakan perkiraan hari kerja. Petugas tetap terlihat saat peron sepi.
+
+### Turun dari kereta
+
+Saat kereta telah berhenti di penanda stasiun antara, tekan **Esc** atau **Jeda**, lalu **Berhenti di sini**. Di tujuan akhir pilih **Lanjutkan eksplorasi**. Jam simulasi berjalan terus saat menjelajah. Tekan **B** atau **Masinis** untuk memulai perjalanan dari stasiun itu.
+
 ### Peta jaringan
 
 Peta besar menampilkan posisi pada jam simulasi ketika peta dibuka. Kecepatan dan posisi KA di antara dua titik jadwal dihitung dari waktu lintas dan waktu berhenti. Minimap menampilkan jalur yang tersedia dalam model. Arah perjalanan hingga tujuan disorot dan jalur lain berwarna abu-abu. Jarak antarsepur diperbesar pada skala kecil agar tetap terbaca.
 
-Pengumuman dan iklan bergantian memakai satu kanal PA. Membuka peta atau menjeda permainan membekukan waktu audio. Rekaman dilanjutkan ketika permainan aktif lagi. Beberapa stasiun belum memiliki rekaman nama khusus sehingga menggunakan imbauan umum. Daftar sumber ada di [kredit audio](public/CREDITS.txt).
+Pengumuman dan iklan bergantian memakai satu kanal PA. Membuka peta atau menjeda permainan membekukan waktu audio. Rekaman dilanjutkan ketika permainan aktif lagi. Bank lokal mencakup 84 nama stasiun. Panggilan pintu, pengantar stasiun, dan peringatan celah peron memakai cuplikan perjalanan. Nama serta sebagian kalimat penghubung dibuat dengan suara neural dan diolah agar terdengar melalui pengeras suara kabin. Daftar sumber ada di [kredit audio](public/CREDITS.txt).
 
 ## 🗺️ Koridor & Stasiun
 
@@ -225,6 +251,14 @@ Jalankan `npm run dev` dan buka terminal kedua di direktori proyek. Tes mengguna
 
 - `npm run build` memeriksa TypeScript dan membuat bundel produksi.
 - `npm test -- --logic` memeriksa kedua arah, jadwal, penanda berhenti, pintu, posisi matahari, batas dinding, dan Web Audio.
+- `node scripts/settings-check.mjs` memeriksa pengaturan desktop dan Android, navigasi, penyimpanan, dan pemulihan preset.
+- `node scripts/crowd-check.mjs` menguji profil kepadatan semua stasiun, pergantian hari, jumlah penumpang serta bayangannya di Manggarai dan Citayam.
+- `node scripts/effects-check.mjs` memeriksa render setiap preset, radius detail, siklus kabut, bayangan dan resolusi dinamis.
+- `node scripts/performance-check.mjs` mengukur render Ultra 1080p di Manggarai dan kabin dengan server Vite aktif. Uji ini mengukur kecepatan render tanpa batas refresh layar. Gunakan HUD untuk memantau FPS selama permainan.
+- `node scripts/world-check.mjs` memeriksa koordinat, FPS, keselarasan peta dasar pada lima stasiun, ekspor GLB dan tata letak layar sentuh.
+- `node scripts/explore-stop-check.mjs` memeriksa perjalanan ke peron saat jeda dan di stasiun akhir pada desktop dan emulasi Android.
+- `node scripts/offline-check.mjs` memeriksa layar penuh dan mode masinis offline lewat Chrome dengan emulasi Android pada server preview port 4173.
+- `node scripts/pa-library-check.mjs` memeriksa urutan pengumuman tiap lintas dan mendekode semua klip PA.
 - `node scripts/pa-check.mjs` menjalankan audio asli pada jam Web Audio, termasuk jeda, pergantian stasiun dan petak pendek Sudirman–BNI City. Tes gagal jika klip berhenti sebelum waktunya.
 - `node scripts/service-check.mjs` memeriksa peta, pedal, konfirmasi, lebar speedometer, dan sampel kecepatan KA jarak jauh setiap menit selama sehari.
 - `node scripts/audit-track.mjs` memeriksa jarak perlintasan pada salinan relasi OSM lokal di `work/`. Opsi `--write` membuat ulang [posisi wesel](src/switches.json) (© kontributor OpenStreetMap, ODbL 1.0). Data ini mencakup peralatan wesel, suara roda dan guncangan. Lengkung sepur cabang tetap merupakan pendekatan.

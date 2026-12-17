@@ -117,6 +117,8 @@ try{
     const mri=scene.getObjectByName('Manggarai · B09 / C13');
     if(!mri)throw Error('Missing interchange');
     check(mri,'B09/C13',0,false,true);
+    const {bukitDuri}=await import('/src/bukitDuri.ts');
+    check(withAlignment(false,bukitDuri),'B09/BUD',0,false,false);
     for(const block of sections){
       seen.add(block.id);
       for(const tier of [0,1,2,3]){

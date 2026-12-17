@@ -4,7 +4,7 @@ import {jatiRoutes,jatiCrossing,jatiFork,switchSites} from './layout';
 import { Model, paint } from './model';
 import { currentLine, westBridge,openCountry,cikarangReach,dukuhOrigin,depotSites,isRegional,isLoop,isNambo, trainX, span, southJoin, stops, gambir } from './line';
 import {byCrossing} from './crossings';
-import {loopSection,doubleTrack,parallelX,ease,inFork,branchStart} from './layout';
+import {airportSpacing,loopSection,doubleTrack,parallelX,ease,inFork,branchStart} from './layout';
 import type { Environment } from './surfaces';
 
 export const joint = southJoin;
@@ -81,7 +81,7 @@ export function track(m:Model,x:number,from:number,to:number,alignment?:(z:numbe
   for(let a=from; a<to-.0001; a+=step){
     const b=Math.min(a+step,to);
     const ax=pos(a), bx=pos(b);
-    strip(m,slab,ax,bx,a,b,-1.999,3.91,1.94);
+    strip(m,slab,ax,bx,a,b,-2.02,3.84,1.88);
     strip(m,ballast,ax,bx,a,b,spur?-.974:-.966,3.91,.192);
     for(const sign of [-1,1]){
       const dx=sign*.535;
@@ -139,6 +139,9 @@ export function limitsAt(z:number,branch=isNambo) {
     else widen(-1.62,16.97,d,-168,65,32);
   }
   widen(-8.2,23.55,z,-244,116,135);
+  // Keep street furniture outside both airport leads through JPL 14.
+  if(z>609&&z<1170)left=Math.min(left,trainX-2.34-airportSpacing(z)*ease(z,609,650));
+  if(z>628&&z<800)right+=13.5*ease(z,628,678)*(1-ease(z,702,800));
   widen(-6.52,21.87,z-gambir.z,-290,195,56);
   return [left,Math.max(right,(branch===isNambo?parallelX(z):branch?trainX:secondX)+2.34)];
 }
@@ -171,14 +174,15 @@ export function viaduct(m:Model,from:number,to:number,inside:boolean,ground=fals
     else {
       // At-grade formations and wide terminal aprons use continuous ballast
       // below the individual track beds so no grey concrete cuts through gravel.
-      m.box(ballast,[(x0+x1+x2+x3)/4,-1.57,(a+b)/2],[wide+.24,1.10,b-a+.74],2);
+      m.box(ballast,[(x0+x1+x2+x3)/4,-1.61,(a+b)/2],[wide+.24,1.02,b-a+.01],2);
     }
     if(inside||byCrossing(z+1.5,5.3))continue;
     for(const [ax,bx] of [[x0,x1],[x2,x3]]){
       // Leave the inside of the Y free of fences on both approaches.
       if(occupiedByOther(currentLine(),z+1.5,(ax+bx)/2,.75,2.2,-1.6,ground?1.3:.95))continue;
       // Leave parapet open where the Manggarai express & airport leads merge into Bogor viaduct.
-      if(!isRegional&&((ax===x2&&z>=-1170&&z<=-740)||(ax===x0&&z>=740&&z<=1170)))continue;
+      if(!isRegional&&((ax===x2&&z>=628&&z<800)||(ax===x0&&z>=588&&z<651)))continue;
+      if(!isRegional&&ax===x2&&z>=-1170&&z<=-740)continue;
       if(isLoop&&depotSites.some(site=>Math.abs(site.z-z)<384&&(site.side<0?ax===x0:ax===x2)))continue;
       if(inFork(z)&&(branch?ax===x0:ax===x2))continue;
       if(isLoop&&ax===x2&&[16,17].some(i=>z<stops[i].z-165&&z>stops[i].z-570))continue;

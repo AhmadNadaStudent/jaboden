@@ -39,6 +39,11 @@ export function platforms(stop:Stop) {
   if((sides||edges?.includes('l'))&&rails.length>1)p.push({x:rails[rails.length-1]+4.35,side:-1,island:false,label:String(numbers.at(-1))});
   return p;
 }
+// Additional airport lead settles alongside the main pair before JPL 14.
+// This distance is shared by the track mesh, NPCs, barriers and portals.
+export function airportSpacing(z:number){
+  return (4.25+21.65*(1-ease(z,300,674)))*(1-ease(z,867,1170));
+}
 export function ease(v:number,start:number,end:number){
   const t=Math.max(0,Math.min(1,(v-start)/(end-start)));
   return t*t*(3-2*t);

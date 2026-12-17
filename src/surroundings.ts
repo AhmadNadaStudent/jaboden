@@ -1,4 +1,5 @@
 import {occupied} from './clearance';
+import {worldMode} from './graphics';
 import * as T from 'three';
 import { Model, paint } from './model';
 
@@ -18,8 +19,8 @@ export function addNeighborhood(model: Model, roll: Roll) {
   const skylineGlass = paint(0x50616b, .51, .23);
   const pick = <V,>(items: V[]) => items[Math.floor(roll() * items.length)];
 
-  model.box(pavers, [0, -10.7, -40], [700, 1, 700], 2);
-  for (const x of [-75, -46, 29, 62]) model.box(road, [x, -10.167, -32], [5.8, .06, 221], 2);
+  if (!worldMode) model.box(pavers, [0, -11.55, -40], [420, .8, 420], 2);
+  for (const x of [-75, -46, 29, 62]) model.box(road, [x, -10.55, -32], [5.8, .08, 221], 2);
   for (const side of [-1, 1]) {
     for (let row = 0; row < 6; row++) {
       for (let column = 0; column < 22; column++) {
@@ -30,7 +31,8 @@ export function addNeighborhood(model: Model, roll: Roll) {
         const height = 3.25 + roll() * 5.9;
         if(occupied(x,z,width/2+.55,depth/2+.45))continue;
         const top = -10.17 + height;
-        model.box(pick(walls), [x, top - height / 2, z], [width, height, depth], 0);
+        const base = -12.8;
+        model.box(pick(walls), [x, (top + base) / 2, z], [width, top - base, depth], 0);
         const roof = pick(roofs);
         const rise = width * .29;
         for (const slope of [-1, 1]) {
@@ -64,7 +66,8 @@ export function addNeighborhood(model: Model, roll: Roll) {
     const depth = 8 + roll() * 14;
     if(occupied(x,z,width/2+.25,depth/2+.25))continue;
     const body = pick(towers);
-    model.box(body, [x, -10 + height / 2, z], [width, height, depth], 0);
+    const tBase = -12.8, tTop = -10 + height;
+    model.box(body, [x, (tTop + tBase) / 2, z], [width, tTop - tBase, depth], 0);
     model.box(body, [x - width * .12, height - 9, z], [width * .65, 3.9, depth * .77], 0);
     for (let y = -5; y <= height - 12; y += 3.3) model.box(louver, [x, y, z + depth / 2 + .05], [width * .88, .67, .09], 0);
     for (let y = -5; y <= height - 12; y += 3.3) {

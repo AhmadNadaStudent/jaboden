@@ -2,6 +2,8 @@
 #world-panel,#world-help,#world-pad,#world-minimap-wrap {position:absolute;display:flex;align-items:center;gap:.7rem;background:#061b38e6;border:1px solid #ace0ff38;border-radius:.8rem;color:white;backdrop-filter:blur(8px)}
 #world-panel {left:max(1rem,env(safe-area-inset-left));top:max(1rem,env(safe-area-inset-top));padding:.75rem 1rem}
 #world-panel b {color:#78dfff;font-size:.76rem;margin-right:.45rem;text-transform:uppercase;letter-spacing:.08em}
+#world-panel #fps {display:inline-block;margin-left:.55rem;vertical-align:middle;line-height:1.1}
+#world-panel #fps[hidden] {display:none}
 #world-panel small {display:block;margin-top:.22rem;color:#cadff8}
 #world-panel .world-coords {display:block;margin-top:.28rem;font-family:Consolas,'Cascadia Mono',monospace;font-size:.74rem;color:#93dcff;font-variant-numeric:tabular-nums;letter-spacing:.01em}
 #world-panel :is(a,button),#world-pad button {border:1px solid #99d4ff44;background:#18518077;border-radius:.46rem;font-size:.85rem;color:white;text-decoration:none;padding:.62rem .84rem;cursor:pointer;touch-action:none;white-space:nowrap}

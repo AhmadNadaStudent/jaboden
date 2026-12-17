@@ -1,9 +1,10 @@
 import {trainLength} from './line';
+import {passengerDemand} from './demand';
 import {curvature} from './geometry';
 import {crossings,closure,warningRadius,warningGain} from './crossings';
 import {bogies,switchSites,ease} from './layout';
 import {adList,ads,braking,motors,samples,traction,type AdId,type Clip} from './sfx';
-import {announcerLabels,createAnnouncer,type AnnouncerMode} from './announcer';
+import {announcerLabels,createAnnouncer,type AnnouncerMode,type Conductor} from './announcer';
 import type {Driving} from './driving';
 
 const running=['run0','run2','run4','run6'] as const;
@@ -39,13 +40,50 @@ function loadStoredMix():AudioMix{
   }
 }
 
+// PA and adverts share one set of ceiling speakers. Two short, filtered
+// reflections put the dry mono signal between the walls without a feedback loop.
+function carriageSpeakers(ac:AudioContext,master:GainNode){
+  const input=ac.createBiquadFilter(),direct=ac.createStereoPanner(),level=ac.createGain();
+  input.type='lowpass';
+  input.frequency.value=9000;
+  input.connect(direct).connect(level).connect(master);
+  const walls=ac.createBiquadFilter();
+  walls.type='lowpass';
+  walls.frequency.value=3600;
+  input.connect(walls);
+  for(const [seconds,pan,amount] of [[.013,-.86,.18],[.026,.8,.13]]){
+    const delay=ac.createDelay(.05),side=ac.createStereoPanner(),bounce=ac.createGain();
+    delay.delayTime.value=seconds;
+    side.pan.value=pan;
+    bounce.gain.value=amount;
+    walls.connect(delay).connect(side).connect(bounce).connect(level);
+  }
+  function position(run:Driving,yaw:number){
+    const now=ac.currentTime,open=run.doorProgress;
+    const distance=run.camera===3?1/(1+Math.abs(run.remaining)/55):1;
+    const volume=run.outside?(.43+.42*open)*distance:.96;
+    const cutoff=run.outside?2550+4050*open:9000;
+    const pan=run.camera===3?Math.sign(run.doorSide)*.38:Math.sin(yaw)*.23;
+    level.gain.setTargetAtTime(volume,now,.09);
+    input.frequency.setTargetAtTime(cutoff,now,.09);
+    direct.pan.setTargetAtTime(pan,now,.09);
+  }
+  return {input,position};
+}
+
 export function trainAudio(
   button:HTMLButtonElement,
   announcerButton?:HTMLButtonElement,
   mixerRoot?:HTMLElement,
 ){
   let context:AudioContext|undefined,master:GainNode,sfxBus:GainNode,envBus:GainNode,paBus:GainNode,adBus:GainNode,adTone:BiquadFilterNode;
+  let speakers:ReturnType<typeof carriageSpeakers>;
   const announcer=createAnnouncer();
+  const crewKey='jaboden.conductor';
+  try{
+    const selected=localStorage.getItem(crewKey);
+    if(selected==='pria'||selected==='wanita')announcer.setConductor(selected);
+  }catch{/* Storage unavailable */}
   const clips=new Map<Clip,Promise<AudioBuffer>>();
   const adClips=new Map<AdId,Promise<AudioBuffer>>();
   const layers=new Map<Clip,Layer>();
@@ -68,8 +106,8 @@ export function trainAudio(
     if(!context||!master)return;
     const now=context.currentTime;
     master.gain.setTargetAtTime(enabled?mixVol.master:0,now,.03);
-    sfxBus.gain.setTargetAtTime(mixVol.sfx*(ducked?.62:1),now,.03);
-    envBus.gain.setTargetAtTime(mixVol.env*(ducked?.46:1),now,.03);
+    sfxBus.gain.setTargetAtTime(mixVol.sfx*(ducked?.69:1),now,ducked?.065:.38);
+    envBus.gain.setTargetAtTime(mixVol.env*(ducked?.56:1),now,ducked?.075:.42);
     paBus.gain.setTargetAtTime(mixVol.announcer,now,.03);
     adBus.gain.setTargetAtTime(mixVol.ads,now,.03);
   }
@@ -155,7 +193,15 @@ export function trainAudio(
       const node=ac.createBufferSource(),output=ac.createGain();
       output.gain.value=0;
       node.loop=true;
-      const dest=busFor(id);
+      let dest:AudioNode=busFor(id);
+      // Keep speech from the distant platform as a murmur behind the onboard PA.
+      if(id==='ambPlatform'){
+        const filter=ac.createBiquadFilter();
+        filter.type='lowpass';
+        filter.frequency.value=690;
+        filter.connect(dest);
+        dest=filter;
+      }
       let panner:StereoPannerNode|undefined;
       if(pan!==undefined&&typeof ac.createStereoPanner==='function'){
         panner=ac.createStereoPanner();
@@ -245,14 +291,15 @@ export function trainAudio(
 
       paBus=context.createGain();
       paBus.gain.value=mixVol.announcer;
-      paBus.connect(master);
+      speakers=carriageSpeakers(context,master);
+      paBus.connect(speakers.input);
 
       adBus=context.createGain();
       adBus.gain.value=mixVol.ads;
       adTone=context.createBiquadFilter();
       adTone.type='lowpass';
       adTone.frequency.value=12000;
-      adTone.connect(adBus).connect(master);
+      adTone.connect(adBus).connect(speakers.input);
 
       announcer.attach(context,paBus);
     }
@@ -277,30 +324,44 @@ export function trainAudio(
     gear=run.gear;
   }
 
+  let platformGain=1;
+  function platform(name:string,clock:number){
+    platformGain=.12+.95*passengerDemand(name,clock);
+    if(context&&enabled&&active&&!trip){
+      layer('envStation',.58*platformGain,1,-.21*.72);
+      layer('ambPlatform',.18*platformGain,1,-.21);
+    }
+  }
   function mix(run?:Driving,traffic?:OpposingTrain[],yaw=0){
     if(!context||!enabled||!active)return;
     const near=run?Math.min(Math.abs(run.position-run.startZ),Math.abs(run.remaining)):0;
-    const doorsOpen=Boolean(run&&run.doorPhase!=='closed');
+    const opening=run?.doorProgress??0;
+    // Door side is defined relative to the direction of travel.
+    const platformPan=run?(run.doorSide>0?-1:1)*(run.camera===1?.64*Math.cos(yaw):
+      run.camera===2?.44*Math.cos(yaw-.36)*(run.rear?-1:1):-.32):-.21;
     const stationNear=run?Math.max(0,1-near/165):1;
 
     // Living multi-layer environment staging:
     // 1) KAI Westminster chime near stations / Manggarai platform
     const chimeLevel=run
-      ?(run.outside?(doorsOpen ? .28:.22):(doorsOpen ? .20:.13))*Math.max(0,1-near/145)
+      ?(run.outside?.21+.06*opening:.09+.08*opening)*Math.max(0,1-near/145)
       :.34;
-    layer('station',chimeLevel);
+    layer('station',chimeLevel,1,platformPan*.36);
     // 2) Living commuter platform concourse murmur & station bustle
     const platformCrowd=run
-      ?(run.outside?(doorsOpen ? .62:.48):(doorsOpen ? .44:.24))*stationNear
+      ?(run.outside?.48+.14*opening:.21+.22*opening)*stationNear
       :.58;
-    layer('envStation',platformCrowd);
+    const gain=run?.last&&run.target
+      ?.12+.95*passengerDemand((Math.abs(run.position-run.startZ)<Math.abs(run.remaining)?run.last:run.target).name,run.clock)
+      :platformGain;
+    layer('envStation',platformCrowd*gain,1,platformPan*.72);
     // 3) Living Jakarta-Depok urban twilight corridor breeze & distant road flow
     const cityAir=run
-      ?(run.outside ? .48:(doorsOpen ? .26:.14))
+      ?(run.outside ? .48:.14+.12*opening)
       :.46;
     layer('envCity',cityAir*(1+.26*Math.sin((run?.position??0)/97)));
-    layer('ambPlatform',stationNear*(run?(doorsOpen ? .26:run.outside ? .17:.086):.22),1,-.21);
-    layer('ambCabin',run?ease(run.speed,1,9)*(run.outside ? .08:.19):0,run?.speed?Math.min(1.08,.87+run.speed*.01):1);
+    layer('ambPlatform',gain*stationNear*(run?(run.outside?.13:.05)+.075*opening:.18),1,platformPan);
+    layer('ambCabin',run?ease(run.speed,1,9)*(run.outside ? .08:.19):0,run?.speed?Math.min(1.08,.87+run.speed*.01):1,-platformPan*.28);
 
     announcer.update(run);
     if(!run){
@@ -309,11 +370,11 @@ export function trainAudio(
       return;
     }
 
-    // Update ad acoustics (crisp inside cab, softly muffled outside train)
+    speakers.position(run,yaw);
     if(adTone){
       const now=context.currentTime;
-      adTone.frequency.setTargetAtTime(run.outside?(doorsOpen?5200:2400):12000,now,.08);
-      adBus.gain.setTargetAtTime(mixVol.ads*(run.pedalCountdown ? .16:1)*(run.outside?(doorsOpen ? .48:.22):1),now,.08);
+      adTone.frequency.setTargetAtTime(run.outside?4200+2200*opening:12000,now,.08);
+      adBus.gain.setTargetAtTime(mixVol.ads*(run.pedalCountdown ? .16:1)*(run.outside?.65:1),now,.08);
     }
 
     // Reserve the approach window before starting a spot. Always allow
@@ -329,7 +390,7 @@ export function trainAudio(
     }else if(!adVoice&&announcer.readyForSpot()&&!run.pedalCountdown&&run.gear>0&&run.speed>6&&run.elapsed>=nextAd){
       const room=(run.remaining-425)/Math.max(22.23,run.speed);
       nextAd=run.elapsed+5;
-      if(mixVol.announcer>.005&&announcer.remind(run.elapsed,room)){
+      if(mixVol.announcer>.005&&announcer.remind(run,room)){
         nextAd=run.elapsed+14;
       }else if(mixVol.ads>.005)for(let i=0;i<adList.length;i++){
         const index=(adIndex+i)%adList.length,id=adList[index];
@@ -341,7 +402,7 @@ export function trainAudio(
       }
     }
 
-    const speaking=announcer.isPlaying();
+    const speaking=(announcer.isPlaying()&&mixVol.announcer>.005)||Boolean(adVoice&&mixVol.ads>.005);
     if(speaking!==ducked){
       ducked=speaking;
       applyBusGains();
@@ -349,8 +410,8 @@ export function trainAudio(
     controls(run);
     if(doors!==run.doorPhase){
       doors=run.doorPhase;
-      if(doors==='opening')void play('openDoor',.42);
-      if(doors==='closing')void play('closeDoor',.42);
+      if(doors==='opening')void play('openDoor',announcer.isPlaying()?.18:.41,1,platformPan);
+      if(doors==='closing')void play('closeDoor',announcer.isPlaying()?.21:.41,1,platformPan);
     }
     if(warning!==(run.pedalCountdown>0)){
       const acknowledged=warning&&!run.pedalCountdown&&!run.emergency&&run.speed>0;
@@ -518,7 +579,7 @@ export function trainAudio(
 
   function syncSoundUi(){
     const audible=enabled&&mixVol.master>.005;
-    button.setAttribute('aria-pressed',String(audible));
+    if(!mixerRoot)button.setAttribute('aria-pressed',String(audible));
     button.dataset.muted=String(!audible);
     button.setAttribute('aria-label',mixerRoot?'Pengaturan simulator':(audible?'Matikan suara':'Nyalakan suara'));
     if(!mixerRoot)return;
@@ -561,6 +622,7 @@ export function trainAudio(
 
   function closeMixer(){
     if(!mixerRoot||mixerRoot.hidden)return;
+    if(mixerRoot instanceof HTMLDialogElement&&mixerRoot.open)mixerRoot.close();
     mixerRoot.hidden=true;
     button.setAttribute('aria-expanded','false');
   }
@@ -569,15 +631,25 @@ export function trainAudio(
   }
 
   if(mixerRoot){
-    button.setAttribute('aria-haspopup','true');
+    if(mixerRoot instanceof HTMLDialogElement){
+      mixerRoot.addEventListener('cancel',e=>{e.preventDefault();closeMixer()});
+      mixerRoot.addEventListener('click',e=>{
+        if(e.target!==mixerRoot)return;
+        const r=mixerRoot.getBoundingClientRect();
+        if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeMixer();
+      });
+      for(const id of ['#settings-close','#settings-done'])mixerRoot.querySelector(id)?.addEventListener('click',closeMixer);
+    }
     button.setAttribute('aria-expanded','false');
     button.onclick=(event)=>{
       event.stopPropagation();
       const open=mixerRoot.hidden;
-      mixerRoot.hidden=!open;
-      button.setAttribute('aria-expanded',String(open));
-      if(open){syncSoundUi();syncAnnouncerButton();}
-      button.blur();
+      if(!open){closeMixer();return}
+      mixerRoot.hidden=false;
+      button.setAttribute('aria-expanded','true');
+      syncSoundUi();syncAnnouncerButton();
+      if(mixerRoot instanceof HTMLDialogElement)mixerRoot.showModal();
+      mixerRoot.dispatchEvent(new Event('settings-open'));
     };
     mixerRoot.addEventListener('click',e=>e.stopPropagation());
     mixerRoot.addEventListener('pointerdown',e=>e.stopPropagation());
@@ -592,6 +664,9 @@ export function trainAudio(
         setAnnouncerMode(paBtn.dataset.pa as AnnouncerMode);
       });
     }
+    for(const option of mixerRoot.querySelectorAll<HTMLButtonElement>('button[data-conductor]')){
+      option.addEventListener('click',()=>setConductor(option.dataset.conductor as Conductor));
+    }
     mixerRoot.querySelector<HTMLButtonElement>('#audio-mute')?.addEventListener('click',()=>{
       setMuted(enabled);
     });
@@ -599,7 +674,7 @@ export function trainAudio(
       resetVolumes();
     });
     document.addEventListener('click',()=>closeMixer());
-    document.addEventListener('keydown',e=>{if(e.code==='Escape'&&isMixerOpen()){closeMixer();e.stopImmediatePropagation()}});
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'&&isMixerOpen()){e.preventDefault();closeMixer();e.stopImmediatePropagation()}});
   }else{
     button.onclick=()=>{
       setMuted(enabled);
@@ -607,6 +682,12 @@ export function trainAudio(
     };
   }
   syncSoundUi();
+
+  function setConductor(value:Conductor){
+    announcer.setConductor(value);
+    try{localStorage.setItem(crewKey,value)}catch{/* Storage unavailable */}
+    syncAnnouncerButton();
+  }
 
   function syncAnnouncerButton(){
     const mode=announcer.getMode();
@@ -616,6 +697,10 @@ export function trainAudio(
       announcerButton.setAttribute('aria-label','Gaya pengumuman: '+announcerLabels[mode]);
     }
     if(mixerRoot){
+      for(const option of mixerRoot.querySelectorAll<HTMLButtonElement>('button[data-conductor]')){
+        option.setAttribute('aria-pressed',String(option.dataset.conductor===announcer.conductor()));
+        option.disabled=mode==='template'||mode==='off';
+      }
       for(const paBtn of mixerRoot.querySelectorAll<HTMLButtonElement>('button[data-pa]')){
         paBtn.setAttribute('aria-pressed',String(paBtn.dataset.pa===mode));
       }
@@ -662,8 +747,8 @@ export function trainAudio(
   }
   return {
     paBusy:()=>enabled&&mixVol.master>0&&mixVol.announcer>0&&context?.state==='running'&&announcer.isPlaying(),
-    setActive,mix,horn,pedal,announce,playPromo,
-    cycleAnnouncer,setAnnouncerMode,announcerMode:announcer.getMode,
+    setActive,mix,platform,horn,pedal,announce,playPromo,
+    cycleAnnouncer,setAnnouncerMode,setConductor,announcerMode:announcer.getMode,
     setVolume,setMuted,resetVolumes,closeMixer,isMixerOpen,
     getMix:()=>({...mixVol}),
   };

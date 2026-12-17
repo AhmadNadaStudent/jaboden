@@ -1,5 +1,7 @@
+import {adaptive,focalPixels,noLod} from './graphics';
 import * as T from 'three';
-import { Model } from './model';
+import { Model,random } from './model';
+import {passengerDemand} from './demand';
 
 // One reusable, vertex-coloured mesh per silhouette. Build each garment from
 // elliptical cross sections and transform whole people, not individual limbs.
@@ -129,41 +131,90 @@ function person(style:number,far=false){
 // directly under the station so track bending still updates their matrices.
 // A whole group switches only when the *nearest* person is small on screen.
 class CrowdLOD extends T.LOD {
-  readonly people:{mesh:T.InstancedMesh;full:T.BufferGeometry;coarse:T.BufferGeometry}[]=[];
+  readonly people:{mesh:T.InstancedMesh;full:T.BufferGeometry;coarse:T.BufferGeometry;ranks:number[]}[]=[];
+  contacts?:T.InstancedMesh;
   private eye=new T.Vector3();
   private sphere=new T.Sphere();
+  private last=-1;
+  constructor(private station:string,private capacity:number,private staff:number){
+    super();
+    this.name='Keramaian · '+station;
+  }
   override update(camera:T.Camera){
     if(!(camera instanceof T.PerspectiveCamera)||!this.parent)return;
+    const count=Math.round(this.capacity*passengerDemand(this.station,camera.userData.serviceTime??61200));
+    if(count!==this.last){
+      // Each batch is a subsequence of the same shuffled queue. Changing
+      // only the drawn prefix retains everyone's pose, including on bends.
+      for(const {mesh,ranks} of this.people){
+        if(!ranks.length)continue; // uniformed station staff
+        let n=mesh.count;
+        while(n&&ranks[n-1]>=count)n--;
+        while(n<ranks.length&&ranks[n]<count)n++;
+        mesh.count=n;
+      }
+      if(this.contacts)this.contacts.count=count+this.staff;
+      this.last=count;
+    }
+    if(noLod)return;
     this.eye.setFromMatrixPosition(camera.matrixWorld);
-    const scale=camera.projectionMatrix.elements[5];
+    const scale=adaptive?focalPixels(camera)/500:camera.projectionMatrix.elements[5];
     for(const {mesh,full,coarse} of this.people){
-      if(!mesh.boundingSphere)mesh.computeBoundingSphere();
       const distance=this.sphere.copy(mesh.boundingSphere!).applyMatrix4(this.parent.matrixWorld).distanceToPoint(this.eye);
       mesh.geometry=distance>(mesh.geometry===full?68:58)*scale?coarse:full;
     }
   }
 }
 
-export function passengers(m:Model){
-  const batches=new Map<number,T.Matrix4[]>();
+const footprint=new T.PlaneGeometry();
+export function passengers(m:Model,station:string,contact?:T.Material){
+  const waiting:{style:number;matrix:T.Matrix4}[]=[];
+  const staff:T.Matrix4[]=[];
   const dummy=new T.Object3D();
+  const occupied=new Map<number,T.Vector3[]>();
   function add(style:number,x:number,z:number,yaw:number,size:number){
+    // Neighbouring platform bays and door queues may nominate the same spot.
+    for(let k=Math.floor(z)-1;k<=Math.floor(z)+1;k++){
+      if(occupied.get(k)?.some(p=>(p.x-x)**2+(p.z-z)**2<.73**2))return;
+    }
     dummy.position.set(x,.007,z);
+    const cell=Math.floor(z);
+    if(!occupied.has(cell))occupied.set(cell,[]);
+    occupied.get(cell)!.push(dummy.position.clone());
     dummy.rotation.set(0,yaw,0);
     dummy.scale.setScalar(size);dummy.updateMatrix();
-    if(!batches.has(style))batches.set(style,[]);
-    batches.get(style)!.push(dummy.matrix.clone());
+    if(style===6)staff.push(dummy.matrix.clone());
+    else waiting.push({style,matrix:dummy.matrix.clone()});
   }
   function finish(){
-    if(!batches.size)return;
-    const detail=new CrowdLOD();
+    if(!waiting.length&&!staff.length)return;
+    const roll=random(371+waiting.length*31+station.charCodeAt(0));
+    for(let i=waiting.length-1;i>0;i--){
+      const j=Math.floor(roll()*(i+1));
+      [waiting[i],waiting[j]]=[waiting[j],waiting[i]];
+    }
+    const detail=new CrowdLOD(station,waiting.length,staff.length);
     m.root.add(detail);
-    for(const [style,instances] of batches){
+    for(let style=0;style<outfits.length;style++){
+      const ranks:number[]=[],instances:T.Matrix4[]=style===6?staff:[];
+      waiting.forEach((p,i)=>{if(p.style===style){instances.push(p.matrix);ranks.push(i)}});
+      if(!instances.length)continue;
       const mesh=new T.InstancedMesh(person(style),cloth,instances.length);
       instances.forEach((matrix,i)=>mesh.setMatrixAt(i,matrix));
+      mesh.computeBoundingSphere();
+      mesh.name=(style===6?'Petugas · ':'Penumpang · ')+station;
       mesh.castShadow=true;mesh.receiveShadow=true;
-      detail.people.push({mesh,full:mesh.geometry,coarse:person(style,true)});
+      detail.people.push({mesh,full:mesh.geometry,coarse:noLod?mesh.geometry:person(style,true),ranks});
       m.root.add(mesh);
+    }
+    if(contact){
+      const shadows=detail.contacts=new T.InstancedMesh(footprint,contact,staff.length+waiting.length);
+      const mat=new T.Matrix4().makeRotationX(-Math.PI/2).scale(new T.Vector3(.867,.789,1));
+      [...staff,...waiting.map(p=>p.matrix)].forEach(({elements:e},i)=>{
+        shadows.setMatrixAt(i,mat.setPosition(e[12],.006,e[14]));
+      });
+      shadows.computeBoundingSphere();
+      m.root.add(shadows);
     }
   }
   return {add,finish};

@@ -17,10 +17,12 @@ const sites=(metres:number[],origin=stops[0].z)=>metres.map((d,i)=>({
 }));
 const main=sites([...shared,40266,50887]),branch=sites([...shared,41423]);
 const priuk=sites(port.crossings,loopStart);
-const loop=sites(data.crossings,loopStart);
-// Both halves of a full loop visit the same five sites east of Bekasi.
-for(let i=0;i<5;i++)loop[loop.length-1-i].sample=loop[i].sample;
-const western={rangkas:sites(westData.rangkas.crossings,loopStart),tangerang:sites(westData.tangerang.crossings,loopStart)};
+// JPL 104 Telaga Asih and JPL 98 Walet. Mirror on the return working.
+const additions=[5032,8511],length=data.chainage.at(-1)!;
+const loop=sites([...data.crossings,...additions,...additions.map(d=>length-d)].sort((a,b)=>a-b),loopStart);
+for(let i=0;loop[i].z<loopStart+31800;i++)loop[loop.length-1-i].sample=loop[i].sample;
+// Approximate chainage of the Cisauk and Wirasaba crossings.
+const western={rangkas:sites([...westData.rangkas.crossings,27990.281,52725.409].sort((a,b)=>a-b),loopStart),tangerang:sites(westData.tangerang.crossings,loopStart)};
 export const crossings=()=>west?western[west]:isPriuk?priuk:isLoop?loop:isNambo?branch:main;
 export const byCrossing=(z:number,radius:number)=>crossings().some(site=>Math.abs(site.z-z)<radius);
 export type Movement={front:number;dir:number;length?:number;right?:boolean;stock?:string;independent?:boolean};

@@ -1,3 +1,8 @@
+import {cascades} from './cascades';
+import {dynamicResolution} from './dynamicResolution';
+import {sceneryCulling} from './occlusion';
+import {reflectionMask,traceReflection} from './reflections';
+import {graphics,quality,ultra,effects,needsFilm} from './graphics';
 // Adapted from norio/tokyo-platform (77e10db), copyright 2026 norio.
 // MIT license is distributed in public/TOKYO-PLATFORM-LICENSE.txt.
 import * as T from 'three';
@@ -25,11 +30,27 @@ export function positionSun(clock:number){
   return sunDir.set(east*Math.cos(azimuth)-south*Math.sin(azimuth),up,east*Math.sin(azimuth)+south*Math.cos(azimuth)).normalize();
 }
 
-export function updateDaylight(clock:number,scene:T.Scene,sun:T.DirectionalLight,hemi:T.HemisphereLight){
+// Local simulation time (WIB). This is a daily weather profile, independent
+// of the host clock and of the distance fade at the edge of the scene.
+export function fogAt(clock:number){
+  const h=T.MathUtils.euclideanModulo(clock,86400)/3600;
+  return T.MathUtils.smoothstep(h,0,4.75)*(1-T.MathUtils.smoothstep(h,5.25,7));
+}
+const mistStrength={value:0};
+
+export function updateDaylight(clock:number,scene:T.Scene,sun:T.DirectionalLight,hemi:T.HemisphereLight,aboveRail=0){
   const y=positionSun(clock).y;
   const day=T.MathUtils.smoothstep(y,-.13,.19),high=T.MathUtils.smoothstep(y,.1,.57);
   horizonTint.copy(warm).lerp(dayFog,high).lerp(nightFog,1-day);
-  scene.fog!.color.copy(horizonTint);
+  const aerial=T.MathUtils.smoothstep(aboveRail,14,235);
+  const moisture=fogAt(clock)*(1-aerial);
+  mistStrength.value=moisture;
+  const fog=scene.fog as T.Fog;
+  fog.color.copy(horizonTint);
+  // Leave the foreground perfectly clear outside the overnight window.
+  const range=T.MathUtils.lerp(Math.min(graphics.radii[3],1100),5350,aerial);
+  fog.near=T.MathUtils.lerp(range*.43,12,moisture);
+  fog.far=T.MathUtils.lerp(range,740,moisture);
   scene.environmentIntensity=.052+.108*day;
   hemi.intensity=.56+.48*day;
   hemi.color.setHex(0x789ad6).lerp(new T.Color(0xd7e5ff),day);
@@ -103,6 +124,7 @@ const vertexShader=`
 `
 const reconstruct=/*glsl*/`
   varying vec2 st;
+  uniform float mistStrength;
   uniform highp sampler2D zBuffer;
   uniform mat4 unproject;
   uniform mat4 cameraWorld;
@@ -118,10 +140,11 @@ const reconstruct=/*glsl*/`
     return h.xyz/h.w;
   }
 `
+const taps=effects.ao===2?32:18;
 const contactGLSL=/*glsl*/`
   uniform vec2 px;
   float ambientOcclusion(vec2 uv, vec3 p){
-    if(-p.z>40.) return 1.;
+    if(-p.z>${effects.ao===2?72:40}.) return 1.;
     vec3 a=point(uv+vec2(px.x,0.))-p;
     vec3 b=p-point(uv-vec2(px.x,0.));
     vec3 c=point(uv+vec2(0.,px.y))-p;
@@ -130,10 +153,10 @@ const contactGLSL=/*glsl*/`
     float angle=6.283*noise(gl_FragCoord.xy);
     vec2 dir=vec2(cos(angle),sin(angle));
     float occ=0.;
-    float r=min(128.,.38/(-p.z*px.y));
+    float r=min(128.,${effects.ao===2 ? .54 : .38}/(-p.z*px.y));
     mat2 turn=mat2(-.73737,.67549,-.67549,-.73737);
-    for(int j=0;j<18;j++){
-      float t=(float(j)+.5)/18.;
+    for(int j=0;j<${taps};j++){
+      float t=(float(j)+.5)/${taps}.;
       vec2 tap=uv+round(dir*(1.5+r*t*t))*px;
       vec3 v=point(tap)-p;
       float dist=length(v);
@@ -141,7 +164,7 @@ const contactGLSL=/*glsl*/`
       occ+=horizon*max(0.,1.-dist*dist*3.);
       dir=turn*dir;
     }
-    return clamp(1.-occ*.128,.34,1.);
+    return clamp(1.-occ*${effects.ao===2 ? .093 : .128},.34,1.);
   }
 
   vec3 contact(vec3 pixel,vec2 uv,vec3 p){
@@ -150,10 +173,41 @@ const contactGLSL=/*glsl*/`
     return pixel*mix(ao,1.,smoothstep(.35,1.,dot(pixel,vec3(.33))));
   }
 `
+const mist=/*glsl*/`
+  uniform highp sampler2DShadow wideShadow;
+  uniform mat4 worldToWide;
+  uniform vec3 mistColor;
+  // Integrate transmittance and single scattering along the view ray.
+  // The wider shadow map preserves shafts as the train leaves the canopy.
+  vec4 scatter(vec3 view,float distanceToSurface){
+    float span=min(distanceToSurface,164.);
+    float transmittance=1.;
+    vec3 light=vec3(0.);
+    float day=smoothstep(-.08,.25,sunDir.y);
+    float forward=pow(max(dot(view,sunDir),0.),6.);
+    float jitter=noise(gl_FragCoord.xy);
+    for(int i=0;i<24;i++){
+      float t=(float(i)+jitter)/24.;
+      vec3 pos=cameraWorld[3].xyz+view*span*t;
+      vec3 projected=(worldToWide*vec4(pos,1.)).xyz;
+      float lit=1.;
+      if(all(greaterThan(projected,vec3(0.)))&&all(lessThan(projected,vec3(1.))))
+        lit=textureLod(wideShadow,projected,0.);
+      float density=.00105*mistStrength*exp(-max(0.,pos.y-cameraWorld[3].y+4.)*.031);
+      float extinction=exp(-span*density/24.);
+      vec3 ambient=mistColor*(.44+.42*lit);
+      vec3 sunGlow=day*lit*vec3(1.,.76,.5)*(.12+forward*.54);
+      light+=transmittance*(1.-extinction)*(ambient+sunGlow);
+      transmittance*=extinction;
+    }
+    return vec4(light,transmittance);
+  }
+`
 const shafts=/*glsl*/`
   ${reconstruct}
   uniform highp sampler2DShadow shadowTex;
   uniform mat4 worldToSun;
+  ${effects.fog?mist:''}
 
   void main(){
     vec3 ray=mat3(cameraWorld)*point(st);
@@ -164,12 +218,13 @@ const shafts=/*glsl*/`
     vec3 uv=start+stepSun*noise(gl_FragCoord.xy);
     float lit=0.;
     for(int i=0;i<32;i++){
-      lit+=textureLod(shadowTex,uv,0.);
+      lit+=all(greaterThan(uv,vec3(0.)))&&all(lessThan(uv,vec3(1.)))?textureLod(shadowTex,uv,0.):1.;
       uv+=stepSun;
     }
     float phase=1./(.056+max(0.,1.-dot(view,sunDir)));
-    float fog=smoothstep(0.,.18,sunDir.y)*(lit/32.)*d*(.00052+.00040*phase);
-    gl_FragColor=vec4(fog*vec3(1.,.557,.187),1.);
+    float fog=mistStrength*smoothstep(0.,.18,sunDir.y)*(lit/32.)*d*(.00052+.00040*phase);
+    gl_FragColor=${effects.fog?'scatter(view,length(ray))':'vec4(0.,0.,0.,1.)'};
+    gl_FragColor.rgb+=fog*vec3(1.,.557,.187);
   }
 `
 
@@ -197,6 +252,7 @@ const cameraFilm=/*glsl*/`
   ${reconstruct}
   ${contactGLSL}
   uniform sampler2D sceneHDR, beams, blur0,blur1,blur2,blur3,blur4;
+  ${effects.reflections?traceReflection:''}
   uniform float time,exposure;
   uniform float motion;
   uniform mat4 previousView;
@@ -268,10 +324,13 @@ const cameraFilm=/*glsl*/`
     vec3 pixel=vec3(texture2D(sceneHDR,uv+ca).r,texture2D(sceneHDR,uv).g,texture2D(sceneHDR,uv-ca).b);
     vec3 p=point(uv);
     if (motion>0.) pixel=expose(uv,p,pixel);
-    pixel=contact(pixel,uv,p);
+    ${effects.ao?'pixel=contact(pixel,uv,p);':''}
+    ${effects.reflections?'pixel=reflection(pixel,uv,p);':''}
     vec3 flare=.25*texture2D(blur0,uv).rgb+.23*texture2D(blur1,uv).rgb+
                .22*texture2D(blur2,uv).rgb+.3*texture2D(blur3,uv).rgb+.35*texture2D(blur4,uv).rgb;
-    vec3 shafts=texture2D(beams,uv).rgb;
+    vec4 scattering=mistStrength>0.?texture2D(beams,uv):vec4(0.,0.,0.,1.);
+    pixel*=scattering.a;
+    vec3 shafts=scattering.rgb;
     pixel+=mix(.19,.105,smoothstep(-.08,.15,sunDir.y))*flare+shafts+sunlight(uv);
     pixel*=1.-.204*r2;
     vec3 film=shoulder(exposure*pixel);
@@ -289,16 +348,50 @@ const cameraFilm=/*glsl*/`
 
 export function stationFilm(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera,
                           scene: T.Scene, sun: T.DirectionalLight, mobile: boolean) {
-  if (!renderer.extensions.has('EXT_color_buffer_float')) {
-    return {
-      resize(width: number, height: number) { renderer.setSize(width, height, false); },
-      draw() { renderer.render(scene, camera); }
-    };
+  const split=effects.cascades?cascades(scene,renderer,sun):null;
+  const culling=effects.occlusion?sceneryCulling():null;
+  const adapt=dynamicResolution(graphics.target);
+  let factor=1,viewWidth=1,viewHeight=1;
+  function frameBudget(now:number,active:boolean){
+    const next=adapt(now,active);
+    if(next===undefined)return;
+    factor=next;
+    resize(viewWidth,viewHeight);
   }
+  const resolution=(w:number,h:number)=>factor*Math.min(graphics.dpr,devicePixelRatio,Math.sqrt(graphics.pixels/(w*h)));
+  const hdr=renderer.extensions.has('EXT_color_buffer_float');
+  const post=hdr&&(quality!=='low'||needsFilm(effects));
+  const info=document.querySelector<HTMLElement>('#gpu-hint');
+  if(info&&!hdr){
+    info.textContent='Perangkat ini tidak mendukung HDR. Efek layar dan MSAA dinonaktifkan.';
+    info.hidden=false;
+  }
+  function renderScene(){
+    split?.update(camera,sunDir);
+    // Occlusion, colour and the reflection mask share one world transform pass.
+    scene.updateMatrixWorld();camera.updateMatrixWorld();
+    const auto=scene.matrixWorldAutoUpdate;
+    scene.matrixWorldAutoUpdate=false;
+    const far=split?392:ultra?122:45;
+    try{
+      culling?.hide(scene,camera,Math.hypot(far,far,far+185)+sun.target.position.distanceTo(camera.position));
+      renderer.render(scene,camera);
+    }finally{scene.matrixWorldAutoUpdate=auto;culling?.restore()}
+  }
+  let configure:((w:number,h:number)=>void)|undefined;
+  function resize(w:number,h:number){
+    viewWidth=w;viewHeight=h;
+    const scale=resolution(w,h),width=Math.max(1,Math.ceil(w*scale)),height=Math.max(1,Math.ceil(h*scale));
+    renderer.setSize(width,height,false);
+    configure?.(width,height);
+  }
+  if(!post)return {resize,frameBudget,draw:renderScene};
 
+  const reflected=effects.reflections?reflectionMask():null;
+  const wide=split?.lights[1]??sun;
   const frame = new T.WebGLRenderTarget(1, 1, {
     type: T.HalfFloatType, depthBuffer: true,
-    samples: mobile ? 0 : Math.min(4, renderer.capabilities.maxSamples),
+    samples: Math.min(graphics.msaa, renderer.capabilities.maxSamples),
     depthTexture: new T.DepthTexture(1, 1, T.FloatType)
   });
   const target = () => new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, depthBuffer: false });
@@ -308,6 +401,7 @@ export function stationFilm(renderer: T.WebGLRenderer, camera: T.PerspectiveCame
   const previous = new T.Matrix4();
   const screenSun = new T.Vector3();
   const common = {
+    mistStrength,
     zBuffer: { value: frame.depthTexture }, sunDir: { value: sunDir },
     unproject: { value: camera.projectionMatrixInverse }, cameraWorld: { value: camera.matrixWorld }
   };
@@ -317,7 +411,9 @@ export function stationFilm(renderer: T.WebGLRenderer, camera: T.PerspectiveCame
       vertexShader, fragmentShader, uniforms, depthTest: false, depthWrite: false
     }));
   }
-  const volume = quad(shafts, { ...common, shadowTex: shadow, worldToSun: { value: sun.shadow.matrix } });
+  const wideShadow={value:null as T.DepthTexture|null};
+  const volume = quad(shafts, { ...common, shadowTex: shadow, worldToSun: { value: sun.shadow.matrix },
+    wideShadow,worldToWide:{value:wide.shadow.matrix},mistColor:{value:scene.fog!.color} });
   const down = { texel: { value: new T.Vector2() }, frame: { value: frame.texture }, first: { value: 1 } };
   const blurQuad = quad(downsample, down);
   const settings = {
@@ -327,22 +423,22 @@ export function stationFilm(renderer: T.WebGLRenderer, camera: T.PerspectiveCame
   };
   const film = quad(cameraFilm, {
     ...common, ...settings, px: { value: px }, sceneHDR: { value: frame.texture },
-    beams: { value: rays.texture },
+    beams: { value: rays.texture },surfaceMask:{value:reflected?.mask.texture},toClip:{value:camera.projectionMatrix},
     ...Object.fromEntries(blur.map((rt, i) => ['blur' + i, { value: rt.texture }]))
   });
 
   let validHistory = false;
+  configure=(width,height)=>{
+    px.set(1/width,1/height);
+    frame.setSize(width,height);
+    reflected?.mask.setSize(width,height);
+    const downsample=ultra?1:graphics.compact?3:2;
+    rays.setSize(Math.ceil(width/downsample),Math.ceil(height/downsample));
+    blur.forEach((rt,i)=>rt.setSize(Math.max(1,width>>(i+1)),Math.max(1,height>>(i+1))));
+    validHistory=false;
+  };
   return {
-    resize(w: number, h: number) {
-      const scale = Math.min(mobile ? 1.3 : 1.6, devicePixelRatio, Math.sqrt((mobile ? 1100000 : 2900000) / (w*h)));
-      const width = Math.ceil(w * scale), height = Math.ceil(h * scale);
-      renderer.setSize(width, height, false);
-      px.set(1 / width, 1 / height);
-      frame.setSize(width, height);
-      rays.setSize(Math.ceil(width / 2), Math.ceil(height / 2));
-      blur.forEach((rt, i) => rt.setSize(Math.max(1, width >> (i+1)), Math.max(1, height >> (i+1))));
-      validHistory = false;
-    },
+    resize,frameBudget,
     draw(time: number, moving: boolean, front: number, speed: number) {
       const dt = time - settings.time.value;
       settings.delta.value = Math.max(.001, dt);
@@ -351,10 +447,14 @@ export function stationFilm(renderer: T.WebGLRenderer, camera: T.PerspectiveCame
       settings.frontZ.value = front;
       settings.trainSpeed.value = speed;
       renderer.setRenderTarget(frame);
-      renderer.render(scene, camera);
+      renderScene();
+      reflected?.draw(renderer,camera,scene);
+      wideShadow.value=wide.shadow.map!.depthTexture;
       shadow.value = sun.shadow.map!.depthTexture;
-      renderer.setRenderTarget(rays);
-      volume.render(renderer);
+      if(mistStrength.value>0){
+        renderer.setRenderTarget(rays);
+        volume.render(renderer);
+      }
       let src = frame;
       for (const rt of blur) {
         down.texel.value.set(1 / src.width, 1 / src.height);

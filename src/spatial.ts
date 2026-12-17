@@ -1,3 +1,4 @@
+import {graphics} from './graphics';
 import * as T from 'three';
 import {linePoint,physicalLoopEnd} from './geometry';
 import {branchStart} from './layout';
@@ -37,10 +38,17 @@ for(const {id,stops} of networkLines){
   }
 }
 
-export const radii=[300,800,2000,5000] as const;
+export const radii=graphics.radii;
+export function allBlocks(){return Array.from(cells.values()).flat()}
 
-// A continuous lower envelope of nearby railway heights. The freecam
-// ground must not jump by a storey when the closest line changes.
+// Approximate the surface between Jatinegara and the lower Manggarai
+// platforms independently of the raised Matraman rail profile.
+export function loopGrade(z:number){
+  return -13.65-3*T.MathUtils.smoothstep(z,34200,35570);
+}
+
+// A continuous lower envelope of nearby railway ground heights.
+// Elevated viaducts subtract their deck height; at-grade lines sit ~2.65 m above ground.
 export function terrainHeight(x:number,z:number){
   const i=grid(x),j=grid(z);
   let sum=0,weight=0;
@@ -52,10 +60,26 @@ export function terrainHeight(x:number,z:number){
       const p=block.center,d=(p.x-x)**2+(p.z-z)**2;
       if(d>=1024**2)continue;
       const w=((1-d/1024**2)/(1+d/160**2))**2;
-      sum+=w*Math.exp(-p.y/8);weight+=w;
+      const mid=(block.start+block.end)*.5;
+      let drop=2.65;
+      if(typeof block.id==='boolean'){
+        if(mid>-1200&&mid<780)drop=16.3;
+        else if(mid>-8500&&mid<=-1200)drop=10.8;
+      }else if(block.id==='cikarang'){
+        if(mid>33300&&mid<36480)drop=p.y-loopGrade(mid);
+      }else if(block.id==='priuk'){
+        if(mid>3100&&mid<3900)drop=8.5;
+      }
+      const gy=p.y-drop;
+      sum+=w*Math.exp(-gy/8);weight+=w;
     }
   }
-  return weight?-8*Math.log(sum/weight)-15:undefined;
+  if(!weight)return;
+  // Both decks share the same street level. A simple average lifts the
+  // ground through the lower track beside the Bogor and airport viaducts.
+  const h=-8*Math.log(sum/weight);
+  const a=1-T.MathUtils.smoothstep(Math.max(Math.abs(x),Math.abs(z-180)-350),530,940);
+  return T.MathUtils.lerp(h,-16.65,a);
 }
 export function visibleBlocks(p:T.Vector3,visit:(item:Block,tier:number,distance:number)=>void){
   const r=radii[3]+120;

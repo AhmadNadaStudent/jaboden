@@ -9,6 +9,7 @@ import {branchStart} from './layout';
 import {scheduledTrains,type Scheduled} from './network';
 import {trainPoint,type Movement} from './railPosition';
 import {radii} from './spatial';
+import {adaptive,noLod} from './graphics';
 import {releaseInstances} from './model';
 
 export type Player={line:LineChoice;dir:number;front:number;service?:string};
@@ -141,13 +142,18 @@ export function trafficScene(scene:T.Scene,train:T.Group,place:ReturnType<typeof
     }
     return trains;
   }
-  function update(camera:T.Vector3,traffic:Scheduled[],roll?:(z:number,car:number,dir:number)=>number,range=1100){
+  function update(camera:T.Vector3,traffic:Scheduled[],roll?:(z:number,car:number,dir:number)=>number,range=1100,pixels=900){
     const keep=new Set<string>(),full:Scheduled[]=[],tiers=[0,0,0];
     const visible:string[]=[];
     for(const t of traffic){
       const distance=camera.distanceTo(linePoint(t.line,middle(t),a))-length(t)/2;
-      if(distance>radii[2])continue;
-      const tier=distance<=radii[0]?0:distance<=radii[1]?1:2;
+      // All services remain in the timetable and maps, including those
+      // entirely beyond the fog. Only lease a 3D model inside the draw range.
+      if(distance>Math.min(radii[2],range+50))continue;
+      const old=active.get(t.id)?.userData.tier;
+      const near=adaptive?Math.max(180,pixels*(t.stock ? .42 : .29))+(old===0?24:0):radii[0];
+      const mid=adaptive?Math.max(520,pixels*.94)+(old===1?40:0):radii[1];
+      const tier=noLod?0:distance<=near?0:distance<=mid?1:2;
       tiers[tier]++;visible.push(t.id);
       if(!tier&&t.stock){full.push(t);continue}
       const key=tier?'proxy':t.airport?'Airport':'KRL';
@@ -156,8 +162,7 @@ export function trafficScene(scene:T.Scene,train:T.Group,place:ReturnType<typeof
       const model=active.get(t.id)??acquire(key);
       active.set(t.id,model);keep.add(t.id);
       model.name=t.id+' · '+t.end;model.userData.tier=tier;
-      model.visible=distance<=range+50;
-      if(!model.visible)continue;
+
       if(model instanceof T.InstancedMesh){
         const prev=model.userData;
         if(prev.id!==t.id||prev.medium!==(tier===1)||Math.abs(prev.at-t.front)>(tier===1?.16:.54)){

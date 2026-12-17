@@ -69,7 +69,7 @@ try{
       }
       const {announcerClips}=await import('/src/announcer.ts');
       for(const s of stops.slice(20)){
-        const key='ext-'+s.name.toLowerCase().replaceAll(' ','-');
+        const key='auto-stop-'+s.name.toLowerCase().replaceAll(' ','-');
         check(announcerClips[key],key);
       }
       check(!isNambo||parallelX(stops[21].z)===5.55,'Nambo single track');
@@ -82,6 +82,7 @@ try{
       }
       const gate=crossings()[0].z;
       check(crossings().length===(isNambo?6:7),'barrier count');
+      check(Math.abs(gate-821.415)<1&&Math.abs(locationAt(gate-8).y-locationAt(gate+8).y)<.01,'JPL 14 is at grade');
       for(const d of [1,-1]){
         check(closure(gate,gate-250*d,d)===0,'open crossing');
         check(closure(gate,gate-190*d,d)>.05&&closure(gate,gate-190*d,d)<.95,'moving gate');
@@ -114,7 +115,7 @@ try{
     const {ads,samples}=await import('/src/sfx.ts');
     const {announcerClips}=await import('/src/announcer.ts');
     const ac=new AudioContext(), clips={...ads,crossingTetot:samples.crossingTetot,crossingPulse:samples.crossingPulse,crossingBell:samples.crossingBell,whoosh:samples.passbyWhoosh,body:samples.passbyBody,
-      ...Object.fromEntries(Object.entries(announcerClips).filter(([k])=>k.startsWith('ext-')||k.startsWith('kon-')))};
+      ...Object.fromEntries(Object.entries(announcerClips).filter(([k])=>k.startsWith('auto-stop-')||['pria-belongings','pria-clean'].includes(k)))};
     const seconds={};
     for(const [id,url] of Object.entries(clips)){
       const buffer=await ac.decodeAudioData(await (await fetch(url)).arrayBuffer());
@@ -188,25 +189,26 @@ try{
     }
     const r=new Driving(20,23);
     sound.setAnnouncerMode('mixed');
+    sound.setConductor('pria');
     r.speed=14;r.distance+=110;
     sound.setActive(true,r);
-    await find('ext-pondok-rajeg');
+    await find('auto-stop-pondok-rajeg');
     const endSequence=async()=>{
       for(const s of starts)if(!s.node.loop)try{s.node.stop()}catch{}
       await new Promise(ok=>setTimeout(ok,150));
     };
     await endSequence();
     r.elapsed=25;sound.mix(r);
-    await find('kon-safety-loop');
+    await find('pria-belongings');
     await endSequence();
     r.elapsed=180;sound.mix(r);
-    const advisory=await find('kon-emisi');
+    const advisory=await find('pria-clean');
     const before=starts.length;
     sound.announce();
     await new Promise(ok=>setTimeout(ok,100));
     if(!advisory.node.onended||starts.slice(before).some(s=>!s.node.loop))throw Error('overlapping PA');
     await endSequence();
-    await find('ext-pondok-rajeg',before);
+    await find('auto-stop-pondok-rajeg',before);
     sound.setActive(false);
     return {decoded:Object.keys(seconds).length,gates:heard.size,pans,spots:2,reminders:2};
   }));
@@ -220,7 +222,7 @@ try{
           run.camera=camera;
           run.distance+=dist*run.direction;
           if(wait>=0){run.distance=run.targetZ-7;run.tick(wait)}
-          setMode("driving");yaw=0;pitch=-.17;draw();
+          setMode("driving");yaw=0;pitch=camera===1?0:-.17;draw();
         };
         window.rig=()=>run;
         function draw() {`).replace('if (!run.finished) {','if (!run.finished && !window.freeze) {');

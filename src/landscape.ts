@@ -1,3 +1,4 @@
+import {wooded,roadSpace} from './roads';
 import * as T from 'three';
 import {occupiedByOther,reserved} from './clearance';
 import {type Block} from './spatial';
@@ -104,8 +105,8 @@ export function landscape(block:Block,tier:number){
         for(const side of [-1,1]){
           const gate=stops.some(s=>Math.abs(z-s.z+50)<244);
           const x=trainX+side*((gate?62:26)+rand()*17);
-          if(reserved(id,z,x,7))continue;
-          if(rural||rand()<.31){
+          if(id===false&&side>0&&z>=327&&z<800||roadSpace(id,z,x,9)||reserved(id,z,x,7))continue;
+          if(wooded(z,side)||rural||rand()<.31){
             part(0x676349,x,1,.55,6,.55);
             part(0x5e773f,x,4.2,5+rand()*3,5.7,6.8);
           }else{

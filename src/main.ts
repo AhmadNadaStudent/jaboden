@@ -1,3 +1,6 @@
+import {packBoards,packPaint} from './batches';
+import {effects,focalPixels,setupFps,setupGraphics,configureShadows,graphics} from './graphics';
+import {setupDisplay} from './offline';
 import * as T from 'three';
 import { canWalk, createStation } from './station';
 import { loadEnvironment } from './surfaces';
@@ -24,10 +27,14 @@ import './style.css';
 
 const settingsToggle = document.querySelector<HTMLButtonElement>('#settings-toggle')!;
 const settingsPanel = document.querySelector<HTMLElement>('#settings-panel')!;
+setupDisplay();
+setupGraphics();
+const fps=setupFps();
 const sound = trainAudio(settingsToggle, undefined, settingsPanel);
 const experience = document.querySelector<HTMLElement>('#experience')!;
 const viewport = document.querySelector<HTMLElement>('#viewport')!;
 const entry = document.querySelector<HTMLButtonElement>('#enter')!;
+const exploreStop = document.querySelector<HTMLButtonElement>('#explore-stop')!;
 const drive = document.querySelector<HTMLButtonElement>('#drive')!;
 const pauseButton = document.querySelector<HTMLButtonElement>('#pause')!;
 const cabHud = document.querySelector<HTMLElement>('#cab-hud')!;
@@ -64,6 +71,7 @@ for (const input of settingsPanel.querySelectorAll<HTMLInputElement>('input[data
 settingsPanel.querySelector<HTMLButtonElement>('#settings-reset')?.addEventListener('click', () => {
   sound.resetVolumes();
   sound.setAnnouncerMode('mixed');
+  sound.setConductor('auto');
   motion.resetConfig();
   syncMotionUi();
   updated = true;
@@ -303,6 +311,7 @@ function setMode(next: typeof mode) {
   const walking = mode === 'walking';
   const driving = mode === 'driving';
   const isPlaying = driving || walking;
+  if(walking)sound.platform(stops[visit].name,worldClock);
   sound.setActive(isPlaying,run);
   const touch = coarse.matches;
   pedalAlert.querySelector('kbd')!.textContent=touch?'Pedal':'Spasi';
@@ -310,11 +319,21 @@ function setMode(next: typeof mode) {
   touchControls.hidden = !walking || !touch;
   cabHud.hidden = !driving;
   pauseButton.hidden = !isPlaying || (walking && !usesDrag && !touch);
+  fps.mode(walking,driving,pauseButton.hidden);
   reset.hidden = mode !== 'paused' && !(walking && usesDrag);
   reset.textContent = run ? 'Ulangi segmen' : 'Posisi awal';
   title.textContent = run?.finished ? run.guidance + ' · ' + Math.abs(run.remaining).toFixed(1) + ' m dari penanda'
     : run ? 'Perjalanan dijeda' : mode === 'intro' ? stops[visit].name : 'Penjelajahan dijeda';
-  entry.textContent = run ? 'Kembali ke peron' : mode === 'paused' ? 'Lanjutkan' : 'Masuk ke peron';
+  const here=mode==='paused'?run?.stoppedAt:undefined;
+  exploreStop.hidden=here===undefined;
+  if(here!==undefined){
+    const name=stops[here].name;
+    const label=run?.finished?'Lanjutkan eksplorasi':'Berhenti di sini';
+    if(!run?.finished)title.textContent='Jeda di '+name;
+    exploreStop.querySelector('span')!.textContent=label;
+    exploreStop.setAttribute('aria-label',label+' di '+name);
+    entry.textContent='Peron awal';
+  }else entry.textContent = run ? 'Kembali ke peron' : mode === 'paused' ? 'Lanjutkan' : 'Masuk ke peron';
   drive.textContent = !run ? 'Mode masinis' : run.finished ? 'Coba lagi' : 'Lanjutkan mengemudi';
   reset.hidden ||= Boolean(run?.finished);
   const hints = walking
@@ -342,7 +361,7 @@ function pause(focusEntry = true) {
   pedal(false);
   setMode('paused');
   if (document.pointerLockElement) document.exitPointerLock();
-  if (focusEntry) (run ? drive : entry).focus({ preventScroll: true });
+  if (focusEntry) (run?.finished ? exploreStop : run ? drive : entry).focus({ preventScroll: true });
   updated = true;
 }
 
@@ -362,13 +381,18 @@ async function start() {
   const camera = new T.PerspectiveCamera(58, 1, .075, 5350);
   camera.rotation.order = 'YXZ';
   const environment = await loadEnvironment();
-  const { scene, sun, hemi, train, place, setDoors, reflect, showManggarai } = createStation(coarse.matches, environment);
-  const line = createRun(environment,coarse.matches);
+  const { scene, sun, hemi, train, place, setDoors, reflect, showManggarai } = createStation(graphics.compact, environment);
+  configureShadows(renderer,sun);
+  const line = createRun(environment,graphics.compact);
+  for(const group of scene.children)if(group.userData.staticScenery)packPaint(group);
   if(import.meta.env.DEV && /^\/world\/?$/.test(location.pathname)){
     const {explore}=await import('./world');
-    explore({renderer,camera,scene,sun,hemi,train,place,showManggarai,line,
-      initial:requested,index:visit,time:Number(params.get('time'))||startTime,mobile:coarse.matches});
+    explore({fps,renderer,camera,scene,sun,hemi,train,place,showManggarai,line,
+      initial:requested,index:visit,time:params.get('time')==='0'?0:Number(params.get('time'))||startTime,mobile:coarse.matches});
     return;
+  }
+  for(const group of scene.children)if(group.userData.staticScenery){
+    if(renderer.extensions.has('WEBGL_multi_draw'))packBoards(group);
   }
   const signals=signalSystem();
   const fleet=trafficScene(scene,train,place);
@@ -377,7 +401,7 @@ async function start() {
   scene.add(line.root, cab.root);
   reflect(renderer,scene,train);
   const updateGates=crossingScene(scene);
-  const night=nightLighting(scene,coarse.matches);
+  const night=nightLighting(scene,graphics.compact);
   const film = stationFilm(renderer, camera, scene, sun, coarse.matches);
   const direction = new T.Vector2();
   const origin = new T.Vector2();
@@ -403,9 +427,15 @@ async function start() {
   const walkPos=new T.Vector2();
   const walkFrame=new T.Matrix4();
   const facing=new T.Quaternion();
+  let arrival:{front:number;dir:number;destination:string}|undefined;
   function parkedDirection(){
+    if(arrival)return arrival.dir;
     const {code}=stops[visit];
     return code==='TP04'||((west||code==='B22')&&to<visit)?-1:1;
+  }
+  const upperIsland=()=>parkedDirection()<0?trainX+parallelX(stops[visit].z):0;
+  function parkedFront(){
+    return arrival?.front??(!isRegional&&visit===manggarai?noseZ:marker(stops[visit],parkedDirection()));
   }
   function platformSign(){
     const dir=parkedDirection();
@@ -427,14 +457,20 @@ async function start() {
     keys.clear();
     camera.position.set(spawn.x, eyeHeight, spawn.z);
     if(isRegional||visit!==manggarai){
-      const stop=stops[visit],sign=platformSign();
+      const sign=platformSign();
       const dir=parkedDirection();
-      const front=marker(stop,dir);
-      walkPos.set(platformX()-sign*1.18,onDeck(front+dir*6.36));
+      const front=parkedFront();
+      walkPos.set(platformX()-sign*1.18,onDeck(front+dir*(arrival?-2.8:6.36)));
       yaw=dir<0?Math.PI-sign*.398:sign*.398;pitch=-.069;
       place(front,train,0,dir);
+    }else if(arrival){
+      const {front,dir}=arrival;
+      camera.position.set(upperIsland()+dir*2.05,eyeHeight,onDeck(front-dir*6.6));
+      yaw=(dir<0?Math.PI:0)-.45;pitch=-.069;
+      place(front,train,0,dir);
     }
-    setDestination(stops[to].name);
+    if(arrival)setDoors(platformSide(stops[visit],arrival.dir),1);
+    setDestination(arrival?.destination??stops[to].name);
     updated = true;
   }
 
@@ -444,7 +480,7 @@ async function start() {
   let trafficClock=NaN,trafficView=NaN,trafficTrip:Driving|undefined;
   function observer(ride?:Driving):Player{
     const dir=ride?.direction??parkedDirection();
-    const front=ride?.position??(!isRegional&&visit===manggarai?noseZ:marker(stops[visit],dir));
+    const front=ride?.position??parkedFront();
     return {line:currentLine(),dir,front,service:ride?.service};
   }
   function currentTraffic(ride:Driving){
@@ -535,14 +571,16 @@ async function start() {
       }
     }
     showManggarai(camera.position);
-    line.update(focus,camera.position);
+    const pixels=focalPixels(camera);
+    line.update(focus,camera.position,1100,pixels);
     const clock=run?.clock??worldClock,player=observer(run);
+    camera.userData.serviceTime=clock;
     const all=fleet.sample(clock,player);
-    nearby=fleet.update(camera.position,all,(z,i,dir)=>motion.carRoll(z,i,dir,14,false));
+    nearby=fleet.update(camera.position,all,(z,i,dir)=>motion.carRoll(z,i,dir,14,false),1100,pixels);
     updateGates(camera.position,clock,all,player);
     const lightZ = run ? focus + 14*run.direction : (!isRegional&&visit===manggarai)?camera.position.z:walkPos.y;
-    night(sunDir.y,run,run?focus:lightZ,(!isRegional&&visit===manggarai)?noseZ:marker(stops[visit],parkedDirection()));
-    if (previousSun.distanceToSquared(sunDir)>1e-12 || Math.abs(lightZ - shadowZ) > 30 || (run && run.distance !== 0 && shadowZ !== lightZ)) {
+    night(sunDir.y,run,run?focus:lightZ,run?.position??parkedFront());
+    if (!effects.cascades && (previousSun.distanceToSquared(sunDir)>1e-12 || Math.abs(lightZ - shadowZ) > 30 || (run && run.distance !== 0 && shadowZ !== lightZ))) {
       shadowZ = lightZ;
       if(run||isRegional||visit!==manggarai)locationAt(shadowZ,sun.target.position);
       else sun.target.position.set(0,0,shadowZ);
@@ -583,6 +621,7 @@ async function start() {
   }
 
   relocate=()=>{
+    arrival=undefined;
     resetTrain();
     setMode('intro');
     draw();
@@ -608,14 +647,15 @@ async function start() {
       run.retry();
       zoom(0);
       motion.resetState();
-      yaw=0; pitch=-.17;
+      yaw=0; pitch=run.camera===1?0:-.17;
       renderer.shadowMap.needsUpdate=true;
     } else if (!run || run.finished) {
+      arrival=undefined;
       resetTrain();
       run = new Driving(from,to,worldClock,startTime);
       setDestination(run.finalStop.name);
       yaw = 0;
-      pitch = -.17;
+      pitch = run.camera===1?0:-.17;
     }
     if (document.pointerLockElement) document.exitPointerLock();
     keys.clear();
@@ -636,7 +676,7 @@ async function start() {
     sound.mix(run,liveTraffic,yaw);
     if (code === 'KeyC'||code.startsWith('Digit')) {
       zoom(0);
-      pitch = -.17;
+      pitch = run.camera===1?0:-.17;
       yaw = 0;
       resize();
     }
@@ -693,6 +733,24 @@ async function start() {
     });
   }
 
+  exploreStop.addEventListener('click',()=>{
+    const here=run?.stoppedAt;
+    if(mode!=='paused'||!run||here===undefined)return;
+    const branch=currentLine();
+    // Keep the stopped train where it actually came to rest. A new service
+    // can start here, even if this was a northbound or loop-line arrival.
+    arrival={front:run.position,dir:run.direction,destination:run.finalStop.name};
+    visit=from=here;
+    to=validEnd(branch,here,here===run.end?run.origin:run.end);
+    startTime=selectedTime(from,to,run.clock,branch);
+    history.replaceState(null,'',travelUrl(branch,from,to,startTime,visit));
+    stationLabel();
+    if(!isRegional&&visit===manggarai&&arrival.dir<0)document.querySelector('.track-mark')!.textContent='9 · 10';
+    walk();
+    summary();
+    draw();
+  });
+
   function walk() {
     sound.closeMixer();
     if (run) resetTrain();
@@ -709,6 +767,14 @@ async function start() {
     }
   }
 
+  settingsPanel.addEventListener('settings-open',()=>{
+    keys.clear();stick.reset();clearDrag();
+    if(mode==='driving'||mode==='walking')sound.setActive(false,run);
+  });
+  settingsPanel.addEventListener('close',()=>{
+    if(mode==='driving'||mode==='walking')sound.setActive(true,run);
+    updated=true;
+  });
   const leave=document.querySelector<HTMLDialogElement>('#leave-cab')!;
   function confirmLeave(){
     if(!run||leave.open)return;
@@ -792,7 +858,7 @@ async function start() {
     ()=>mode==='driving'||usesDrag,look,zoom);
 
   document.addEventListener('keydown', (event) => {
-    if (routeDialog.open || picker.dialog.open || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (sound.isMixerOpen() || routeDialog.open || picker.dialog.open || event.ctrlKey || event.metaKey || event.altKey) return;
     const escape=event.code==='Escape'||event.key==='Escape';
     if(leave.open){
       if(escape){
@@ -862,9 +928,9 @@ async function start() {
   });
   window.addEventListener('blur', () => {
     keys.clear();
-    if (!atlas.dialog.open&&!leave.open) pause(false);
+    if (!atlas.dialog.open&&!leave.open&&!sound.isMixerOpen()) pause(false);
   });
-  document.addEventListener('visibilitychange', () => { if (document.hidden&&!atlas.dialog.open&&!leave.open) pause(false); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden&&!atlas.dialog.open&&!leave.open&&!sound.isMixerOpen()) pause(false); });
   window.addEventListener('resize', resize);
   renderer.domElement.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();
@@ -879,11 +945,12 @@ async function start() {
     const lastDriveTick = previous;
     const delta = Math.min((now - previous) / 1000, .09);
     previous = now;
-    if(atlas.dialog.open||leave.open)return;
+    if(atlas.dialog.open||leave.open||sound.isMixerOpen())return;
     const pressed = (primary: string, secondary: string) => Number(keys.has(primary) || keys.has(secondary));
     if(mode==='walking'){
       const prev=Math.floor(worldClock);
       worldClock+=delta;
+      if(Math.floor(worldClock)!==prev)sound.platform(stops[visit].name,worldClock);
       updated ||= nearby||Math.floor(worldClock)!==prev;
     }
     if (mode === 'driving' && run) {
@@ -907,8 +974,8 @@ async function start() {
         direction.set(across, -forward).clampLength(0,1).rotateAround(origin, -yaw).multiplyScalar(speed * delta);
         const pos = camera.position;
         if(!isRegional&&visit===manggarai){
-          if(canWalk(pos.x+direction.x,pos.z))pos.x+=direction.x;
-          if(canWalk(pos.x,pos.z+direction.y))pos.z+=direction.y;
+          if(canWalk(pos.x+direction.x-upperIsland(),pos.z))pos.x+=direction.x;
+          if(canWalk(pos.x-upperIsland(),pos.z+direction.y))pos.z+=direction.y;
         }else{
           const s=platformSign();
           walkPos.x=platformX()-s*T.MathUtils.clamp((platformX()-walkPos.x-direction.x)*s,.78,2.27);
@@ -922,8 +989,11 @@ async function start() {
       camera.position.y = eyeHeight;
       updated = true;
     }
+    film.frameBudget(now,updated);
+    const before=renderer.info.render.frame;
     if (updated) draw();
     else film.settle?.();
+    fps.sample(now,before!==renderer.info.render.frame);
   }
 
   // Build the hand-modelled Bogor precinct in its native coordinate frame

@@ -1,4 +1,5 @@
 import {canalBanks,groundBlocked,occupiedByOther,reserved} from './clearance';
+import {worldMode} from './graphics';
 import * as T from 'three';
 import {canvasTexture,Model,paint,random} from './model';
 import {dukuhOrigin,loopStops} from './line';
@@ -99,36 +100,38 @@ export function canalReach(m:Model,z:number,left:number,right:number,crossing:bo
   const {edge,width,far,street}=canalBanks(z,left,right);
   const terminal=u>218&&u<996;
   const atTanahAbang=Math.abs(z-loopStops[16].z+52.5)<215;
-  m.box(water,[edge+width/2,-2.38,z],[width+1,.14,10],2);
-  if(!groundBlocked('cikarang',z,(edge+left-2)/2,(edge-left+4)/2,5.1,-1.27,false))
-    m.box(banks,[(edge+left-2)/2,-1.97,z],[edge-left+4,1.4,9.9],2);
-  if(!groundBlocked('cikarang',z,street,8.2,5.1,-1.3,false)){
-    m.box(banks,[street,-1.88,z],[16,1.15,9.95],2);
-    m.box(asphalt,[street,-1.215,z],[8,.143,9.64],2);
-    m.box(lime,[street,-1.125,z],[.116,.015,3.32],2);
+  m.box(water,[edge+width/2,-2.38,z],[width+1,.14,9.06],2);
+  if(!groundBlocked('cikarang',z,(edge+left-2)/2,(edge-left+4)/2,4.55,-1.27,false))
+    m.box(banks,[(edge+left-2)/2,-1.97,z],[edge-left+4,1.38,9.04],2);
+  if(!groundBlocked('cikarang',z,street,8.0,4.55,-1.3,false)){
+    m.box(banks,[street,-1.92,z],[16,1.12,9.04],2);
+    m.box(asphalt,[street,-1.22,z],[8,.14,9.04],2);
+    m.box(lime,[street,-1.135,z],[.116,.015,3.32],2);
   }
-  if(!groundBlocked('cikarang',z,far+6,6.4,5.4,-1.18,false)){
-    m.box(asphalt,[far+6,-1.47,z],[12,.55,10.41],2);
-    m.box(lime,[far+6,-1.175,z],[.13,.05,4.14],2);
+  if(!groundBlocked('cikarang',z,far+6,6.0,4.55,-1.18,false)){
+    m.box(asphalt,[far+6,-1.47,z],[12,.52,9.04],2);
+    m.box(lime,[far+6,-1.185,z],[.13,.04,4.14],2);
   }
   for(const x of [edge,far]){
     for(const d of [-3,0,3]){
-      if(occupiedByOther('cikarang',z+d,x,1.5,2.0,-2.3,1.2))continue;
-      m.box(banks,[x,-1.647,z+d],[1.19,2.17,3.18],2);
-      m.box(lime,[x,-.574,z+d],[1.33,.16,3.17],2);
+      if(occupiedByOther('cikarang',z+d,x,1.5,1.6,-2.3,1.2))continue;
+      m.box(banks,[x,-1.647,z+d],[1.19,2.17,3.01],2);
+      m.box(lime,[x,-.574,z+d],[1.33,.16,3.01],2);
       m.box(steel,[x,-.034,z+d],[.087,1.05,.086],2);
-      for(const y of [.45,-.14])m.box(steel,[x,y,z+d],[.08,.063,3.14],2);
+      for(const y of [.45,-.14])m.box(steel,[x,y,z+d],[.08,.063,3.01],2);
     }
   }
-  for(let k=0;k<8;k++){
-    const gx=far+11+k*20;
-    if(!groundBlocked('cikarang',z,gx,10.2,6.6,-1.4,false))
-      m.box(leaf,[gx,-2.68,z],[20.4,2.5,12.88],2);
-  }
-  for(let k=0;k<8;k++){
-    const gx=street-17-k*20;
-    if(!groundBlocked('cikarang',z,gx,10.2,6.5,-1.4,false))
-      m.box(leaf,[gx,-2.71,z],[20.4,2.6,12.57],2);
+  if(!worldMode){
+    for(let k=0;k<5;k++){
+      const gx=far+11+k*20;
+      if(!groundBlocked('cikarang',z,gx,10,4.55,-1.4,false))
+        m.box(leaf,[gx,-2.72,z],[20,2.4,9.04],2);
+    }
+    for(let k=0;k<5;k++){
+      const gx=street-17-k*20;
+      if(!groundBlocked('cikarang',z,gx,10,4.55,-1.4,false))
+        m.box(leaf,[gx,-2.72,z],[20,2.4,9.04],2);
+    }
   }
   if(z%27===0){
     for(const x of [street-3.88,far+1.2]){
@@ -147,12 +150,12 @@ export function canalReach(m:Model,z:number,left:number,right:number,crossing:bo
     if(edge-right>7&&!terminal&&!atTanahAbang&&Math.abs(u-166)>28){
       // Drain, sloping turf and canal-side cycle / maintenance path.
       const width=edge-right-4.7;
-      if(!groundBlocked('cikarang',z,right+width*.5,width*.5+.2,5.1,-1.1,false)){
-        m.box(leaf,[right+width*.5,-1.24,z],[width+.1,.27,9.74],2);
+      if(!groundBlocked('cikarang',z,right+width*.5,width*.5+.2,4.55,-1.1,false)){
+        m.box(leaf,[right+width*.5,-1.24,z],[width,.24,9.02],2);
       }
-      if(!groundBlocked('cikarang',z,edge-3.21,1.6,5.1,-1.1,false)){
-        m.box(asphalt,[edge-3.21,-1.236,z],[2.85,.22,9.62],2);
-        m.box(lime,[edge-3.21,-1.11,z],[.124,.019,3.51],2);
+      if(!groundBlocked('cikarang',z,edge-3.21,1.5,4.55,-1.1,false)){
+        m.box(asphalt,[edge-3.21,-1.22,z],[2.85,.22,9.02],2);
+        m.box(lime,[edge-3.21,-1.10,z],[.124,.019,3.51],2);
       }
       if(r()<.64)tree(m,right+width*.48,z,r);
       if(!occupiedByOther('cikarang',z,right+1.5,1.8,4.8,-1.5,2.5)){

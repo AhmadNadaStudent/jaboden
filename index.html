@@ -3,22 +3,25 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#141916" />
-    <meta name="description" content="Jaboden — Simulator 3D KRL Commuter Line Jabodetabek (Lin Bogor dan Cikarang Loop Line) berbasis WebGL 2 & Three.js. Jelajahi peron layang Stasiun Manggarai dan kemudikan JR East seri 205 lengkap dengan jadwal GAPEKA 2026, sinyal blok, announcer KRL asli, dan SFX kabin realistis." />
+    <meta name="theme-color" content="#102c57" />
+    <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="%BASE_URL%jaboden-v1.svg" />
+    <link rel="icon" href="%BASE_URL%jaboden.svg" />
+    <link rel="apple-touch-icon" href="%BASE_URL%jaboden-192.png" />
+    <meta name="description" content="Jaboden — Simulator 3D KRL Commuter Line Jabodetabek (Lin Bogor dan Cikarang Loop Line) berbasis WebGL 2 & Three.js. Jelajahi peron layang Stasiun Manggarai dan kemudikan JR East seri 205 lengkap dengan jadwal GAPEKA 2026, sinyal blok, pengumuman bergaya KRL, dan SFX kabin realistis." />
     <meta name="keywords" content="Jaboden, KRL Jabodetabek, Commuter Line Bogor, Simulator Kereta 3D, WebGL Train Simulator, JR 205, Stasiun Manggarai, GAPEKA 2026, Three.js, Kereta Api Indonesia" />
     <meta name="robots" content="index, follow" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Jaboden" />
     <meta property="og:locale" content="id_ID" />
     <meta property="og:title" content="Jaboden — Simulator KRL Jabodetabek 3D (Lin Bogor dan Cikarang · JR 205)" />
-    <meta property="og:description" content="Jelajahi peron layang Stasiun Manggarai dan kemudikan KRL JR East seri 205 rute Jakarta Kota–Bogor, Nambo dan Cikarang Loop Line dari pagi sampai malam dengan jadwal GAPEKA 2026, pintu otomatis, announcer KRL asli, dan audio kabin realistis." />
+    <meta property="og:description" content="Jelajahi peron layang Stasiun Manggarai dan kemudikan KRL JR East seri 205 rute Jakarta Kota–Bogor, Nambo dan Cikarang Loop Line dari pagi sampai malam dengan jadwal GAPEKA 2026, pintu otomatis, pengumuman bergaya KRL, dan audio kabin realistis." />
     <meta property="og:url" content="https://github.com/AhmadNadaStudent/jaboden" />
     <meta property="og:image" content="https://raw.githubusercontent.com/AhmadNadaStudent/jaboden/main/docs/media/hero-manggarai.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Jaboden — Simulator KRL Jabodetabek 3D" />
-    <meta name="twitter:description" content="Simulator 3D KRL Commuter Line Lin Bogor (Jakarta Kota–Bogor, Nambo dan Cikarang Loop Line) berbasis Three.js & WebGL 2 dengan JR 205-46, GAPEKA 2026, dan audio announcer asli." />
+    <meta name="twitter:description" content="Simulator 3D KRL Commuter Line Lin Bogor (Jakarta Kota–Bogor, Nambo dan Cikarang Loop Line) berbasis Three.js & WebGL 2 dengan JR 205-46, GAPEKA 2026, dan pengumuman dwibahasa." />
     <meta name="twitter:image" content="https://raw.githubusercontent.com/AhmadNadaStudent/jaboden/main/docs/media/hero-manggarai.jpg" />
-    <link rel="icon" href="data:," />
     <title>Jaboden — Simulator KRL Jabodetabek 3D · Lin Bogor (Jakarta Kota–Bogor, Nambo dan Cikarang Loop Line)</title>
     <link rel="license" href="/CREDITS.txt">
     <script type="application/ld+json">
@@ -41,6 +44,7 @@
       <div id="viewport" aria-label="Rekonstruksi 3D peron layang Manggarai"></div>
       <div class="vignette" aria-hidden="true"></div>
 
+      <span id="fps" hidden aria-hidden="true">– FPS</span>
       <header class="hud-top">
         <button type="button" class="location" id="visit" aria-haspopup="dialog" aria-controls="stations">
           <span class="line-mark" aria-hidden="true"><b>B</b><span>09</span></span>
@@ -50,42 +54,84 @@
         <div class="hud-actions">
           <button id="map-toggle" class="hud-button" aria-label="Peta jaringan (M)" aria-haspopup="dialog" aria-controls="atlas" title="Peta jaringan (M)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17"/></svg></button>
           <div class="settings-menu">
-            <button class="hud-button" id="settings-toggle" type="button" aria-label="Pengaturan simulator" aria-pressed="true" aria-haspopup="true" aria-expanded="false" title="Pengaturan Audio, Announcer PA, Goyangan & Kemiringan Belok">
+            <button class="hud-button" id="settings-toggle" type="button" aria-label="Pengaturan simulator" aria-haspopup="dialog" aria-controls="settings-panel" aria-expanded="false" title="Pengaturan layar, grafis, audio, dan gerakan">
               <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="17" r="2"/></svg>
               <span class="settings-label">Pengaturan</span>
               <span class="mute-dot" aria-hidden="true"></span>
             </button>
-            <div id="settings-panel" class="settings-panel" hidden role="region" aria-label="Pengaturan simulator">
-              <div class="mixer-head">
-                <strong>Pengaturan</strong>
-                <div class="mixer-actions">
-                  <button id="audio-mute" type="button">Bisukan</button>
-                  <button id="settings-reset" type="button" title="Kembalikan pengaturan bawaan">Reset</button>
-                </div>
+            <dialog id="settings-panel" class="settings-panel" hidden aria-labelledby="settings-title">
+              <header class="pref-head">
+                <h2 id="settings-title">Pengaturan</h2>
+                <button type="button" id="settings-close" aria-label="Tutup pengaturan" autofocus>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                </button>
+              </header>
+              <div class="pref-tabs" role="tablist" aria-label="Kategori pengaturan">
+                <button id="tab-screen" role="tab" aria-selected="true" aria-controls="screen-page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>Tampilan</button>
+                <button id="tab-effects" role="tab" aria-selected="false" aria-controls="effects-page" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Grafis lanjut</button>
+                <button id="tab-audio" role="tab" aria-selected="false" aria-controls="audio-page" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9h4l6-5v16l-6-5H2zM16 8q4 4 0 8M19 5q7 7 0 14"/></svg>Audio</button>
               </div>
-              <div class="settings-section">
-                <div class="section-title">Volume Audio</div>
-                <label><span>Master</span><input type="range" min="0" max="100" value="100" data-vol="master" /><output>100%</output></label>
-                <label><span>SFX Kereta</span><input type="range" min="0" max="100" value="100" data-vol="sfx" /><output>100%</output></label>
-                <label><span>Environment</span><input type="range" min="0" max="100" value="100" data-vol="env" /><output>100%</output></label>
-                <label><span>Announcer PA</span><input type="range" min="0" max="100" value="100" data-vol="announcer" /><output>100%</output></label>
-                <label><span>Iklan KRL</span><input type="range" min="0" max="100" value="100" data-vol="ads" /><output>100%</output></label>
+              <div id="screen-page" role="tabpanel" aria-labelledby="tab-screen">
+                <section class="settings-section">
+                  <h3>Kualitas grafis</h3>
+                  <div class="pa-grid quality-grid" role="group" aria-label="Kualitas grafis">
+                    <button type="button" data-quality="low">Low</button>
+                    <button type="button" data-quality="medium">Med</button>
+                    <button type="button" data-quality="high">High</button>
+                    <button type="button" data-quality="ultra">Ultra</button>
+                  </div>
+                  <small id="graphics-hint"></small>
+                  <progress id="world-load" aria-label="Memuat seluruh jaringan" hidden></progress>
+                </section>
+                <section class="screen-row">
+                  <label class="fps-toggle">Tampilkan FPS<input type="checkbox" id="show-fps" role="switch"></label>
+                  <button type="button" id="fullscreen" hidden>Layar penuh</button>
+                </section>
+                <section class="settings-section">
+                  <h3>Gerakan kereta</h3>
+                  <label><span>Goyangan</span><input type="range" min="0" max="150" step="5" value="35" data-motion="sway" /><output>35%</output></label>
+                  <label><span>Kemiringan saat menikung</span><input type="range" min="0" max="150" step="5" value="70" data-motion="banking" /><output>70%</output></label>
+                </section>
+                <small id="offline-status" role="status" hidden>Menyiapkan gim offline…</small>
               </div>
-              <div class="settings-section">
-                <div class="section-title">Gaya Announcer PA <kbd>Shift+P</kbd></div>
-                <div class="pa-grid" role="group" aria-label="Gaya pengumuman KRL">
-                  <button type="button" data-pa="mixed" aria-pressed="true">Campur</button>
-                  <button type="button" data-pa="kondektur" aria-pressed="false">Kondektur</button>
-                  <button type="button" data-pa="template" aria-pressed="false">Otomatis</button>
-                  <button type="button" data-pa="off" aria-pressed="false">Mati</button>
-                </div>
+              <div id="effects-page" role="tabpanel" aria-labelledby="tab-effects" hidden>
+                <div class="effect-title"><h3 id="preset-name"></h3><button type="button" id="restore-preset">Pulihkan preset</button></div>
+                <div id="effect-list"></div>
+                <small id="effects-hint" hidden></small>
+                <small id="gpu-hint" hidden></small>
               </div>
-              <div class="settings-section">
-                <div class="section-title">Gerakan Kereta</div>
-                <label><span>Goyangan</span><input type="range" min="0" max="150" step="5" value="35" data-motion="sway" /><output>35%</output></label>
-                <label><span>Miring Belok</span><input type="range" min="0" max="150" step="5" value="70" data-motion="banking" /><output>70%</output></label>
+              <div id="audio-page" role="tabpanel" aria-labelledby="tab-audio" hidden>
+                <section class="settings-section">
+                  <div class="effect-title"><h3>Volume</h3><button id="audio-mute" type="button">Bisukan</button></div>
+                  <label><span>Utama</span><input type="range" min="0" max="100" value="100" data-vol="master" /><output>100%</output></label>
+                  <label><span>Suara kereta</span><input type="range" min="0" max="100" value="100" data-vol="sfx" /><output>100%</output></label>
+                  <label><span>Lingkungan</span><input type="range" min="0" max="100" value="100" data-vol="env" /><output>100%</output></label>
+                  <label><span>Pengumuman</span><input type="range" min="0" max="100" value="100" data-vol="announcer" /><output>100%</output></label>
+                  <label><span>Iklan KRL</span><input type="range" min="0" max="100" value="100" data-vol="ads" /><output>100%</output></label>
+                </section>
+                <section class="settings-section">
+                  <h3>Gaya pengumuman</h3>
+                  <div class="pa-grid" role="group" aria-label="Gaya pengumuman KRL">
+                    <button type="button" data-pa="mixed" aria-pressed="true">Campur</button>
+                    <button type="button" data-pa="kondektur" aria-pressed="false">Kondektur</button>
+                    <button type="button" data-pa="template" aria-pressed="false">Otomatis</button>
+                    <button type="button" data-pa="off" aria-pressed="false">Mati</button>
+                  </div>
+                  <h3>Suara kondektur</h3>
+                  <div class="pa-grid crew-grid" role="group" aria-label="Suara kondektur">
+                    <button type="button" data-conductor="auto" aria-pressed="true">Per perjalanan</button>
+                    <button type="button" data-conductor="pria" aria-pressed="false">Pria</button>
+                    <button type="button" data-conductor="wanita" aria-pressed="false">Wanita</button>
+                  </div>
+                </section>
               </div>
-            </div>
+              <footer class="pref-actions">
+                <button id="settings-reset" type="button" title="Kembalikan semua pengaturan bawaan">Atur ulang</button>
+                <small role="status" id="graphics-notice"></small>
+                <button id="apply-graphics" type="button" hidden>Terapkan dan mulai ulang</button>
+                <button id="settings-done" type="button">Selesai</button>
+              </footer>
+            </dialog>
           </div>
           <button class="hud-button" id="pause" type="button" hidden>Jeda</button>
           <button class="hud-button" id="reset" type="button" hidden>Posisi awal</button>
@@ -99,6 +145,10 @@
           <span id="itinerary">Manggarai → Bogor</span><span aria-hidden="true">▾</span>
         </button>
         <div class="entry-actions">
+          <button id="explore-stop" class="enter" type="button" hidden>
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="14" cy="4" r="1.7"/><path d="m6 13 1-4 5-2 3 5 4 1M12 7l-2 8 5 3 1 4M10 15l-2 5-4 1"/></svg>
+            <span></span>
+          </button>
           <button id="enter" class="enter" type="button" disabled>Memuat peron…</button>
           <button id="drive" class="enter secondary" type="button" disabled>Mode masinis</button>
         </div>

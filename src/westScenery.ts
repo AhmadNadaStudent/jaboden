@@ -1,4 +1,6 @@
+import {roadSpace,wooded,trees} from './roads';
 import {groundBlocked,occupiedByOther,reserved} from './clearance';
+import {worldMode} from './graphics';
 import {Model,paint} from './model';
 import {foliage} from './details';
 import {byCrossing} from './crossings';
@@ -147,12 +149,13 @@ export function westScenery(m:Model,z:number,r:()=>number,street:Street){
     const x=side<0?left:right;
     const hubNear=d<1750;
     const pieces=hubNear?6:3,pw=hubNear?15:30;
-    for(let k=0;k<pieces;k++){
+    if(!worldMode)for(let k=0;k<pieces;k++){
       const gx=x+side*(pw*(k+.5));
-      if(!groundBlocked(west!,z,gx,pw*.5+.3,6.2,-2.02,true))
-        m.box(westGround,[gx,-2.57,z],[pw+.5,1.07,12.1],0);
+      if(!groundBlocked(west!,z,gx,pw*.5,4.55,-2.02,true))
+        m.box(westGround,[gx,-2.57,z],[pw,1.07,9.02],0);
     }
-    if(crossing)continue;
+    if(crossing||roadSpace(west!,z,x+side*14,10))continue;
+    if(wooded(z,side)){trees(m,z,side,x);continue}
     if(st){
       const distance=z-st.z+52.5;
       forecourt(m,z,x,side,r,quiet,Math.abs(distance)<70||Math.abs(distance)>153);

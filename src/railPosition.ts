@@ -2,7 +2,7 @@ import * as T from 'three';
 import {linePoint,mirrorZ,returnJoin,physicalLoopEnd} from './geometry';
 import {intercityX,type Service} from './intercity';
 import {loopStops as c,trainX,withAlignment,westStops,type LineChoice} from './line';
-import {loopSection,ease,parallelX} from './layout';
+import {loopSection,ease,parallelX,airportSpacing} from './layout';
 import {interchangeZ} from './airport';
 
 export type Movement=Service & {line:LineChoice; speed:number};
@@ -31,13 +31,15 @@ export function approach(z:number,dir:number,airport:boolean,out:T.Vector3){
     return lane('cikarang',target,x+shift,out);
   }
   const base=dir>0?trainX:trainX+4.25;
-  const ty=1-ease(d,start,760);
-  const tx=1-ease(d,760,1170);
+  // Reach the upper level before crossing the electric lines below.
+  // Coach axles and deck geometry must use the very same ramp.
+  const ty=1-ease(d,start,airport?555:760);
+  const tx=1-ease(d,airport?867:760,1170);
   lane(false,z,base,out);
   if(!ty&&!tx)return out;
   // Climb beside the viaduct first, then merge laterally once level with
   // the Bogor deck so the lead never slices through the concrete slab.
-  const inner=airport?-20.35:dir>0?18.5:22.75;
+  const inner=airport?trainX-airportSpacing(Math.min(d,867)):dir>0?18.5:22.75;
   lane(false,z,inner,other);
   out.x=T.MathUtils.lerp(out.x,other.x,tx);
   out.z=T.MathUtils.lerp(out.z,other.z,tx);

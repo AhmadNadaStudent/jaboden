@@ -1,4 +1,5 @@
 import {reservedWorld} from './clearance';
+import {worldMode} from './graphics';
 import {linePoint} from './geometry';
 import {platformEnds} from './stationLife';
 import * as T from 'three';
@@ -14,7 +15,9 @@ import type {Environment} from './surfaces';
 // centres are 50 m behind the reference mark in their own frame.
 const rise=14, mezz=8.04, mid=-50;
 const centre=new T.Vector3(8,-7,mid);
-export const insideInterchange=(p:T.Vector3)=>p.distanceToSquared(centre)<495**2;
+export const insideInterchange=(p:T.Vector3)=>worldMode
+  ?(p.x-centre.x)**2+(p.z-centre.z)**2<1450**2
+  :p.distanceToSquared(centre)<495**2;
 const stop=loopStops[13];
 const islands=platforms(stop).map(p=>p.x);
 const {rails}=layout(stop);
@@ -45,7 +48,7 @@ function board(first:string,second:string,light=false){
 
 function lowerPlatforms(m:Model,env:Environment,compact:boolean){
   const floor=stoneFloor(1,env),roll=random(1309);
-  const crowd=passengers(m);
+  const crowd=passengers(m,stop.name);
   const name=board('C13   Manggarai','←  Matraman                              Sudirman  →',true);
   const back=board('C13   Manggarai','←  Sudirman                              Matraman  →',true);
   const signs=[board('3    Sudirman • Tanah Abang','Kampung Bandan   /   Angke'),
@@ -87,13 +90,13 @@ function lowerPlatforms(m:Model,env:Environment,compact:boolean){
         m.box(steel,[x,.28,z+8],[.49,.53,2.22]);
         for(let j=0;j<6;j++)m.box(aluminium,[x+j*.09-.225,.56,z+8],[.074,.07,2.36]);
       }
-      for(let j=0;j<(compact?2:4);j++){
+      for(let j=0;j<(compact?4:8);j++){
         const side=index===0?-1:j%2?1:-1;
-        const passengerZ=z+2+j*3.6+roll()*2;
+        const passengerZ=z+1+j*(compact?4:2)+roll()*.95;
         // Keep the last partial bay clear of the end ramp, and avoid
         // the lower stair landings in the adjacent bays.
         if(passengerZ>62||[-102,-12].some(a=>passengerZ>a-2&&passengerZ<a+16))continue;
-        crowd.add(Math.floor(roll()*7),x+side*(.85+.77*roll()),passengerZ,side*1.57+roll()-.5,.89+roll()*.14);
+        crowd.add(n===4&&j===0?6:rider(roll),x+side*(.85+.77*roll()),passengerZ,side*1.57+roll()-.5,.89+roll()*.14);
       }
     }
   }
@@ -134,8 +137,8 @@ function concourse(m:Model,compact:boolean){
       m.sign(transfer,[x,10.41,z-.09],[4.47,.84],Math.PI,true);
     }
   }
-  const hall=new Model(),people=passengers(hall),roll=random(1112);
-  for(let i=0;i<(compact?30:72);i++)people.add(i%7,-9+46*roll(),-82+62*roll(),roll()*6,.97);
+  const hall=new Model(),people=passengers(hall,stop.name),roll=random(1112);
+  for(let i=0;i<(compact?48:126);i++)people.add(i%53===0?6:rider(roll),-9+46*roll(),-82+62*roll(),roll()*6,.97);
   people.finish();
   const group=hall.finish();group.position.y=mezz;m.root.add(group);
   // The blue curtain wall and horizontal sunshades wrap the central transfer hall.
@@ -244,18 +247,32 @@ function structure(m:Model){
   }
 }
 
+function rider(roll:()=>number){
+  const style=Math.floor(roll()*7);
+  return style===6?7:style;
+}
+
 // One shallow barrel over the centre, with two narrower platform roofs
 // projecting from either end. Dimensions inferred from photographs.
-export function trainHall(m:Model,compact:boolean){
+export function trainHall(m:Model,compact:boolean,clear:(x:number,z:number)=>boolean){
   const center=(trainX+secondX)/2;
   const h=(x:number)=>10.71-.0086*x*x;
-  const crowd=passengers(m),roll=random(911);
+  const crowd=passengers(m,stop.name),roll=random(911);
   for(const x of [0,center*2]){
-    for(let z=-159;z<61;z+=7){
-      if(x===0&&z>-86&&z<36)continue; // keep the walking aisle clear
+    for(let z=-159;z<60;z+=compact?6:3){
       for(const side of [-1,1]){
-        if(compact&&side===1)continue;
-        crowd.add(Math.floor(roll()*7),x+side*(2.04+roll()*.84),z+roll()*3,side*1.57+roll()-.5,.91+roll()*.13);
+        const at=z+roll()*1.4;
+        // Keep the spawn and the central aisle open. At the boarding marks
+        // little groups wait together instead of forming a single long row.
+        if(x===0&&side===1&&at>18&&at<30)continue;
+        const uniform=z===-93&&side===-1;
+        const group=at>-85&&at<18&&roll()<(compact?.38:.68);
+        const lane=side*(group?2.68+roll()*.16:2.04+roll()*.74);
+        if(clear(lane,at))crowd.add(uniform?6:rider(roll),x+lane,at,side*1.57+roll()-.5,.91+roll()*.13);
+        if(group){
+          const behind=lane-side*.84,other=at+.37+roll()*.4;
+          if(clear(behind,other))crowd.add(rider(roll),x+behind,other,side*1.57+roll()-.9,.9+roll()*.14);
+        }
       }
     }
     // Continuous light runs beside the roof trusses over each island.
@@ -320,7 +337,7 @@ export function interchange(precinct:T.Group,env:Environment,compact:boolean){
   lowerPlatforms(m,env,compact);
   concourse(m,compact);
   structure(m);
-  m.box(concrete,[9,-1.84,mid],[94,1.19,716],2);
+  m.box(concrete,[9,-2.02,mid],[94,1.0,716],2);
   // West entrance (Jl. Dr. Saharjo / KA Bandara) access street & covered drop-off.
   const asphalt=paint(0x565859),terracotta=paint(0x9a5539),workshopGreen=paint(0x3f6556);
   m.box(asphalt,[46,-1.36,mid],[10,.57,336],2);

@@ -23,10 +23,42 @@ function roofs(ctx:CanvasRenderingContext2D,block:number,palette:string[]){
 
 type Layer=Partial<Record<'housing'|'business'|'yard'|'green'|'water'|'river'|'major'|'road'|'local'|'rail',Path2D>>;
 
-export function aerialMap(ctx:CanvasRenderingContext2D,invalidate:()=>void){
+export function aerialMap(ctx:CanvasRenderingContext2D,invalidate:()=>void,halfSize=1500){
   const cache=new Map<string,Layer>();
   const housing=roofs(ctx,12,['#a47359','#967165','#a59787','#86604b','#6f7779']);
   const business=roofs(ctx,30,['#a2a49e','#969fa6','#85807b','#b0a791']);
+  // Keep the high-resolution building footprints out of the driving bundle.
+  // Rasterize the paths once, then reuse the bitmap as the tile centre moves.
+  let district:HTMLCanvasElement|undefined,loading=false;
+  async function loadDistrict(){
+    loading=true;
+    try{
+      const res=await fetch(import.meta.env.BASE_URL+'dev/world-map/manggarai.json.gz');
+      if(!res.ok||!res.body)return;
+      // Vite supplies Content-Encoding: gzip. A plain static server may
+      // instead deliver the original bytes and need client-side inflation.
+      const decoded=res.headers.has('content-encoding')?res:
+        new Response(res.body.pipeThrough(new DecompressionStream('gzip')));
+      const data:Record<string,string>=await decoded.json();
+      const patch=document.createElement('canvas');
+      const scale=halfSize*2/ctx.canvas.width;
+      patch.width=Math.ceil(4240/scale);patch.height=Math.ceil(2160/scale);
+      const c=patch.getContext('2d')!;
+      c.scale(1/scale,1/scale);c.translate(-2250,-6880);
+      c.lineJoin='round';
+      for(const [key,w,ink] of [['lane',5,'#bfb29c'],['lane',3,'#766f67'],['yard',3,'#56504a']] as const){
+        c.lineWidth=w;c.strokeStyle=ink;c.stroke(new Path2D(data[key]));
+      }
+      const colors=['#a37e6c','#986856','#aa9e8e','#8f8984','#919695'];
+      for(const [i,key] of ['roof0','roof1','roof2','roof3','warehouse'].entries()){
+        const path=new Path2D(data[key]);
+        c.save();c.translate(1,2);c.fillStyle='#4b4744';c.fill(path);c.restore();
+        c.fillStyle=colors[i];c.fill(path);
+      }
+      district=patch;
+      invalidate();
+    }catch{/* Use the lower detail atlas on older browsers. */}
+  }
   async function load(key:string,layer:Layer){
     try{
       const response=await fetch(import.meta.env.BASE_URL+'dev/world-map/'+key+'.json');
@@ -48,7 +80,7 @@ export function aerialMap(ctx:CanvasRenderingContext2D,invalidate:()=>void){
   }
   return (x:number,y:number)=>{
     for(const [key,[left,top,right,bottom]] of Object.entries(tiles)){
-      if(left>x+1500||top>y+1500||right<x-1500||bottom<y-1500){
+      if(left>x+halfSize||top>y+halfSize||right<x-halfSize||bottom<y-halfSize){
         if(left>x+2100||top>y+2100||right<x-2100||bottom<y-2100)cache.delete(key);
         continue;
       }
@@ -73,6 +105,10 @@ export function aerialMap(ctx:CanvasRenderingContext2D,invalidate:()=>void){
       }
       line(data.rail,'#444348',5);
       ctx.restore();
+    }
+    if(x+halfSize>=2250&&y+halfSize>=6880&&x-halfSize<6490&&y-halfSize<9040){
+      if(district)ctx.drawImage(district,2250,6880,4240,2160);
+      else if(!loading)void loadDistrict();
     }
   };
 }

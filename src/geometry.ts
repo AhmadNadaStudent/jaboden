@@ -46,6 +46,9 @@ function buildAlignment(branch:LineChoice,bearing=0){
     // Both leads lie on the same formation at the crossover.
     heights.push({at:stations[20].z+550,h:120});
     heights.push({at:gambir.z,h:16});
+    // Cross C13 with room for the lower catenary and the viaduct girders.
+    // A short, level road crossing precedes the rest of the descent to Tebet.
+    heights.push({at:stations[7].z+1010,h:23.3});
     // Keep Jakarta Kota's surface throat level with the Priuk tracks.
     heights.push({at:stations[0].z+250,h:4});
   }

@@ -8,12 +8,10 @@ try {
   const page=await browser.newPage();
   await page.route('**/pa-check',r=>r.fulfill({contentType:'text/html',body:'<button></button>'}));
   let attempted=0;
-  await page.route('**/announcer/next-C07-east.mp3*',r=>r.request().resourceType()==='fetch'&&++attempted===1?r.abort('failed'):r.continue());
+  await page.route('**/announcer/jaboden/auto-next-kampung-bandan.mp3*',r=>r.request().resourceType()==='fetch'&&++attempted===1?r.abort('failed'):r.continue());
   await page.goto(base+'/pa-check');
   const result=await page.evaluate(async()=>{
-    const {trainAudio}=await import('/src/audio.ts');
-    const {Driving}=await import('/src/driving.ts');
-    const {noseZ}=await import('/src/line.ts');
+    const {trainAudio,Driving,noseZ,selectLine}=await import('/scripts/pa-fixture.ts');
     const sleep=ms=>new Promise(r=>setTimeout(r,ms));
     const until=async(cond,ms=10000)=>{
       const end=performance.now()+ms;
@@ -51,6 +49,7 @@ try {
       return stop.apply(this,args);
     };
     const sound=trainAudio(document.querySelector('button')),run=new Driving(7,10,61200);
+    sound.setConductor('pria');
     run.distance+=90;run.speed=13;run.elapsed=9;
     sound.setActive(true,run);
     await until(()=>started.length>0);
@@ -65,19 +64,19 @@ try {
     // Force arrivals close together to stress the shared PA queue.
     run.distance=run.targetZ-noseZ-260;run.elapsed=90;sound.mix(run);
     run.distance=run.targetZ-noseZ;run.speed=0;sound.mix(run);
-    run.tick(16);sound.mix(run);
-    run.tick(10);sound.mix(run);
+    run.tick(19);sound.mix(run);
+    run.tick(6);sound.mix(run);
     run.distance+=90;run.speed=12;run.elapsed+=9;sound.mix(run);
     await until(()=>!sound.paBusy(),75000);
-    const {selectLine}=await import('/src/line.ts');
     selectLine('cikarang');
     const hop=new Driving(13,16,61200);
     if(hop.target.name!=='Sudirman')throw Error('unexpected loop order');
     hop.distance+=83;hop.speed=12;
+    sound.setConductor('wanita');
     sound.setActive(true,hop);
     hop.distance=hop.targetZ-noseZ-210;sound.mix(hop);
     hop.distance=hop.targetZ-noseZ;hop.speed=0;sound.mix(hop);
-    hop.tick(16);sound.mix(hop);hop.tick(10);sound.mix(hop);
+    hop.tick(19);sound.mix(hop);hop.tick(6);sound.mix(hop);
     if(hop.target.name!=='BNI City')throw Error('missing BNI City');
     hop.distance+=83;hop.speed=11;sound.mix(hop);
     hop.distance=hop.targetZ-noseZ-210;sound.mix(hop);
@@ -91,10 +90,13 @@ try {
     return {started,ended,stopped};
   });
   console.log(result);
-  assert.deepEqual(result.started,['next-B10','arr-B10','kon-door-open-generic','kon-door-close-1','next-B11',
-    'next-C12-west','arr-C12','kon-door-open-generic','kon-door-close-3',
-    'next-C11-west','chime-station','st-C11','tpl-arrive-id',
-    'next-C07-east','arr-C07']);
+  const next=name=>['chime-station','auto-next-'+name,'auto-next-en','auto-stop-'+name];
+  const arrival=name=>['chime-station','auto-stop-'+name,'auto-gap','auto-gap-en'];
+  assert.deepEqual(result.started,[
+    ...next('tebet'),...arrival('tebet'),'pria-open','pria-close',...next('cawang'),
+    ...next('sudirman'),...arrival('sudirman'),'wanita-open','wanita-close',
+    ...next('bni-city'),...arrival('bni-city'),
+    ...next('kampung-bandan'),...arrival('kampung-bandan')]);
   assert.deepEqual(result.ended.map(x=>x.id),result.started);
   assert.ok(result.ended.every(x=>x.early<.05));
   assert.deepEqual(result.stopped,[]);

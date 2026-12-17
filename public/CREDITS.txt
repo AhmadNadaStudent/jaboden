@@ -53,6 +53,26 @@ Klip dipotong, disaring, disamakan levelnya dan disambung untuk pemutaran
 berulang dengan scripts/prepare-crossings.py. Izin distribusi ulang rekaman
 belum terverifikasi. Variasi per lokasi adalah pilihan untuk simulasi.
 
+Bank PA Jaboden
+SFX/announcer/jaboden/ disusun dengan scripts/prepare-pa.py. Sumber panggilan
+pintu dan pengantar otomatis memakai potongan arsip Lin Bogor di bawah dan
+https://youtu.be/WzA7Op0HU7c (suara petugas wanita). Hak rekaman tetap
+pada pemiliknya. Nama stasiun dan kalimat tambahan memakai suara neural
+id-ID-GadisNeural dan id-ID-ArdiNeural. Hasil akhir merupakan simulasi
+pengumuman untuk gim. Suara diproses, disimpan dan diputar secara lokal.
+
+Jembatan jalan dan area berhutan
+© OpenStreetMap contributors, ODbL 1.0 via OpenFreeMap / OpenMapTiles.
+Tapak rumah Bukit Duri, bangunan dan jalur bengkel Manggarai dari OpenFreeMap, 14 Desember 2026.
+Data turunan ODbL 1.0 di src/manggarai-yard.json dan dev/world-map/manggarai.json.gz.
+Skrip persiapan data tersedia di scripts/import-manggarai.mjs.
+https://www.openstreetmap.org/copyright
+Titik potong dan arah diukur pada peta Desember 2026. Dimensi bangunan,
+perlintasan tambahan, lebar jalan dan detail permukiman merupakan perkiraan visual.
+Acuan Bukit Duri dan perlintasan JPL 14
+https://knkt.go.id/Repo/Files/Laporan/Perkeretaapian/2016/KNKT.16.04.03.02.pdf
+https://www.antaranews.com/berita/5570131/kai-daop-1-perbaiki-rel-jpl-14-bukit-duri-pengguna-jalan-diminta-hindari-lokasi
+
 Pengumuman kereta (PA)
 Klip di SFX/announcer/ diekstrak dan dibersihkan secara lokal dari rekaman referensi
 KRL Commuter Line Lin Bogor (https://youtu.be/xjVOKdMn7xY) melalui skrip
