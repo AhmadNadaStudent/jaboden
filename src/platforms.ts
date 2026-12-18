@@ -319,15 +319,19 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
       // Headboard on a separate post at the driving end. Keep both
       // the stopping mark and the tactile edge unobstructed.
       const px=x-side*.53,pz=end+(airport||hallRoof||suburban?47.77:43.4);
+      m.mark('Papan stasiun',`station-head/${code}/${x}`);
       m.box(steel,[px,1.58,pz],[.1,3.14,.113],2);
       m.box(navy,[px,2.89,pz],[3.59,.84,.11],2);
       for(const d of [-1,1])m.sign(name,[px,2.89,pz+d*.062],[3.55,.804],d<0?Math.PI:0,true);
+      m.mark();
       if(west){
         // At the other end, suspend the board clear of the stopping marker.
         const back=end-152.4;
+        m.mark('Papan stasiun',`station-rear/${code}/${x}`);
         for(const dx of [-1.24,1.24])m.box(steel,[px+dx,(y+3.06)*.5,back],[.052,y-3.06,.069],2);
         m.box(navy,[px,3.06,back],[3.59,.84,.11],2);
         for(const d of [-1,1])m.sign(name,[px,3.06,back+d*.062],[3.55,.804],d<0?Math.PI:0,true);
+        m.mark();
       }
     }
     const pitch=kota?6.25:elevated?8:7.25;
@@ -399,9 +403,11 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
         const z0=z+3.141;
         const board=interchange&&x>rails.at(-1)!-5?interchange:
           kota||n===19||n===20||n===15||n===11?access:side<0&&!(n===21&&label.includes('4'))?northBoard:southBoard;
+        m.mark('Papan informasi',`platform-info/${code}/${x}/${index}`);
         for(const d of [-.806,.806])m.box(grey,[x+d,(y+3.2)/2,z0],[.04,y-3.2,.048],2);
         m.box(soot,[x,3.121,z0],[2.469,.714,.148],2);
         for(const f of [-1,1])m.sign(board,[x,3.121,z0+f*.081],[2.351,.653],f>0?0:Math.PI,true);
+        m.mark();
       }
       if(index%3===1&&Math.abs(x-trainX)>=9){
         const px=x-side*.282;
@@ -421,14 +427,18 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
       if(isRegional&&d>38||west&&d< -140)continue; // the end board occupies this bay
       if(index%4===2||index===0){
         const px=x+side*.386,pz=z-1.16,h=kota?3.026:3.165;
+        m.mark('Papan stasiun',`platform-name/${code}/${x}/${index}`);
         for(const dx of [-1.14,1.14])m.box(steel,[px+dx,(h+y)/2,pz],[.036,y-h,.047],2);
         m.box(navy,[px,h,pz],[3.451,.825,.099],2);
         for(const f of [-1,1])m.sign(name,[px,h,pz+f*.055],[3.396,.788],f>0?0:Math.PI,true);
+        m.mark();
       }else if(index%4===0||index%4===3){
         const px=x+side*.664;
+        m.mark('Papan jalur',`platform-number/${code}/${x}/${index}`);
         m.box(navy,[px,3.09,z+.48],[2.636,.675,.179],2);
         m.box(steel,[px,(3.09+y)*.5,z+.48],[.056,y-3.09,.067],2);
         for(const f of [-1,1])m.sign(f>0?reverseNum:num,[px,3.09,z+.48+f*.097],[2.579,.621],f>0?0:Math.PI,true);
+        m.mark();
       }
     }
   }
@@ -553,9 +563,11 @@ export function stationEnd(m:Model,stop:Stop,props:Model,compact:boolean,env?:En
     const z=stopMarker(stop,dir),cx=dir>0?trainX:parallelX(z);
     const side=platformSide(stop,dir)*dir;
     const px=cx+side*1.96;
+    m.mark('Rambu',`marker/${stop.code}/${dir}`);
     m.box(steel,[px,1.25,z],[.075,2.529,.09]);
     m.box(bone,[px,2.257,z],[.416,.435,.06]);
     m.sign(marker,[px,2.253,z-dir*.036],[.396,.396],dir===1?Math.PI:0,true);
+    m.mark();
     m.box(yellow,[cx,-.574,z],[2.59,.026,.282],2);
   }
 }

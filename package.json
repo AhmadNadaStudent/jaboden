@@ -27,6 +27,7 @@
     "test": "node work/branch-check.mjs",
     "dev": "vite --strictPort",
     "ngrok": "node scripts/ngrok.mjs",
+    "ngrok:preview": "node scripts/ngrok.mjs --preview",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --strictPort"
   },

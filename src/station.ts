@@ -410,6 +410,7 @@ export function createStation(lowPower: boolean, environment: Environment) {
   model.root.add(city);
   const precinct=model.finish();
   precinct.userData.staticScenery=true;
+  precinct.userData.physical='manggarai';
   const showManggarai=interchange(precinct,environment,lowPower);
   scene.add(precinct);
   return { scene, sun, hemi, train, place, setDoors, reflect, showManggarai };

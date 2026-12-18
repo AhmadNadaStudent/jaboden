@@ -64,18 +64,22 @@ export function overpasses(group:T.Group,start:number,end:number){
         if(lane)for(let x=-deck+2;x<deck;x+=7)m.box(white,[x,y+.056,side*lane*w],[3,.015,.12]);
         for(let x=-deck+6+rand()*8;x<deck-4;x+=13+rand()*25){
           const truck=toll&&rand()<.26;
+          m.mark('Kendaraan',`car/${z}/${x}/${side}/${lane}`);
           const body=cars[Math.floor(rand()*cars.length)];
           m.box(body,[x,y+.58,l],[truck?7.9:4.36,.83,truck?2.35:1.83]);
           m.box(glass,[x+(truck?3*side:0),y+1.25,l],[truck?1.76:2.58,.59,1.77]);
           if(truck)m.box(body,[x-side,y+1.96,l],[5.78,2.27,2.31]);
           else m.box(body,[x,y+1.56,l],[2.38,.09,1.73]);
+          m.mark();
         }
       }
       for(const x of [-52,-16,20,56]){
+        m.mark('Lampu jalan',`lampDeck/${z}/${x}/${side}`);
         const lip=side*(half-.2);
         m.box(guard,[x,y+3.88,lip],[.135,7.76,.135]);
         m.beam(guard,[x,y+7.68,lip],[x,y+8.3,lip-side*1.93],.112);
         m.box(lamp,[x,y+8.24,lip-side*2.1],[.38,.106,.81]);
+        m.mark();
       }
       const [lo,hi]=limitsAt(z);
       const offset=Math.max(14,Math.abs((side<0?lo:hi)-trainX)+5);

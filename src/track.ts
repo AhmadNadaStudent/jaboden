@@ -20,6 +20,7 @@ const slab = paint(0x746f65);
 const ballast = paint(0xafa295);
 const trim = paint(0xa09885);
 
+export const trackFinish={steel,web,pad,sleeper,ballast};
 export function trackMaterial(env:Environment) {
   ballast.map=env.stones;
   ballast.normalMap=env.stoneNormal;
@@ -86,7 +87,9 @@ export function track(m:Model,x:number,from:number,to:number,alignment?:(z:numbe
     for(const sign of [-1,1]){
       const dx=sign*.535;
       strip(m,web,ax+dx,bx+dx,a,b,-.69,.075,.16);
+      m.mark('Rel',`rail/${x}/${a}/${sign}`);
       strip(m,steel,ax+dx,bx+dx,a,b,spur?-.590:-.593,.096,.047);
+      m.mark();
       strip(m,web,ax+dx,bx+dx,a,b,-.712,.152,.024);
     }
     if(electrified)for (const y of [6.13,6.67]) strip(m,wire,ax,bx,a,b,y,.024,.024,0);
@@ -139,9 +142,9 @@ export function limitsAt(z:number,branch=isNambo) {
     else widen(-1.62,16.97,d,-168,65,32);
   }
   widen(-8.2,23.55,z,-244,116,135);
-  // Keep street furniture outside both airport leads through JPL 14.
+  // South of Manggarai only the airport lead joins the Bogor pair.
+  // The express tracks diverge north of the station (negative chainage).
   if(z>609&&z<1170)left=Math.min(left,trainX-2.34-airportSpacing(z)*ease(z,609,650));
-  if(z>628&&z<800)right+=13.5*ease(z,628,678)*(1-ease(z,702,800));
   widen(-6.52,21.87,z-gambir.z,-290,195,56);
   return [left,Math.max(right,(branch===isNambo?parallelX(z):branch?trainX:secondX)+2.34)];
 }
@@ -181,7 +184,7 @@ export function viaduct(m:Model,from:number,to:number,inside:boolean,ground=fals
       // Leave the inside of the Y free of fences on both approaches.
       if(occupiedByOther(currentLine(),z+1.5,(ax+bx)/2,.75,2.2,-1.6,ground?1.3:.95))continue;
       // Leave parapet open where the Manggarai express & airport leads merge into Bogor viaduct.
-      if(!isRegional&&((ax===x2&&z>=628&&z<800)||(ax===x0&&z>=588&&z<651)))continue;
+      if(!isRegional&&ax===x0&&z>=588&&z<650)continue;
       if(!isRegional&&ax===x2&&z>=-1170&&z<=-740)continue;
       if(isLoop&&depotSites.some(site=>Math.abs(site.z-z)<384&&(site.side<0?ax===x0:ax===x2)))continue;
       if(inFork(z)&&(branch?ax===x0:ax===x2))continue;
@@ -193,11 +196,13 @@ export function viaduct(m:Model,from:number,to:number,inside:boolean,ground=fals
         const d=z+1.5-dukuhOrigin;
         if(d>226&&d<737||d>73&&d<125||ax===x2&&d>=737&&d<995||d>=774&&d<995)continue;
       }
+      m.mark('Pagar',`fence/${ax===x0?'L':'R'}/${a}`);
       if(span||fields||site&&(site.u>=960&&site.u<3480||river)){
         const bridge=river||site&&Math.abs(z+1.5-site.weir)<5.5;
         strip(m,slab,ax,bx,a,b,-1.32,.29,.72);
         for(const y of [-.58,-.27,.06])strip(m,trim,ax,bx,a,b,y,.049,.054);
         m.box(trim,[ax,-.48,a],[.105,1.22,.107],2);
+        m.mark();
         if(bridge)m.box(slab,[ax,-1.29,a+1.5],[.5,1.58,3.09],2);
         continue;
       }
@@ -212,6 +217,7 @@ export function viaduct(m:Model,from:number,to:number,inside:boolean,ground=fals
         strip(m,trim,ax,bx,a,b,.71,.063,.054);
         m.box(trim,[ax,.49,a],[.07,.49,.078]);
       }
+      m.mark();
     }
   }
 }

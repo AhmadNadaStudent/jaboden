@@ -1,4 +1,7 @@
 import {packBoards,packPaint} from './batches';
+import {syncCurves,updateCurves} from './curveRuntime';
+import {applyOverridesToContainer,initOverrides,syncCustomObjects} from './overrides';
+import {initSfxOverrides} from './sfxOverrides';
 import {effects,focalPixels,setupFps,setupGraphics,configureShadows,graphics} from './graphics';
 import {setupDisplay} from './offline';
 import * as T from 'three';
@@ -380,11 +383,16 @@ async function start() {
 
   const camera = new T.PerspectiveCamera(58, 1, .075, 5350);
   camera.rotation.order = 'YXZ';
-  const environment = await loadEnvironment();
+  const [environment] = await Promise.all([loadEnvironment(), initOverrides(), initSfxOverrides()]);
   const { scene, sun, hemi, train, place, setDoors, reflect, showManggarai } = createStation(graphics.compact, environment);
   configureShadows(renderer,sun);
   const line = createRun(environment,graphics.compact);
-  for(const group of scene.children)if(group.userData.staticScenery)packPaint(group);
+  for(const group of scene.children)if(group.userData.staticScenery){
+    packPaint(group);
+    applyOverridesToContainer(group, String(group.userData.physical ?? 'manggarai'));
+  }
+  syncCustomObjects(scene);
+  syncCurves(scene);
   if(import.meta.env.DEV && /^\/world\/?$/.test(location.pathname)){
     const {explore}=await import('./world');
     explore({fps,renderer,camera,scene,sun,hemi,train,place,showManggarai,line,
@@ -573,6 +581,7 @@ async function start() {
     showManggarai(camera.position);
     const pixels=focalPixels(camera);
     line.update(focus,camera.position,1100,pixels);
+    updateCurves(camera.position);
     const clock=run?.clock??worldClock,player=observer(run);
     camera.userData.serviceTime=clock;
     const all=fleet.sample(clock,player);
@@ -963,7 +972,7 @@ async function start() {
         motion.update(run, stepDt);
         updated ||= nearby||run.speed>0||motion.isSettling()||run.finished||leg!==run.next||phase!==run.doorPhase||
           phase==='opening'||phase==='closing'||Math.floor(prior*3)!==Math.floor(run.elapsed*3);
-        sound.mix(run,currentTraffic(run),yaw);
+        sound.mix(run,currentTraffic(run),yaw,motion);
       }
       if(run.finished&&!sound.paBusy())pause();
     } else if (mode === 'walking' && (keys.size||stick.axis.lengthSq())) {

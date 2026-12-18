@@ -5,6 +5,7 @@ import * as T from 'three';
 const palette=new Map<string,T.MeshStandardMaterial>();
 const packed=new WeakSet<T.Object3D>();
 
+import {partTags,tagInstance} from './model';
 export function packPaint(root:T.Object3D){
   if(packed.has(root))return;
   packed.add(root);
@@ -41,6 +42,7 @@ export function packPaint(root:T.Object3D){
     let offset=0;
     for(const mesh of meshes){
       batch.instanceMatrix.array.set(mesh.instanceMatrix.array,offset*16);
+        partTags.get(mesh)?.forEach((part,i)=>tagInstance(batch,offset+i,part));
       for(let i=0;i<mesh.count;i++)batch.setColorAt(offset++,(mesh.material as T.MeshStandardMaterial).color);
       root.remove(mesh);mesh.dispose();
     }

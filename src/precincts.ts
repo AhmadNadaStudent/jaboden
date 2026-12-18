@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {canvasTexture,Model,paint} from './model';
 import {platforms} from './layout';
-import {marker, type Stop} from './line';
+import {marker,platformBounds, type Stop} from './line';
 
 const iron=paint(0x485762,.64,.27), zinc=paint(0xa3a5a0,.6,.32);
 const coral=paint(0xa75039),ivory=paint(0xeee4cb),glass=paint(0x314953,.35,.28);
@@ -35,6 +35,7 @@ export function precinct(m:Model,stop:Stop,accent:T.Material,compact:boolean){
   for(const {x,side,island} of platforms(stop)){
     if((!island||name==='Depok')&&name!=='Jakarta Kota'&&name!=='Gambir'){
       const u=x-(island?0:side*.65),p=marker(stop,1)-3.45;
+      m.mark('Papan kawasan',`station-district/${stop.code}/${x}`);
       m.box(blue,[u,2.48,p],[3.53,.803,.163],2);
       for(const s of [-1,1]){
         m.sign(district,[u,2.48,p+s*.093],[3.49,.762],s>0?0:pi,true);
@@ -43,10 +44,15 @@ export function precinct(m:Model,stop:Stop,accent:T.Material,compact:boolean){
       }
       m.box(iron,[u,2.934,p],[3.638,.089,.414],2);
       m.box(lamp,[u,2.881,p+.143],[3.41,.034,.068],0);
+      m.mark();
     }
     for(const end of [-1,1]){
-      const p=z+(end<0?-159:name==='Jakarta Kota'?38:53);
-      const u=x-(island?0:side*1.95);
+      const {lo,hi}=platformBounds(stop);
+      const p=z+(end<0?lo+4:hi-4);
+      // Keep the 2.32 m board inside the fence and clear of wall displays.
+      const u=x-(island?0:side*.78);
+      // Each platform end has its own sign, light and optional equipment.
+      m.mark('Papan stasiun',`station-end/${stop.code}/${x}/${end}`);
       m.box(iron,[u,1.51,p],[.094,3.02,.077],2);
       m.box(sand,[u,.25,p],[.32,.5,.34],2);
       m.box(blue,[u,2.57,p],[2.32,.55,.133],2);
@@ -54,15 +60,16 @@ export function precinct(m:Model,stop:Stop,accent:T.Material,compact:boolean){
       m.box(iron,[u,3.04,p],[1.38,.094,.21],2);
       m.box(lamp,[u,2.976,p],[1.32,.045,.16],0);
       if(!compact){
-        const bx=u+.31;
-        m.box(zinc,[bx,.63,p],[.46,1.26,.33],2);
-        m.box(iron,[bx,.64,p-end*.172],[.36,1.07,.025],2);
-        for(let j=0;j<6;j++)m.box(zinc,[bx,1-j*.054,p-end*.197],[.31,.02,.042],2);
-        m.box(accent,[bx,.429,p-end*.195],[.195,.128,.02],2);
+        const bx=u,bz=p+end*1.15;
+        m.box(zinc,[bx,.63,bz],[.46,1.26,.33],2);
+        m.box(iron,[bx,.64,bz-end*.172],[.36,1.07,.025],2);
+        for(let j=0;j<6;j++)m.box(zinc,[bx,1-j*.054,bz-end*.197],[.31,.02,.042],2);
+        m.box(accent,[bx,.429,bz-end*.195],[.195,.128,.02],2);
         m.box(iron,[u,2.122,p-end*.19],[.072,.104,.4],2);
         m.box(ivory,[u,2.049,p-end*.412],[.185,.151,.31],2,[-end*.22,0,0]);
         m.cylinder(glass,[u,2.012,p-end*.574],.093,.053,[pi/2,0,0]);
       }
+      m.mark();
     }
     if(island||compact)continue;
     // Drain pipes, clamps, maintenance boxes and cable trays in the back bays.

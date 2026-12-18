@@ -1,6 +1,6 @@
 import {Vector3} from 'three';
 import {linePoint,physicalLoopEnd} from './geometry';
-import {branchStart,ease} from './layout';
+import {airportSpacing,branchStart,doubleTrack,ease} from './layout';
 import {depotSites,dukuhOrigin,loopStops,trainX,withAlignment,type LineChoice} from './line';
 import {networkLines} from './network';
 import {approach} from './railPosition';
@@ -108,7 +108,7 @@ export function reserved(line:LineChoice,z:number,x:number,w:number,d=w,includeB
 // respecting vertical grade separation.
 export function reservedWorld(
   x:number,y:number,z:number,w:number,d:number,
-  yMin=-1.5,yMax=4.5,nx=1,nz=0,ignoreLine?:Owner,ignoreZ=0
+  yMin=-1.5,yMax=4.5,nx=1,nz=0,ignoreLine?:Owner,ignoreZ=0,airportEdge=false
 ){
   if(!cells.size)reserveNetwork();
   const a=Math.abs(nx)*w+Math.abs(nz)*d,b=Math.abs(nz)*w+Math.abs(nx)*d;
@@ -116,7 +116,7 @@ export function reservedWorld(
     const list=cells.get(index(i,j));
     if(!list)continue;
     for(const s of list){
-      if(s.bank)continue;
+      if(s.bank||airportEdge&&s.line==='lead'&&s.chainage>0)continue;
       if(ignoreLine!==undefined&&s.line===ignoreLine&&Math.abs(s.chainage-ignoreZ)<280)continue;
       if(s.y+3.85<y+yMin||s.y-1.35>y+yMax)continue;
       const dx=x-s.x,dz=z-s.z;
@@ -131,7 +131,12 @@ export function reservedWorld(
 }
 export function occupiedByOther(line:LineChoice,z:number,x:number,w:number,d=w,yMin=-1.5,yMax=4.5){
   frame(line,z);
-  return reservedWorld(pos.x+next.z*(x-trainX),pos.y,pos.z-next.x*(x-trainX),w,d,yMin,yMax,next.z,-next.x,line,z);
+  // On the combined deck, a mast or parapet outside the outermost
+  // rail belongs to both lines. The 3.85 m approach reservation is for
+  // other structures. Keep checking the lower Cikarang tracks as usual.
+  const airportEdge=line===false&&z>=540&&z<=1180&&w<=1.45&&d<=2.2&&yMin>=-1.6&&
+    (x<=trainX-airportSpacing(z)-2.25||x>=doubleTrack+2.25);
+  return reservedWorld(pos.x+next.z*(x-trainX),pos.y,pos.z-next.x*(x-trainX),w,d,yMin,yMax,next.z,-next.x,line,z,airportEdge);
 }
 
 // Check whether a ground or apron strip would bury another corridor's track

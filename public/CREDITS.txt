@@ -13,11 +13,13 @@ Lengkung dihaluskan saat rendering. Ketinggian berasal dari perkiraan terpisah.
 Audio kereta
 Paket WAV lokal dari folder SFX, dengan pemetaan berdasarkan sound.cfg.
 Klaxon0 dan Klaxon1 untuk klakson, dooropn dan doorcls untuk pintu,
-relay2 sebagai buzzer pengingat pedal, Point untuk wesel, Flange0 untuk tikungan, Loop untuk suara kabin,
+relay2 sebagai buzzer pengingat pedal, Point, Point1 dan Point2 untuk wesel,
+Flange0, Flange1 dan Flange2 untuk tikungan, SpringL dan SpringR untuk suspensi,
+CpStart, CpLoop dan CpEnd untuk kompresor udara, Loop untuk suara kabin,
 Run0, Run2, Run4 dan Run6 untuk roda. Suara motor mengikuti tabel
 MOTOR_P1, MOTOR_P2, MOTOR_B1 dan MOTOR_B2 di train.dat.
 Efek tuas, rem dan arah menggunakan mc, mcoff, br+, br-, brmax, broff,
-Air, AirHigh, AirZero, hamulec, rev dan rev2.
+Air, AirHigh, AirZero, AirUp, hamulec, rev dan rev2.
 Pedal deadman menggunakan pedal-down.wav dan pedal-up.wav (dirakit dari transien
 mekanis mc.wav & relay.wav lewat work/build-pedal-sfx.mjs) serta relay.wav untuk reset alarm.
 Pembuat, lisensi dan tipe kereta sumber WAV belum terverifikasi.
@@ -54,12 +56,14 @@ berulang dengan scripts/prepare-crossings.py. Izin distribusi ulang rekaman
 belum terverifikasi. Variasi per lokasi adalah pilihan untuk simulasi.
 
 Bank PA Jaboden
-SFX/announcer/jaboden/ disusun dengan scripts/prepare-pa.py. Sumber panggilan
-pintu dan pengantar otomatis memakai potongan arsip Lin Bogor di bawah dan
-https://youtu.be/WzA7Op0HU7c (suara petugas wanita). Hak rekaman tetap
-pada pemiliknya. Nama stasiun dan kalimat tambahan memakai suara neural
-id-ID-GadisNeural dan id-ID-ArdiNeural. Hasil akhir merupakan simulasi
-pengumuman untuk gim. Suara diproses, disimpan dan diputar secara lokal.
+SFX/announcer/jaboden/ disusun dengan scripts/prepare-pa.py. Suara otomatis
+berasal dari rekaman ElevenLabs yang disediakan untuk proyek ini, BLOK 1 v1
+(15 kalimat), BLOK 2 v2 (84 panggilan) dan BLOK 3 v2 (84 nama stasiun).
+Panggilan pintu dan sebagian imbauan kondektur memakai cuplikan arsip Lin
+Bogor di bawah dan https://youtu.be/WzA7Op0HU7c (suara petugas wanita).
+Nama dan kalimat tambahan untuk kondektur memakai suara id-ID-GadisNeural
+dan id-ID-ArdiNeural. Hak rekaman tetap pada pemiliknya. Gim memutar klip
+lokal melalui simulasi pengeras suara kereta.
 
 Jembatan jalan dan area berhutan
 © OpenStreetMap contributors, ODbL 1.0 via OpenFreeMap / OpenMapTiles.

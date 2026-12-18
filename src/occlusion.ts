@@ -48,7 +48,7 @@ function volume(){
 }
 
 export function sceneryCulling(){
-  const cache=new WeakMap<T.InstancedMesh,{bounds:T.Sphere;faces:Face[]}>();
+  const cache=new WeakMap<T.InstancedMesh,{bounds:T.Sphere;faces:Face[];ver:number}>();
   const volumes=Array.from({length:16},volume);
   const frustum=new T.Frustum(),vp=new T.Matrix4(),backward=new T.Vector3();
   const hidden:T.InstancedMesh[]=[],visible:T.InstancedMesh[]=[],faces:Face[]=[];
@@ -61,9 +61,10 @@ export function sceneryCulling(){
     function collect(obj:T.Object3D){
       if(!(obj instanceof T.InstancedMesh)||!obj.boundingSphere||obj.children.length||
         obj.instanceMatrix.usage!==T.StaticDrawUsage)return;
+      const ver=Number(obj.userData.boundsVersion??0);
       let item=cache.get(obj);
-      if(!item){
-        item={bounds:obj.boundingSphere.clone().applyMatrix4(obj.matrixWorld),faces:walls(obj)};
+      if(!item||item.ver!==ver){
+        item={bounds:obj.boundingSphere.clone().applyMatrix4(obj.matrixWorld),faces:walls(obj),ver};
         cache.set(obj,item);
       }
       if(!frustum.intersectsSphere(item.bounds))return;

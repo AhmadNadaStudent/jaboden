@@ -18,6 +18,7 @@
 }
 @media(pointer:coarse),(max-width:700px){
   #world-help {display:none}
+  #world-edit {display:none}
   #world-pad {display:flex;bottom:max(1rem,env(safe-area-inset-bottom));right:max(1rem,env(safe-area-inset-right));left:auto;transform:none;padding:.4rem;gap:.3rem}
   #world-pad button {width:2.8rem;height:2.8rem;font-size:1.2rem;padding:0}
   #world-minimap {width:154px;height:116px}

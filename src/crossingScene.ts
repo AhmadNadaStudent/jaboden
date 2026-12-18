@@ -3,11 +3,10 @@ import { Model, paint, releaseInstances } from './model';
 import {networkLines,type Scheduled} from './network';
 import {project,type Player} from './fleet';
 import {branchStart} from './layout';
-import {withAlignment} from './line';
+import {isRegional,trainX,withAlignment} from './line';
 import {linePoint,returnJoin,pose} from './geometry';
-import { trainX } from './line';
 import { limitsAt } from './track';
-import { crossings, closure, type Movement } from './crossings';
+import { crossings, closure, jpl14, type Movement } from './crossings';
 
 const vehicleColors=[paint(0x356389,.38,.34),paint(0xebe8dc,.37,.33)];
 const headlamp=new T.MeshStandardMaterial({color:0xfff6dc,emissive:0xffddb1,emissiveIntensity:1.8});
@@ -17,13 +16,22 @@ function build(z:number){
   const m=new Model(),arms:T.Group[]=[];
   const lamps=[0,1].map(()=>new T.MeshStandardMaterial({color:0x590d0a,emissive:0xff1000}));
   const bounds=limitsAt(z);
+  const bukit=!isRegional&&z===jpl14;
   m.box(road,[0,-.86,0],[116,.50,7.48],2);
+  if(bukit){
+    // Support both verges as the street meets the railway embankment.
+    // The access lane from the north joins 10 m west of the airport lead.
+    for(const s of [-1,1])m.box(road,[s*32,-2.06,0],[52,2.08,7.4],2);
+  }
   for(const s of [-1,1]){
     const x=bounds[s>0?1:0]-trainX+s*.83;
     const lip=s*3.36;
     for(const edge of [-1,1]){
-      m.box(white,[x+s*23,-.597,edge*3.42],[46,.022,.105],2);
-      m.box(silver,[x+s*23,-.54,edge*3.76],[46,.17,.31],2);
+      const opening=bukit&&s===-1&&edge===-1;
+      const start=opening?10.53:0;
+      const mid=x+s*(46+start)*.5;
+      m.box(white,[mid,-.597,edge*3.42],[46-start,.022,.105],2);
+      m.box(silver,[mid,-.54,edge*3.76],[46-start,.17,.31],2);
     }
     for(let i=0;i<10;i++)m.box(white,[x+s*(3+i*4),-.598,0],[1.86,.022,.12],2);
     m.box(white,[x+s*1.5,-.597,0],[.24,.021,6.67],2);

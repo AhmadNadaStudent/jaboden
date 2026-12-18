@@ -1,5 +1,6 @@
 import * as T from 'three';
-import {azimuth,mapToScene} from './geometry';
+import {jpl14} from './crossings';
+import {azimuth,linePoint,mapToScene} from './geometry';
 import {sheds,sidings,homes} from './manggarai-yard.json';
 import {packPaint} from './batches';
 import {worldMode} from './graphics';
@@ -102,30 +103,45 @@ export function bukitDuri(lit=glass,signs:T.Texture[]=[]){
   for(const [east,south,width,depth,angle] of homes){
     const {x,y:z}=mapToScene(new T.Vector2(east*.1,south*.1));
     const r=Math.hypot(width,depth)*.05;
-    if(x+r>street(z)-5||(z+r>bukitEnd-4&&x+r>-96)||z-r<482)continue;
+    if(x+r>street(z)-5||(z+r>bukitEnd-4&&x+r>-10)||z-r<482)continue;
     const yaw=-azimuth-angle*Math.PI/180;
     house(x,z,width*.1,depth*.1,Math.sin(yaw)<0?yaw+Math.PI:yaw);
   }
-  // Local access lane alongside the elevated airport lead. Keep the
-  // kerb, trees and utility poles on the outside of the railway reserve.
-  const step=10;
-  for(let i=0,z=bukitStart+15;z<bukitEnd-10;z+=step,i++){
-    const x=street(z),dx=street(z+5)-street(z-5),yaw=Math.atan2(dx,step);
-    const len=Math.hypot(dx,step);
+  // Rise independently of the embankment, meeting the opening in the
+  // northern kerb of JPL 14 just west of the airport approach.
+  const crossing=linePoint(false,jpl14),end=crossing.z-3.63;
+  const roadY=(z:number)=>Math.max(ground(street(z),z)+.23,
+    T.MathUtils.lerp(-16.42,crossing.y-.61,T.MathUtils.smoothstep(z,625,end)));
+  for(let i=0,a=bukitStart+10;a<end;a+=10,i++){
+    const b=Math.min(a+10,end),z=(a+b)/2,x=street(z);
+    const dx=street(b)-street(a),yaw=Math.atan2(dx,b-a);
+    const dy=roadY(b)-roadY(a),span=Math.hypot(dx,b-a),len=Math.hypot(span,dy);
+    const height=(roadY(a)+roadY(b))*.5;
+    const fill=height-ground(x,z)+1.4;
     frame(x,z,yaw);
-    m.box(asphalt,[0,-.36,0],[6.35,1,len+.21],2);
-    for(const s of [-1,1])m.box(cement,[s*3.46,-.29,0],[.83,1.08,len+.31],2);
-    m.box(verge,[5.61,-.37,0],[3.4,1.03,len+.48],2);
-    m.box(drain,[3,-.13,0],[.39,.56,len+.14],2);
-    if(i%3===0){
+    m.box(cement,[0,fill*.5-1.88,0],[7.44,fill,span+.17],2);
+    m.frame!.setPosition(x,height,z).multiply(new T.Matrix4().makeRotationX(-Math.atan2(dy,span)));
+    m.box(asphalt,[0,-.36,0],[6.35,.72,len+.07],2);
+    for(const s of [-1,1]){
+      m.box(cement,[s*3.46,-.29,0],[.83,.86,len+.11],2);
+      if(z>670){
+        m.box(metal,[s*3.51,.79,0],[.1,.24,len+.09],2);
+        for(const t of [-.33,0,.33])m.box(metal,[s*3.51,.46,len*t],[.11,.72,.1],2);
+      }
+    }
+    m.box(drain,[3,-.06,0],[.39,.14,len+.09],2);
+    if(z<670)m.box(verge,[5.61,-.45,0],[3.4,1.03,len+.48],2);
+    if(z>640&&z<end-6)m.box(ivory,[0,.014,0],[.095,.022,3.1],2);
+    if(i%3===0&&z<end-6){
       m.box(metal,[3.4,2.95,0],[.15,7.4,.15],2);
       m.box(metal,[2.62,6.36,0],[1.76,.1,.12],2);
       m.box(ivory,[1.89,6.23,0],[.7,.16,.29],2);
     }
-    for(let k=-4;k<=4;k+=2){
+    if(z<670)for(let k=-4;k<=4;k+=2){
       const h=1.2+rand()*1.35;
       m.plane(pick(foliage),[5.2+rand(),h*.43,k],[3.48,h],[.13,1.15+rand(),0]);
     }
+    if(z>700)continue;
     if(i%5!==2)tree(x+5.25,z+2,4.5+rand()*3.1);
     if(z<480){
       for(let row=0;row<3;row++){
@@ -135,6 +151,7 @@ export function bukitDuri(lit=glass,signs:T.Texture[]=[]){
       }
     }else if(i%3!==1)tree(x-4.6,z,5+rand()*3);
   }
+  for(let z=706;z<795;z+=7)tree(-8+rand()*2,z,5+rand()*3);
   // Small green wedge where the lower line diverges to Matraman.
   for(let z=610;z<670;z+=4){
     const x=34+(z-610)*.79;

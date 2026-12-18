@@ -76,6 +76,7 @@ export function createTrainMotion(reducedMotion = false) {
   function resetState() {
     prevZ = undefined;
     prevSpeed = 0;
+    joltSign = 1;
     bankRoll = 0;
     swayRoll = 0;
     swayPitch = 0;
@@ -214,6 +215,9 @@ export function createTrainMotion(reducedMotion = false) {
     },
     get swayRoll() {
       return swayRoll;
+    },
+    get joltRoll() {
+      return joltRoll;
     },
   };
 }

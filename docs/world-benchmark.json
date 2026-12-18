@@ -1,0 +1,604 @@
+{
+  "before": [
+    {
+      "browser": "159.0.8154.59",
+      "preset": "medium",
+      "viewport": [
+        1280,
+        720
+      ],
+      "samples": [
+        {
+          "mode": "freecam",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "buffer": [
+            1280,
+            720
+          ],
+          "fps": 109.69,
+          "rates": [
+            109.69,
+            105.82,
+            116.56,
+            109.94,
+            107.72
+          ],
+          "cpuMs": [
+            9,
+            11.1
+          ],
+          "calls": 1520,
+          "triangles": 2254729,
+          "geometries": 47,
+          "gl": 0
+        },
+        {
+          "mode": "editor",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "buffer": [
+            1280,
+            720
+          ],
+          "fps": 110.8,
+          "rates": [
+            110.8,
+            102.08,
+            100.13,
+            114.29,
+            113.58
+          ],
+          "cpuMs": [
+            9.1,
+            12.2
+          ],
+          "calls": 1520,
+          "triangles": 2254729,
+          "geometries": 47,
+          "gl": 0
+        },
+        {
+          "mode": "simulator",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "buffer": [
+            1280,
+            720
+          ],
+          "fps": 118.69,
+          "rates": [
+            112.41,
+            97.84,
+            123.14,
+            123.84,
+            118.69
+          ],
+          "cpuMs": [
+            8.5,
+            11.3
+          ],
+          "calls": 1475,
+          "triangles": 2181205,
+          "geometries": 517,
+          "gl": 0
+        }
+      ]
+    },
+    {
+      "browser": "159.0.8154.59",
+      "preset": "medium",
+      "viewport": [
+        1280,
+        720
+      ],
+      "samples": [
+        {
+          "mode": "freecam",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "buffer": [
+            1280,
+            720
+          ],
+          "fps": 106.81,
+          "rates": [
+            97.76,
+            114.83,
+            106.29,
+            114.61,
+            106.81
+          ],
+          "cpuMs": [
+            8.9,
+            11.8
+          ],
+          "calls": 1520,
+          "triangles": 2254729,
+          "geometries": 47,
+          "gl": 0
+        },
+        {
+          "mode": "editor",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "buffer": [
+            1280,
+            720
+          ],
+          "fps": 106.9,
+          "rates": [
+            106.9,
+            106.52,
+            111.47,
+            114.61,
+            100.25
+          ],
+          "cpuMs": [
+            9.1,
+            11.8
+          ],
+          "calls": 1520,
+          "triangles": 2254729,
+          "geometries": 47,
+          "gl": 0
+        },
+        {
+          "mode": "simulator",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "buffer": [
+            1280,
+            720
+          ],
+          "fps": 98.89,
+          "rates": [
+            98.89,
+            105.22,
+            110.24,
+            85.78,
+            82.7
+          ],
+          "cpuMs": [
+            10.5,
+            13.2
+          ],
+          "calls": 1475,
+          "triangles": 2181205,
+          "geometries": 517,
+          "gl": 0
+        }
+      ]
+    },
+    {
+      "browser": "159.0.8154.59",
+      "preset": "medium",
+      "viewport": [
+        1280,
+        720
+      ],
+      "samples": [
+        {
+          "mode": "freecam",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "buffer": [
+            1280,
+            720
+          ],
+          "fps": 109.79,
+          "rates": [
+            100.08,
+            113.1,
+            112.99,
+            109.34,
+            109.79
+          ],
+          "cpuMs": [
+            8.9,
+            11.3
+          ],
+          "calls": 1520,
+          "triangles": 2254729,
+          "geometries": 47,
+          "gl": 0
+        },
+        {
+          "mode": "editor",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "buffer": [
+            1280,
+            720
+          ],
+          "fps": 110.4,
+          "rates": [
+            108.55,
+            109.74,
+            110.4,
+            118.52,
+            112.1
+          ],
+          "cpuMs": [
+            8.8,
+            11.1
+          ],
+          "calls": 1520,
+          "triangles": 2254729,
+          "geometries": 47,
+          "gl": 0
+        },
+        {
+          "mode": "simulator",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "buffer": [
+            1280,
+            720
+          ],
+          "fps": 118.75,
+          "rates": [
+            112.89,
+            118.11,
+            118.75,
+            123.78,
+            124.42
+          ],
+          "cpuMs": [
+            8.2,
+            10.5
+          ],
+          "calls": 1475,
+          "triangles": 2181205,
+          "geometries": 517,
+          "gl": 0
+        }
+      ]
+    }
+  ],
+  "after": [
+    {
+      "browser": "159.0.8154.59",
+      "preset": "medium",
+      "viewport": [
+        1280,
+        720
+      ],
+      "samples": [
+        {
+          "mode": "freecam",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "buffer": [
+            1280,
+            720
+          ],
+          "fps": 107,
+          "rates": [
+            101.74,
+            111.94,
+            106.71,
+            107,
+            108.21
+          ],
+          "cpuMs": [
+            9.2,
+            11.6
+          ],
+          "calls": 1520,
+          "triangles": 2254729,
+          "geometries": 47,
+          "gl": 0
+        },
+        {
+          "mode": "editor",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "buffer": [
+            1280,
+            720
+          ],
+          "fps": 106.9,
+          "rates": [
+            106.9,
+            103.58,
+            102.13,
+            107.24,
+            107.62
+          ],
+          "cpuMs": [
+            9.2,
+            12
+          ],
+          "calls": 1520,
+          "triangles": 2254729,
+          "geometries": 47,
+          "gl": 0
+        },
+        {
+          "mode": "simulator",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "buffer": [
+            1280,
+            720
+          ],
+          "fps": 120.66,
+          "rates": [
+            120.66,
+            119.34,
+            120,
+            123.97,
+            128.07
+          ],
+          "cpuMs": [
+            8,
+            10.1
+          ],
+          "calls": 1475,
+          "triangles": 2181205,
+          "geometries": 517,
+          "gl": 0
+        }
+      ]
+    },
+    {
+      "browser": "159.0.8154.59",
+      "preset": "medium",
+      "viewport": [
+        1280,
+        720
+      ],
+      "samples": [
+        {
+          "mode": "freecam",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "buffer": [
+            1280,
+            720
+          ],
+          "fps": 98.28,
+          "rates": [
+            98.28,
+            91.81,
+            70.32,
+            103.31,
+            104.85
+          ],
+          "cpuMs": [
+            10.3,
+            14.9
+          ],
+          "calls": 1520,
+          "triangles": 2254729,
+          "geometries": 47,
+          "gl": 0
+        },
+        {
+          "mode": "editor",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "buffer": [
+            1280,
+            720
+          ],
+          "fps": 108.25,
+          "rates": [
+            108.11,
+            108.25,
+            104.03,
+            108.45,
+            110.96
+          ],
+          "cpuMs": [
+            9.1,
+            11.5
+          ],
+          "calls": 1520,
+          "triangles": 2254729,
+          "geometries": 47,
+          "gl": 0
+        },
+        {
+          "mode": "simulator",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "buffer": [
+            1280,
+            720
+          ],
+          "fps": 115.77,
+          "rates": [
+            118.4,
+            113.1,
+            117.65,
+            115.77,
+            115.33
+          ],
+          "cpuMs": [
+            8.3,
+            11.4
+          ],
+          "calls": 1475,
+          "triangles": 2181205,
+          "geometries": 517,
+          "gl": 0
+        }
+      ]
+    },
+    {
+      "browser": "159.0.8154.59",
+      "preset": "medium",
+      "viewport": [
+        1280,
+        720
+      ],
+      "samples": [
+        {
+          "mode": "freecam",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "buffer": [
+            1280,
+            720
+          ],
+          "fps": 106.62,
+          "rates": [
+            102.13,
+            106.62,
+            119.05,
+            108.06,
+            96.5
+          ],
+          "cpuMs": [
+            9.2,
+            12.6
+          ],
+          "calls": 1520,
+          "triangles": 2254729,
+          "geometries": 47,
+          "gl": 0
+        },
+        {
+          "mode": "editor",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "buffer": [
+            1280,
+            720
+          ],
+          "fps": 100.08,
+          "rates": [
+            104.53,
+            91.67,
+            105.96,
+            100.08,
+            97.21
+          ],
+          "cpuMs": [
+            9.9,
+            12.4
+          ],
+          "calls": 1520,
+          "triangles": 2254729,
+          "geometries": 47,
+          "gl": 0
+        },
+        {
+          "mode": "simulator",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "buffer": [
+            1280,
+            720
+          ],
+          "fps": 112.99,
+          "rates": [
+            120.12,
+            111.94,
+            110.5,
+            112.99,
+            118.17
+          ],
+          "cpuMs": [
+            8.5,
+            11
+          ],
+          "calls": 1475,
+          "triangles": 2181205,
+          "geometries": 517,
+          "gl": 0
+        }
+      ]
+    }
+  ],
+  "extra": {
+    "browser": "159.0.8154.59",
+    "preset": "medium",
+    "viewport": [
+      1280,
+      720
+    ],
+    "samples": [
+      {
+        "mode": "freecam",
+        "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "buffer": [
+          1280,
+          720
+        ],
+        "fps": 101.57,
+        "rates": [
+          104.12,
+          111.47,
+          97.36,
+          101.57,
+          93.97
+        ],
+        "cpuMs": [
+          9.4,
+          14.4
+        ],
+        "calls": 1520,
+        "triangles": 2254729,
+        "geometries": 47,
+        "gl": 0
+      },
+      {
+        "mode": "editor",
+        "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "buffer": [
+          1280,
+          720
+        ],
+        "fps": 107.29,
+        "rates": [
+          88.27,
+          100.25,
+          116.22,
+          109.34,
+          107.29
+        ],
+        "cpuMs": [
+          9.1,
+          12.8
+        ],
+        "calls": 1520,
+        "triangles": 2254729,
+        "geometries": 47,
+        "gl": 0
+      },
+      {
+        "mode": "curves",
+        "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "buffer": [
+          1280,
+          720
+        ],
+        "fps": 101.74,
+        "rates": [
+          101.74,
+          99.59,
+          100.46,
+          101.82,
+          104.62
+        ],
+        "cpuMs": [
+          9.8,
+          11.9
+        ],
+        "calls": 1558,
+        "triangles": 2256865,
+        "geometries": 71,
+        "gl": 0
+      },
+      {
+        "mode": "simulator",
+        "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "buffer": [
+          1280,
+          720
+        ],
+        "fps": 118.34,
+        "rates": [
+          96.66,
+          111.47,
+          119.82,
+          118.34,
+          119.4
+        ],
+        "cpuMs": [
+          8.6,
+          11.8
+        ],
+        "calls": 1475,
+        "triangles": 2181205,
+        "geometries": 517,
+        "gl": 0
+      }
+    ]
+  }
+}

@@ -33,7 +33,8 @@ export function interchangeLeads(from:number,to:number,tier:number){
         // Slim concrete parapet only on outer edges before the Bogor viaduct merge.
         // Facing +Z (south), local +X is east: dir=-1 is the outer east lead (+X outer = s=+1),
         // dir=+1 is the inner east lead (-X outer = s=-1).
-        if(dist<(airport?592:740)&&(single||(!airport&&s===(dir<0?1:-1)))){
+        // The western parapet reaches the outer edge of the combined deck.
+        if(airport ? single&&dist<(s<0?650:592) : dist<740&&s===(dir<0?1:-1)){
           m.box(deck,[s*1.79,-.74,0],[.18,.78,length+.06],2);
         }
       }

@@ -33,7 +33,11 @@ function bake(batch:Batch,material:T.MeshStandardMaterial){
       const j=vertex+i;
       p.fromBufferAttribute(points,i).applyMatrix4(matrix).toArray(pos,j*3);
       if(uv&&tex){uv[j*2]=tex.getX(i);uv[j*2+1]=tex.getY(i)}
-      if(colors)(tint??white).toArray(colors,j*3);
+      if(colors){
+        const localColor=g.getAttribute('color');
+        if(localColor)white.fromBufferAttribute(localColor,i).toArray(colors,j*3);
+        else (tint??white.setHex(0xffffff)).toArray(colors,j*3);
+      }
     }
     const inverted=matrix.determinant()<0;
     for(let i=0;i<(g.index?.count??points.count);i++){
@@ -84,6 +88,7 @@ export async function downloadArea(scene:T.Scene,center:T.Vector3,code:string,ra
         let batch=batches.get(mat);
         if(!batch)batches.set(mat,batch={pieces:[],vertices:0,indices:0,colored:false});
         let tint:T.Color|undefined;
+        if(g.getAttribute('color'))batch.colored=true;
         if(instanced&&o.instanceColor){tint=new T.Color();o.getColorAt(i,tint);batch.colored=true}
         batch.pieces.push({geometry:g,matrix:matrix.clone(),tint});
         const n=g.getAttribute('position').count;
@@ -98,7 +103,7 @@ export async function downloadArea(scene:T.Scene,center:T.Vector3,code:string,ra
       if(!standard){
         const m=mat as T.MeshStandardMaterial;
         standard=new T.MeshStandardMaterial({
-          name:m.name,color:m.color??0xffffff,map:m.map??null,
+          name:m.name,color:m.color??0xffffff,map:m.map??null,vertexColors:batch.colored,
           metalness:m.metalness??0,roughness:m.roughness??.86,
           side:m.side,transparent:m.transparent,opacity:m.opacity,alphaTest:m.alphaTest,
           emissive:m.emissive??0,emissiveIntensity:m.emissiveIntensity??1,

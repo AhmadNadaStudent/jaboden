@@ -50,7 +50,20 @@ export function releaseInstances(group:T.Group){
   group.traverse(object=>{if(object instanceof T.InstancedMesh)object.dispose()});
 }
 
+// Sparse metadata follows an instance through paint packing. No scene nodes per assembly.
+export type PartTag = { id: string; name: string; slot: number };
+export const partTags = new WeakMap<T.InstancedMesh, Map<number, PartTag>>();
+export function tagInstance(mesh:T.InstancedMesh,index:number,part:PartTag){
+  let tags=partTags.get(mesh);
+  if(!tags)partTags.set(mesh,tags=new Map());
+  tags.set(index,part);
+}
 export class Model {
+  private assembly?:PartTag;
+  private parts = new WeakMap<T.Matrix4,PartTag>();
+  mark(name?:string,id='',slot=0){
+    this.assembly=name?{name,id,slot}:undefined;
+  }
   readonly root = new T.Group();
   // Optional rigid frame for baking repeated assemblies into one batch.
   frame?: T.Matrix4;
@@ -97,7 +110,12 @@ export class Model {
     if (!variants) this.batches.set(material, variants = new Map());
     let instances = variants.get(shadow);
     if (!instances) variants.set(shadow, instances = []);
-    instances.push(this.piece.matrix.clone());
+    const matrix=this.piece.matrix.clone();
+    if(this.assembly){
+      this.parts.set(matrix,{...this.assembly});
+      this.assembly.slot++;
+    }
+    instances.push(matrix);
   }
 
   sign(texture: T.Texture, at: Point, size: [number, number], yaw = 0, luminous = false) {
@@ -120,7 +138,11 @@ export class Model {
     for (const [material, variants] of this.batches) {
       for (const [shadow, matrices] of variants) {
         const batch = new T.InstancedMesh(shadow&8 ? panel : shadow&4 ? cylinder : geometry, material, matrices.length);
-        matrices.forEach((matrix, index) => batch.setMatrixAt(index, matrix));
+        matrices.forEach((matrix, index) => {
+          batch.setMatrixAt(index, matrix);
+          const part=this.parts.get(matrix);
+          if(part)tagInstance(batch,index,part);
+        });
         batch.castShadow = Boolean(shadow & 1) || (ultra && !(shadow&8) && !material.transparent && material instanceof T.MeshStandardMaterial);
         batch.receiveShadow = Boolean(shadow & 2) || (ultra && !(shadow&8));
         if(material.userData.screenReflection)batch.layers.enable(reflectionLayer);

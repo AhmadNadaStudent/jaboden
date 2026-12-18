@@ -115,7 +115,7 @@ try{
     const {ads,samples}=await import('/src/sfx.ts');
     const {announcerClips}=await import('/src/announcer.ts');
     const ac=new AudioContext(), clips={...ads,crossingTetot:samples.crossingTetot,crossingPulse:samples.crossingPulse,crossingBell:samples.crossingBell,whoosh:samples.passbyWhoosh,body:samples.passbyBody,
-      ...Object.fromEntries(Object.entries(announcerClips).filter(([k])=>k.startsWith('auto-stop-')||['pria-belongings','pria-clean'].includes(k)))};
+      ...Object.fromEntries(Object.entries(announcerClips).filter(([k])=>k.startsWith('auto-stop-')||['pria-belongings','pria-clean','auto-priority'].includes(k)))};
     const seconds={};
     for(const [id,url] of Object.entries(clips)){
       const buffer=await ac.decodeAudioData(await (await fetch(url)).arrayBuffer());
@@ -130,9 +130,12 @@ try{
       return begin.apply(this,args);
     };
     const find=async(id,offset=0)=>{
+      const ids=Array.isArray(id)?id:[id];
       for(let k=0;k<100;k++){
-        const c=starts.slice(offset).find(s=>Math.abs(s.duration-seconds[id])<.001);
-        if(c)return c;
+        for(const key of ids){
+          const c=starts.slice(offset).find(s=>Math.abs(s.duration-seconds[key])<.001);
+          if(c)return {...c,id:key};
+        }
         await new Promise(ok=>setTimeout(ok,20));
       }
       throw Error('No playback '+id);
@@ -157,7 +160,7 @@ try{
       sound.setActive(false);
     }
     if(heard.size!==3)throw Error('Missing crossing variant');
-    const pans=[];
+    const pans=[],spots=[];
     for(const dir of [1,-1]){
       const r=dir>0?new Driving(20,23):new Driving(23,0);
       r.speed=15;
@@ -170,7 +173,9 @@ try{
       pans.push(w.pan);
       if(dir===1){
         r.elapsed=19;mix(-300);
-        const spot=await find('sarungAtlas');
+        const adIds=Object.keys(ads);
+        const spot=await find(adIds,k);
+        spots.push(spot.id);
         // Pause and resume during the clip, then cross the approach threshold.
         // The simulation must not send stop() to an in-flight recording.
         const stop=spot.node.stop.bind(spot.node);
@@ -182,8 +187,39 @@ try{
         r.distance=pos;
         spot.node.stop=stop;stop();
         await new Promise(ok=>setTimeout(ok,100));
-        r.elapsed=100;mix(-310);
-        await find('dialog');
+        // Fast-forward through two rounds. Never assume a fixed first spot.
+        for(let i=1;i<adIds.length*2;i++){
+          const offset=starts.length;
+          r.elapsed+=100;mix(-310);
+          const next=await find(adIds,offset);
+          if(next.id===spots.at(-1))throw Error('Repeated spot '+next.id);
+          spots.push(next.id);
+          next.node.stop();
+          await delay(100);
+        }
+        for(let i=0;i<spots.length;i+=adIds.length){
+          if(new Set(spots.slice(i,i+adIds.length)).size!==adIds.length)throw Error('Incomplete ad round '+spots);
+        }
+        // The only spot that fits here is the 12 s clip. Skip the slot if
+        // it just played. Recreate the mixer to exercise saved history.
+        const short=new Driving(20,23);
+        short.speed=15;
+        const speed=Math.max(22.23,short.limit/3.6);
+        short.distance+=short.remaining-speed*36;
+        const fresh=trainAudio(document.createElement('button'));
+        fresh.setAnnouncerMode('off');
+        fresh.setActive(true,short);
+        const start=starts.length;
+        short.elapsed=20;fresh.mix(short);
+        if(spots.at(-1)!=='dataSpot'){
+          (await find('dataSpot',start)).node.stop();
+          await delay(100);
+        }
+        short.elapsed+=100;fresh.mix(short);
+        await delay(250);
+        const count=starts.slice(start).filter(s=>adIds.some(id=>Math.abs(s.duration-seconds[id])<.001)).length;
+        if(count!==(spots.at(-1)==='dataSpot'?0:1))throw Error('Repeated or oversized spot');
+        fresh.setActive(false);
       }
       sound.setActive(false);
     }
@@ -209,8 +245,12 @@ try{
     if(!advisory.node.onended||starts.slice(before).some(s=>!s.node.loop))throw Error('overlapping PA');
     await endSequence();
     await find('auto-stop-pondok-rajeg',before);
+    await endSequence();
+    sound.setAnnouncerMode('template');
+    r.elapsed=350;sound.mix(r);
+    await find('auto-priority',before);
     sound.setActive(false);
-    return {decoded:Object.keys(seconds).length,gates:heard.size,pans,spots:2,reminders:2};
+    return {decoded:Object.keys(seconds).length,gates:heard.size,pans,spots,reminders:3};
   }));
   if(!process.argv.includes('--logic')){
     await p.route(/\/src\/main\.ts(\?.*)?$/,async r=>{

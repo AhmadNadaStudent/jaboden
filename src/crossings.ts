@@ -16,6 +16,7 @@ const sites=(metres:number[],origin=stops[0].z)=>metres.map((d,i)=>({
   z:origin+d, sample:alarms[i%alarms.length],
 }));
 const main=sites([...shared,40266,50887]),branch=sites([...shared,41423]);
+export const jpl14=main[0].z;
 const priuk=sites(port.crossings,loopStart);
 // JPL 104 Telaga Asih and JPL 98 Walet. Mirror on the return working.
 const additions=[5032,8511],length=data.chainage.at(-1)!;

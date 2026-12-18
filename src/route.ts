@@ -1,4 +1,5 @@
 import {packPaint} from './batches';
+import {applyOverridesToContainer,unregisterContainer} from './overrides';
 import {bukitDuri,bukitStart,bukitEnd} from './bukitDuri';
 import {overpasses,roadSpace,wooded} from './roads';
 import {adaptive,fullNetwork,worldMode} from './graphics';
@@ -8,23 +9,23 @@ import { Model, paint, random, releaseInstances, bakeBlock } from './model';
 import { catenary, foliage } from './details';
 import { rooftop, airUnit, panes, roofSign } from './urban';
 import {landscape} from './landscape';
-import {allBlocks,radii,visibleBlocks,type Block} from './spatial';
+import {allBlocks,bukitGrade,radii,visibleBlocks,type Block} from './spatial';
 import {interchangeLeads} from './interchangeLeads';
-import {groundBlocked,reserved} from './clearance';
+import {groundBlocked,reserved,occupiedByOther} from './clearance';
 import {currentLine} from './line';
 import {depotScenery} from './depot';
 import {loopScenery} from './loopScene';
 import { west,isRegional,isPriuk,isLoop,stops, withAlignment, isNambo, terminus, type Stop, gambir, northJoin, noseZ, trainX } from './line';
 import { joint, trackSpan, secondX, track, viaduct, limitsAt } from './track';
 
-import {byCrossing} from './crossings';
+import {byCrossing,jpl14} from './crossings';
 import {airportSpacing,switchSites,parallelX, yards, pairedRanges, branchStart, inFork} from './layout';
 import {insideInterchange,manggaraiSidings} from './manggarai';
 import {stationEnd,finishPlatforms} from './platforms';
 import type {Environment} from './surfaces';
 import {yardTracks} from './junction';
 import { waysideLamp } from './night';
-import { bend, locationAt } from './geometry';
+import { alignmentRevision,trackRevisions,bend, locationAt } from './geometry';
 
 const bridge = paint(0x8d887e);
 const beam = paint(0x596164, .69, .27);
@@ -79,12 +80,17 @@ function alongLine(m: Model, z: number, rand: () => number, station:boolean, gro
     // The shared Bukit Duri block owns the west frontage on both alignments.
     if(!isRegional&&side<0&&world>=bukitStart&&world<bukitEnd)continue;
     if(isLoop&&side>0&&world>=35785&&world<36050)continue;
+    // Matraman curves across this frontage below the viaduct. Its
+    // ground-level buildings already occupy the eastern plots.
+    if(!isRegional&&side>0&&world>=536&&world<652)continue;
     const east=!isRegional&&side===1&&world>-1470&&world<-250;
-    const outer=!isRegional&&side<0&&world>300&&world<1170?airportSpacing(world)+width*.5+3:0;
+    const access=!isRegional&&side<0&&world>=bukitEnd&&world<jpl14;
+    const outer=!isRegional&&side<0&&world>300&&world<1170?airportSpacing(world)+width*.5+(access?11:3):0;
     const x=side*Math.max(outer,east?36+rand()*6:side*nominal,boundary+width*.5+(west&&station?margin+3:2.4));
     if(wooded(world,side)||roadSpace(currentLine(),world,x,width*.5+4.6)||reserved(currentLine(),world,x,width*.5+1.1,4.85))continue;
     const topBase = ground && !mriZone ? (3.6+rand()*9.4) : (deepDrop ? (-1.5+rand()*9.5) : (4+rand()*10 - 10));
-    const top = Math.max(floorY + 4.5, topBase)+(east?3+rand()*6:0);
+    const base=mriZone&&world>=700?bukitGrade(world)-locationAt(world).y:floorY;
+    const top = Math.max(base + 4.5, topBase)+(east?3+rand()*6:0);
     const height = top - floorY;
     const wall = facade[Math.floor(rand()*facade.length)];
     const index=Math.abs(Math.floor(z/9)) + (side>0?7:0);
@@ -143,7 +149,7 @@ function alongLine(m: Model, z: number, rand: () => number, station:boolean, gro
         }
       }
     }
-    if (rand()<.5) {
+    if (rand()<.5&&!access) {
       const treeX=side*Math.max(boundary+2.8,(side<0?5.25:16.2)+margin+(station?4.8:0));
       const y = deepDrop ? -6.5 + rand()*4.5 : rand()*2.5;
       if(!reserved(currentLine(),world,treeX,2.25,4.4)){
@@ -224,9 +230,9 @@ export function createRun(env?:Environment,compact=false) {
     const rand=random(392+slot*491+(ground?123:0));
     const m=new Model();
     const middle=z0+span*.5;
-    // Stay below the lower Cikarang tracks (-14) past the Matraman–Manggarai crossing (z=680),
-    // then ramp cleanly to at-grade level toward Tebet.
-    const bankY=(z:number)=>-17.5+15*Math.min(1,Math.max(0,(z-680)/320));
+    // Match /world at the JPL 14 approach. Ground boxes are relative to
+    // rail height and their surface sits half a metre above the centre.
+    const bankY=(z:number)=>z<548?-17.5:bukitGrade(z)-locationAt(z).y-.5;
     const gy=middle>0&&middle<1000?bankY(middle):ground?-2.5:middle>-1200?-17.5:-10.7;
     if(!worldMode){
       if(ground&&middle>=1000||at<=stops[0].z+345){
@@ -247,7 +253,24 @@ export function createRun(env?:Environment,compact=false) {
         }
       }else m.box(bogorGround,[6,gy,middle],[220,1,span+.04],0);
     }
-    viaduct(m,z0,z0+span,false,ground,at);
+    // The last span still sits high over the Matraman approach. Carry
+    // the narrow concrete deck right up to the JPL 14 embankment.
+    const onRamp=at>=joint+5*trackSpan&&at<joint+6*trackSpan;
+    viaduct(m,z0,z0+span,false,ground&&!onRamp,at);
+    if(at>=joint+4*trackSpan&&at<joint+6*trackSpan){
+      for(let z=z0+12;z<limit;z+=27){
+        const center=(trainX+secondX)*.5;
+        if(occupiedByOther(false,z,center,1.36,1.24,-15,-3.45))continue;
+        m.box(bridge,[center,-9.17,z],[1.86,10.94,2.08],2);
+        m.box(bridge,[center,-3.96,z],[8.28,1.26,2.42],2);
+      }
+    }
+    if(at>=joint+6*trackSpan&&at<joint+7*trackSpan){
+      for(let z=z0;z<limit;z+=3){
+        const [lo,hi]=limitsAt(z+1.5);
+        m.box(bridge,[(lo+hi)*.5,-8.13,z+1.5],[hi-lo-.29,12.21,3.05],2);
+      }
+    }
     const first=kota?Math.max(z0,stops[0].z-179):z0;
     const last=Math.min(z0+span,end);
     track(m,trainX,first,last);
@@ -277,8 +300,10 @@ export function createRun(env?:Environment,compact=false) {
         }else if(yard){
           const last=yard.name==='Bogor'?56:yard.name==='Nambo'?38:yard===stops[20]?18:yard===stops[19]?30:yard===stops[18]?28:21;
           catenary(m,z,yard===gambir?-5.5:yard===stops[12]?-11.6:yard===stops[18]||yard===stops[20]||yard===stops[23]?-2.33:1.2,last);
-        }else if(world>540&&world<652)catenary(m,z,trainX-airportSpacing(world)-2.5,limitsAt(world)[1]);
-        else if(local||wideIsland||world>=652&&world<=1170)catenary(m,z,limitsAt(world)[0],limitsAt(world)[1]);
+        }else if(world>540&&world<=1170){
+          const left=(d:number)=>trainX-airportSpacing(d)-2.34;
+          catenary(m,z,left(world),secondX+2.34,left(world+18));
+        }else if(local||wideIsland)catenary(m,z,limitsAt(world)[0],limitsAt(world)[1]);
         else if(station&&z>station.z-167&&z<station.z+63)catenary(m,z,-2.13,17.48);
         else catenary(m,z,trainX-2.34,Math.max(trainX+2.34,parallelX(world)+2.34));
       }
@@ -342,7 +367,7 @@ export function createRun(env?:Environment,compact=false) {
           }
         }
       }
-      if(ground&&!yard) for(const s of [-1,1]) {
+      if(ground&&!onRamp&&!yard) for(const s of [-1,1]) {
         if(inFork(world)&&s===(isNambo?-1:1))continue;
         const px=wideIsland||world>=656&&world<=1170?limitsAt(world)[s>0?1:0]+s*.34:7.675+s*(station?10.6:6.3);
         if(reserved(currentLine(),world,px+s*1.3,.6,4.6))continue;
@@ -350,7 +375,7 @@ export function createRun(env?:Environment,compact=false) {
           m.box(steel,[px,.221,z],[.065,2.72,.065],2);
           for(const y of [.61,.97,1.29]) m.box(beam,[px,y,z+4.5],[.05,.057,9.03],2);
         }
-        if(rand()<(green ? .95 : .44)&&!reserved(currentLine(),world,px+s*3.6,2.5,4.7)){
+        if((world<joint||world>jpl14)&&rand()<(green ? .95 : .44)&&!reserved(currentLine(),world,px+s*3.6,2.5,4.7)){
           const h=3.9+rand()*4.15;
           m.box(trunk,[px+s*3.6,h*.5-1.03,z],[.46,h,.46],2);
           for(let j=0;j<10;j++) {
@@ -425,7 +450,19 @@ export function createRun(env?:Environment,compact=false) {
   }
   const sharedFocus=new T.Vector3(8,-7,-66);
   let lastRange=0,lastDetail=0;
+  let revision=alignmentRevision;
   function update(z:number,camera=locationAt(z),range=1100,pixels=900){
+    if(revision!==alignmentRevision){
+      for(const [key,changed] of trackRevisions){
+        if(changed<=revision)continue;
+        const node=active.get(key);
+        if(node)detach(key,node);
+        const stale=cached.get(key+':0');
+        if(stale){releaseInstances(stale);cached.delete(key+':0')}
+      }
+      revision=alignmentRevision;
+      lastRange=-Infinity;
+    }
     // Keep a 55 cm detail until it projects to less than one pixel.
     const detail=adaptive&&!worldMode?T.MathUtils.clamp(pixels*.55,370,range+130):0;
     const atHub=insideInterchange(camera);
@@ -470,24 +507,34 @@ export function createRun(env?:Environment,compact=false) {
       node.userData.physical=item.key;
       node.visible=visible;
       node.updateMatrixWorld(true);
+      if(!level)applyOverridesToContainer(node,item.key);
       node.matrixWorldAutoUpdate=false;
       active.set(item.key,node);
       root.add(node);
     });
     for(const [key,node] of active)if(!keep.has(key))detach(key,node);
     if(depotAt!==undefined){
-      if(!yard.children.length)withAlignment('cikarang',()=>depot(yard,depotAt!));
+      if(!yard.children.length){
+        withAlignment('cikarang',()=>depot(yard,depotAt!));
+        applyOverridesToContainer(yard,'depot');
+      }
       if(!yard.parent)root.add(yard);
     }else if(yard.parent)root.remove(yard);
     const bukitDistSq=worldMode
       ?(camera.x-bukitCenter.x)**2+(camera.z-bukitCenter.z)**2
       :camera.distanceToSquared(bukitCenter);
     if(bukitDistSq<(worldMode?1450:compact?580:910)**2){
-      if(!bukit)bukit=bukitDuri(occupied,shopBoards);
+      if(!bukit){
+        bukit=bukitDuri(occupied,shopBoards);
+        applyOverridesToContainer(bukit,'bukitDuri');
+      }
       if(!bukit.parent)root.add(bukit);
     }else if(bukit?.parent)root.remove(bukit);
     if(camera.distanceToSquared(mriPoints.position)<(worldMode?1200:530)**2){
-      if(!mriPoints.parent)root.add(mriPoints);
+      if(!mriPoints.parent){
+        applyOverridesToContainer(mriPoints,'mriPoints');
+        root.add(mriPoints);
+      }
     }else if(mriPoints.parent)root.remove(mriPoints);
     root.userData={staticScenery:true,tiers,lines:[...lines],resident:active.size,cached:cached.size};
   }
@@ -495,6 +542,7 @@ export function createRun(env?:Environment,compact=false) {
   let bukit:T.Group|undefined;
   const yard=new T.Group();
   function detach(key:string,node:T.Group){
+    unregisterContainer(node);
     root.remove(node);active.delete(key);
     if(node.userData.tier>0){releaseInstances(node);return}
     cached.set(key+':0',node);

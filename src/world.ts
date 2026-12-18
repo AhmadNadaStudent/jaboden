@@ -3,6 +3,8 @@ import * as T from 'three';
 import './world.css';
 import {cameraGestures} from './gestures';
 import {createAtlas,loadTerrain} from './atlas';
+import {updateCurves} from './curveRuntime';
+import {createWorldEditor} from './worldEditor';
 import {aerialMap} from './aerialMap';
 import {azimuth,mapToScene,sceneToMap,linePoint} from './geometry';
 import {corridor,networkLines,scheduledTrains} from './network';
@@ -184,6 +186,7 @@ function terrainTile(scene:T.Scene,mobile:boolean,refresh:()=>void){
   const plane=new T.Mesh(new T.PlaneGeometry(3000,3000,60,60),new T.MeshStandardMaterial({
     map:texture,color:0xb8c0c4,roughness:.88,polygonOffset:true,polygonOffsetFactor:2,polygonOffsetUnits:2
   }));
+  plane.userData.editorTerrain=true;
   plane.rotation.order='YXZ';plane.rotation.set(-Math.PI/2,-azimuth,0);
   scene.add(plane);
 
@@ -290,7 +293,7 @@ export function explore({fps,renderer,camera,scene,sun,hemi,line,train,place,sho
   const app=document.querySelector<HTMLElement>('#experience')!;
   app.dataset.mode='world';
   const panel=document.createElement('div');panel.id='world-panel';
-  panel.innerHTML='<div><b>Freecam</b> <strong></strong><small class="world-status"></small><code class="world-coords"></code></div><button id="world-copy" title="Salin tautan & koordinat kamera">Salin Posisi</button><button id="world-map">Peta · M</button><button id="world-export" title="Ekspor area sekitar kamera untuk Blender">Ekspor GLB</button><a href="/">Kembali</a>';
+  panel.innerHTML='<div><b>Freecam</b> <strong></strong><small class="world-status"></small><code class="world-coords"></code></div><button id="world-edit" title="Buka Editor 3D ala Blender (Tab)">Editor · Tab</button><button id="world-copy" title="Salin tautan & koordinat kamera">Salin Posisi</button><button id="world-map">Peta · M</button><button id="world-export" title="Ekspor area sekitar kamera untuk Blender">Ekspor GLB</button><a href="/">Kembali</a>';
   fps.world(panel);
   const miniWrap=document.createElement('button');miniWrap.id='world-minimap-wrap';
   miniWrap.type='button';miniWrap.title='Buka peta jaringan (M)';
@@ -308,6 +311,7 @@ export function explore({fps,renderer,camera,scene,sun,hemi,line,train,place,sho
   const label=panel.querySelector('strong')!,status=panel.querySelector('.world-status')!;
   const coordsEl=panel.querySelector<HTMLElement>('.world-coords')!;
   const copyBtn=panel.querySelector<HTMLButtonElement>('#world-copy')!;
+  const editBtn=panel.querySelector<HTMLButtonElement>('#world-edit')!;
   const drawMini=worldMinimap(miniCanvas);
   const keys=new Set<string>(),canvas=renderer.domElement;
   canvas.setAttribute('aria-label','Jelajah bebas jaringan Jaboden');
@@ -381,9 +385,57 @@ export function explore({fps,renderer,camera,scene,sun,hemi,line,train,place,sho
   }
   let looking=true,restoreLock=false;
   const locked=()=>document.pointerLockElement===canvas;
+  const setCameraWorldPos=(pos:T.Vector3)=>{
+    p.copy(sceneToMap(new T.Vector2(pos.x,pos.z)));
+    altitude=T.MathUtils.clamp(pos.y,-34,900);
+    trackFocus=false;
+    dirty=true;
+  };
+  const editor=createWorldEditor(app,renderer,scene,{
+    getCamera:()=>camera,
+    focusPoint(point,radius){
+      const dist=Math.max(7,radius*2.6);
+      if(pitch>-0.12)pitch=-0.35;
+      const fwd=new T.Vector3(0,0,-1).applyEuler(new T.Euler(pitch,yaw,0,'YXZ'));
+      setCameraWorldPos(point.clone().addScaledVector(fwd,-dist));
+    },
+    orbitBy(dx,dy,pivot){
+      const dist=Math.max(2,camera.position.distanceTo(pivot));
+      yaw-=dx*0.0055;
+      pitch=T.MathUtils.clamp(pitch-dy*0.0055,-1.52,1.52);
+      const fwd=new T.Vector3(0,0,-1).applyEuler(new T.Euler(pitch,yaw,0,'YXZ'));
+      setCameraWorldPos(pivot.clone().addScaledVector(fwd,-dist));
+    },
+    panBy(dx,dy,distance){
+      const scale=(distance*Math.tan((camera.fov*Math.PI/180)/2)*2)/(innerHeight*camera.zoom);
+      const right=new T.Vector3().setFromMatrixColumn(camera.matrixWorld,0).normalize();
+      const up=new T.Vector3().setFromMatrixColumn(camera.matrixWorld,1).normalize();
+      setCameraWorldPos(camera.position.clone().addScaledVector(right,-dx*scale).addScaledVector(up,dy*scale));
+    },
+    dollyBy(amount){
+      const fwd=new T.Vector3(0,0,-1).applyEuler(new T.Euler(pitch,yaw,0,'YXZ'));
+      setCameraWorldPos(camera.position.clone().addScaledVector(fwd,amount));
+    },
+    lookBy(dx,dy){
+      look(dx*1.4,dy*1.4);
+    },
+    requestRender(){dirty=true},
+    onEditModeChange(active){
+      keys.clear();
+      looking=!active&&locked();
+      editBtn.textContent=active?'Freecam · Tab':'Editor · Tab';
+      editBtn.style.background=active?'#c2650c':'';
+      hint();
+    },
+    openMap:()=>map(),
+    exportGlb:()=>exportBtn.click(),
+    copyPosition:()=>copyBtn.click(),
+    getReturnHref:()=>panel.querySelector('a')?.getAttribute('href')||'/',
+  });
+  editBtn.onclick=()=>editor.toggle();
   function hint(){
     const action=locked()?'Esc  Lepas mouse':'Klik  Kunci mouse';
-    help.textContent='WASD  Pindah   ·   Q / E  Turun / naik   ·   Shift  Cepat   ·   '+action+'   ·   Scroll  Zoom   ·   Home  Reset';
+    help.textContent='WASD  Pindah   ·   Q / E  Turun / naik   ·   Shift  Cepat   ·   '+action+'   ·   Tab  Editor 3D   ·   Scroll  Zoom   ·   Home  Reset';
   }
   function lockMouse(){
     looking=true;
@@ -451,19 +503,22 @@ export function explore({fps,renderer,camera,scene,sun,hemi,line,train,place,sho
     pitch=T.MathUtils.clamp(pitch-dy*scale,-1.56,1.56);
     dirty=true;
   }
-  const clearGestures=cameraGestures(canvas,()=>!atlas.dialog.open,e=>e.pointerType!=='mouse',look,factor=>{
+  const clearGestures=cameraGestures(canvas,()=>!atlas.dialog.open&&!editor.isEnabled(),e=>e.pointerType!=='mouse',look,factor=>{
     camera.zoom=T.MathUtils.clamp(camera.zoom*factor,.65,5);
     camera.updateProjectionMatrix();dirty=true;
   });
   // Touch retains swipe and pinch. Mouse look starts on hover, then one
   // click captures relative motion for continuous turns beyond the screen.
   canvas.addEventListener('pointerdown',e=>{
+    if(editor.isEnabled())return;
     if(e.pointerType==='mouse'&&e.button===0&&!locked()&&!atlas.dialog.open)lockMouse();
   });
   canvas.addEventListener('pointermove',e=>{
+    if(editor.isEnabled())return;
     if(e.pointerType==='mouse'&&looking&&!locked()&&!atlas.dialog.open)look(e.movementX,e.movementY);
   });
   document.addEventListener('mousemove',e=>{
+    if(editor.isEnabled())return;
     if(locked()&&!atlas.dialog.open)look(e.movementX,e.movementY);
   });
   document.addEventListener('pointerlockchange',()=>{
@@ -476,10 +531,15 @@ export function explore({fps,renderer,camera,scene,sun,hemi,line,train,place,sho
   window.addEventListener('blur',()=>{keys.clear();clearGestures()});
   window.addEventListener('keydown',e=>{
     if(e.ctrlKey||e.metaKey||e.altKey)return;
+    if(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement||e.target instanceof HTMLSelectElement)return;
     if(e.code==='KeyM'||atlas.dialog.open&&e.code==='Escape'){
       e.preventDefault();if(!e.repeat)map();return;
     }
     if(atlas.dialog.open)return;
+    if(editor.isEnabled()){
+      if(editor.isFlyHeld()||e.code.startsWith('Arrow')||e.code==='ShiftLeft'||e.code==='ShiftRight')keys.add(e.code);
+      return;
+    }
     if(e.code==='Escape'){
       looking=false;
       if(locked())document.exitPointerLock();
@@ -518,6 +578,8 @@ export function explore({fps,renderer,camera,scene,sun,hemi,line,train,place,sho
       renderer.shadowMap.needsUpdate=true;
     }
     showManggarai(camera.position);line.update(z,camera.position,Math.min(5350,fog.far));
+    updateCurves(camera.position);
+    editor.syncAfterStream();
     const traffic=fleet.sample(clock);
     lastTraffic=fleet.update(camera.position,traffic,undefined,fog.far,focalPixels(camera));
     gates(camera.position,clock,traffic);
@@ -526,23 +588,29 @@ export function explore({fps,renderer,camera,scene,sun,hemi,line,train,place,sho
     const {deg,dir,pDeg}=headingInfo(yaw,pitch);
     label.textContent=near.name;
     status.textContent=lineName(focusLine)+'   ·   '+Math.round(altitude-rail.y)+' m di atas rel   ·   '+clockLabel(clock)+' WIB';
-    coordsEl.textContent=`X ${camera.position.x.toFixed(1)}  Y ${camera.position.y.toFixed(1)}  Z ${camera.position.z.toFixed(1)}  ·  CH ${Math.round(z)} m  ·  Hadap ${dir} ${deg}°  (Pitch ${pDeg >= 0 ? '+' : ''}${pDeg}°)`;
+    const coordStr=`X ${camera.position.x.toFixed(1)}  Y ${camera.position.y.toFixed(1)}  Z ${camera.position.z.toFixed(1)}  ·  CH ${Math.round(z)} m  ·  Hadap ${dir} ${deg}°  (Pitch ${pDeg >= 0 ? '+' : ''}${pDeg}°)`;
+    coordsEl.textContent=coordStr;
+    const fpsStr=document.querySelector('#fps')?.textContent?.trim()||'';
+    editor.updateHudInfo(near.name,coordStr,fpsStr);
     drawMini(p,yaw,altitude-rail.y,focusLine,near,clock);
-    film.draw(0,false,z,0);
+    editor.renderViewport(()=>film.draw(0,false,z,0));
     dirty=false;
   }
   let previous=performance.now();
   function step(now:number){
     const dt=Math.min(.12,(now-previous)/1000);previous=now;
     if(!atlas.dialog.open&&!document.hidden){
-      clock+=dt;
-      const d=(a:string,b:string)=>Number(keys.has('Key'+a))-Number(keys.has('Key'+b));
+      if(!editor.isEnabled())clock+=dt;
+      const allowWasd=!editor.isEnabled()||editor.isFlyHeld();
+      const d=(a:string,b:string,arA:string,arB:string)=>
+        Number((allowWasd&&keys.has('Key'+a))||keys.has(arA))-Number((allowWasd&&keys.has('Key'+b))||keys.has(arB));
       const speed=keys.has('ShiftLeft')||keys.has('ShiftRight')?230:22;
-      const move=new T.Vector2(d('D','A'),d('S','W')).clampLength(0,1).rotateAround(zero,-yaw-azimuth);
-      if(move.lengthSq()||d('E','Q')){
+      const move=new T.Vector2(d('D','A','ArrowRight','ArrowLeft'),d('S','W','ArrowDown','ArrowUp')).clampLength(0,1).rotateAround(zero,-yaw-azimuth);
+      const climb=allowWasd?Number(keys.has('KeyE'))-Number(keys.has('KeyQ')):0;
+      if(move.lengthSq()||climb){
         if(move.lengthSq())trackFocus=false;
         p.addScaledVector(move,dt*speed);
-        altitude+=d('E','Q')*dt*speed;
+        altitude+=climb*dt*speed;
         dirty=true;
       }
       film.frameBudget(now,Boolean(dirty||lastTraffic));
@@ -552,5 +620,7 @@ export function explore({fps,renderer,camera,scene,sun,hemi,line,train,place,sho
     }
     requestAnimationFrame(step);
   }
-  jump(initial,index);applyUrlCoords(initialSearch);draw();requestAnimationFrame(step);
+  jump(initial,index);applyUrlCoords(initialSearch);
+  if(new URLSearchParams(initialSearch).get('edit')==='1')editor.setEnabled(true);
+  draw();requestAnimationFrame(step);
 }

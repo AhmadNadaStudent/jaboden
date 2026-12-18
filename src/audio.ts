@@ -2,9 +2,11 @@ import {trainLength} from './line';
 import {passengerDemand} from './demand';
 import {curvature} from './geometry';
 import {crossings,closure,warningRadius,warningGain} from './crossings';
-import {bogies,switchSites,ease} from './layout';
+import {bogies,switchSites,ease,inFork} from './layout';
 import {adList,ads,braking,motors,samples,traction,type AdId,type Clip} from './sfx';
-import {announcerLabels,createAnnouncer,type AnnouncerMode,type Conductor} from './announcer';
+import {BrakeAir,prepareTrainClip} from './trainSounds';
+import {getClipOverride,resolveClipUrl,sfxIsMuted,sfxPitchScale,sfxVolumeScale} from './sfxOverrides';
+import {announcerLabels,approachDistance,createAnnouncer,type AnnouncerMode,type Conductor} from './announcer';
 import type {Driving} from './driving';
 
 const running=['run0','run2','run4','run6'] as const;
@@ -18,8 +20,10 @@ export type AudioChannel='master'|'sfx'|'env'|'announcer'|'ads';
 export type AudioMix=Record<AudioChannel,number>;
 export const defaultMix: AudioMix={master:1,sfx:1,env:1,announcer:1,ads:1};
 
-type Layer={node:AudioBufferSourceNode;gain:AudioParam;panner?:StereoPannerNode;volume:number;rate:number};
+type Layer={url:string;node:AudioBufferSourceNode;gain:AudioParam;panner?:StereoPannerNode;volume:number;rate:number};
+type CachedClip={url:string;buffer:Promise<AudioBuffer>;seconds?:number};
 type OpposingState={front:number;clock:number;speed:number;ahead:number};
+type BodyMotion={bankRoll:number;swayRoll:number;joltRoll:number};
 
 function clamp01(v:number){return Math.max(0,Math.min(1,Number.isFinite(v)?v:0))}
 
@@ -40,33 +44,80 @@ function loadStoredMix():AudioMix{
   }
 }
 
-// PA and adverts share one set of ceiling speakers. Two short, filtered
-// reflections put the dry mono signal between the walls without a feedback loop.
+// Duration in seconds and level trims for the five original spots. The two
+// long recordings are about 6 dB quieter than the short data spot.
+const spotInfo:Record<AdId,{seconds:number;gain:number}>={
+  dialog:{seconds:70.8,gain:1.20},dataSpot:{seconds:12,gain:.64},
+  krlAccess:{seconds:31.25,gain:1.18},wifiKrl:{seconds:17.14,gain:.75},
+  sarungAtlas:{seconds:14.85,gain:.92},
+};
+
+function spotRoom(run:Driving){
+  const speed=Math.max(22.23,run.speed,run.limit/3.6);
+  return (run.remaining-Math.max(425,approachDistance(run,speed)))/speed;
+}
+
+// Draw without replacement among spots that fit. A long spot can wait for
+// a longer leg without blocking a new round of the shorter ones.
+function adRotation(){
+  const key='jaboden.ads.played';
+  let played:AdId[]=[];
+  try{
+    const saved=JSON.parse(localStorage.getItem(key)??'[]');
+    if(Array.isArray(saved))played=saved.filter(id=>adList.includes(id));
+  }catch{/* Private browsing can disable storage. */}
+  function draw(eligible:AdId[]):AdId|undefined{
+    const fresh=eligible.filter(id=>!played.includes(id));
+    const pool=fresh.length?fresh:eligible.filter(id=>id!==played.at(-1));
+    return pool.length?pool[Math.floor(Math.random()*pool.length)]:undefined;
+  }
+  function started(id:AdId,eligible:AdId[]){
+    if(played.includes(id))played=played.filter(prev=>!eligible.includes(prev));
+    played.push(id);
+    try{localStorage.setItem(key,JSON.stringify(played))}catch{/* Keep the in-memory round. */}
+  }
+  return {draw,started};
+}
+
+// Mono ceiling speaker, cabinet resonance and early reflections from the
+// carriage walls. Keep the ad, crew mic and automatic voice in the same space.
 function carriageSpeakers(ac:AudioContext,master:GainNode){
-  const input=ac.createBiquadFilter(),direct=ac.createStereoPanner(),level=ac.createGain();
-  input.type='lowpass';
-  input.frequency.value=9000;
-  input.connect(direct).connect(level).connect(master);
+  const input=ac.createBiquadFilter(),presence=ac.createBiquadFilter(),cone=ac.createBiquadFilter();
+  input.channelCountMode='explicit';
+  input.channelCount=1;
+  input.type='highpass';
+  input.frequency.value=220;
+  presence.type='peaking';
+  presence.frequency.value=1850;
+  presence.Q.value=1.15;
+  presence.gain.value=2.6;
+  cone.type='lowpass';
+  cone.frequency.value=5050;
+  const direct=ac.createStereoPanner(),level=ac.createGain();
+  input.connect(presence).connect(cone).connect(direct).connect(level).connect(master);
   const walls=ac.createBiquadFilter();
   walls.type='lowpass';
-  walls.frequency.value=3600;
-  input.connect(walls);
-  for(const [seconds,pan,amount] of [[.013,-.86,.18],[.026,.8,.13]]){
+  walls.frequency.value=2950;
+  const room=ac.createGain();
+  cone.connect(walls).connect(room);
+  for(const [seconds,pan,amount] of [[.011,-.86,.22],[.023,.8,.16],[.043,-.28,.086]]){
     const delay=ac.createDelay(.05),side=ac.createStereoPanner(),bounce=ac.createGain();
     delay.delayTime.value=seconds;
     side.pan.value=pan;
     bounce.gain.value=amount;
-    walls.connect(delay).connect(side).connect(bounce).connect(level);
+    room.connect(delay).connect(side).connect(bounce).connect(level);
   }
   function position(run:Driving,yaw:number){
     const now=ac.currentTime,open=run.doorProgress;
     const distance=run.camera===3?1/(1+Math.abs(run.remaining)/55):1;
-    const volume=run.outside?(.43+.42*open)*distance:.96;
-    const cutoff=run.outside?2550+4050*open:9000;
-    const pan=run.camera===3?Math.sign(run.doorSide)*.38:Math.sin(yaw)*.23;
+    const volume=run.outside?(.32+.45*open)*distance:.93;
+    const cutoff=run.outside?1900+2750*open:5050;
+    const pan=run.camera===3?Math.sign(run.doorSide)*.38:Math.sin(yaw)*(run.rear?-.26:.26);
     level.gain.setTargetAtTime(volume,now,.09);
-    input.frequency.setTargetAtTime(cutoff,now,.09);
+    cone.frequency.setTargetAtTime(cutoff,now,.09);
+    room.gain.setTargetAtTime(run.outside?.24+.32*open:1-.3*open,now,.11);
     direct.pan.setTargetAtTime(pan,now,.09);
+    return volume;
   }
   return {input,position};
 }
@@ -76,7 +127,8 @@ export function trainAudio(
   announcerButton?:HTMLButtonElement,
   mixerRoot?:HTMLElement,
 ){
-  let context:AudioContext|undefined,master:GainNode,sfxBus:GainNode,envBus:GainNode,paBus:GainNode,adBus:GainNode,adTone:BiquadFilterNode;
+  let context:AudioContext|undefined,master:GainNode,sfxBus:GainNode,envBus:GainNode,paBus:GainNode,adBus:GainNode;
+  let trainBus:GainNode,exterior:BiquadFilterNode,underfloor:BiquadFilterNode;
   let speakers:ReturnType<typeof carriageSpeakers>;
   const announcer=createAnnouncer();
   const crewKey='jaboden.conductor';
@@ -84,30 +136,38 @@ export function trainAudio(
     const selected=localStorage.getItem(crewKey);
     if(selected==='pria'||selected==='wanita')announcer.setConductor(selected);
   }catch{/* Storage unavailable */}
-  const clips=new Map<Clip,Promise<AudioBuffer>>();
-  const adClips=new Map<AdId,Promise<AudioBuffer>>();
+  const clips=new Map<Clip,CachedClip>();
+  const adClips=new Map<AdId,CachedClip>();
   const layers=new Map<Clip,Layer>();
   const voices=new Map<Clip,AudioBufferSourceNode>();
   let adVoice:AudioBufferSourceNode|undefined;
-  let adSeq=0,adIndex=0,adLeg='',nextAd=0;
-  const lengths:Record<AdId,number>={dialog:71,dataSpot:12,krlAccess:32,wifiKrl:18,sarungAtlas:15};
+  let adSeq=0,adLeg='',nextAd=0;
+  const rotation=adRotation();
   const mixVol:AudioMix=loadStoredMix();
   let enabled=true,active=false,generation=0,warning=false;
   let hornRequest=0;
   let trip:Driving|undefined,doors:Driving['doorPhase']='closed';
   let previous=0,notch=0,gear=1,moving=false;
+  let air=new BrakeAir(),lastElapsed=0,pumpLoopAt=Infinity;
+  let springRoll=0,nextSpring=0,nextPoint=0;
   const opposingState=new Map<string,OpposingState>();
   const lastWhoosh=new Map<string,number>();
 
-  function busFor(id:Clip){return envClips.has(id)?envBus:sfxBus}
+  function busFor(id:Clip){
+    if(envClips.has(id))return id==='ambCabin'?envBus:exterior;
+    if(id==='alarm'||id==='passbyBody'||id==='passbyWhoosh')return sfxBus;
+    if(id.startsWith('run')||id.startsWith('flange')||id.startsWith('motor')||
+       id.startsWith('points')||id==='shoe')return underfloor;
+    return trainBus;
+  }
 
   let ducked=false;
   function applyBusGains(){
     if(!context||!master)return;
     const now=context.currentTime;
     master.gain.setTargetAtTime(enabled?mixVol.master:0,now,.03);
-    sfxBus.gain.setTargetAtTime(mixVol.sfx*(ducked?.69:1),now,ducked?.065:.38);
-    envBus.gain.setTargetAtTime(mixVol.env*(ducked?.56:1),now,ducked?.075:.42);
+    sfxBus.gain.setTargetAtTime(mixVol.sfx*(ducked ? .64:1),now,ducked ? .06:.38);
+    envBus.gain.setTargetAtTime(mixVol.env*(ducked ? .56:1),now,ducked ? .075:.42);
     paBus.gain.setTargetAtTime(mixVol.announcer,now,.03);
     adBus.gain.setTargetAtTime(mixVol.ads,now,.03);
   }
@@ -118,34 +178,41 @@ export function trainAudio(
 
   function load(id:Clip){
     const cached=clips.get(id);
-    if(cached)return cached;
+    const url=resolveClipUrl(id,samples[id]);
+    if(cached?.url===url)return cached.buffer;
     const ac=context!;
-    const buffer=fetch(samples[id]).then(async response=>{
+    const custom=getClipOverride(id)?.customFile;
+    const buffer=fetch(url).then(async response=>{
       if(!response.ok)throw Error(String(response.status));
-      return ac.decodeAudioData(await response.arrayBuffer());
+      const decoded=await ac.decodeAudioData(await response.arrayBuffer());
+      return custom?decoded:prepareTrainClip(ac,id,decoded);
     });
     buffer.catch(error=>{
       console.warn('Rekaman gagal dimuat',id,error);
       button.title='Rekaman tidak tersedia sepenuhnya';
-      clips.delete(id);
+      if(clips.get(id)?.buffer===buffer)clips.delete(id);
     });
-    clips.set(id,buffer);
+    clips.set(id,{url,buffer});
     return buffer;
   }
 
   function loadAd(id:AdId){
     const cached=adClips.get(id);
-    if(cached)return cached;
+    const url=resolveClipUrl('ad:'+id,ads[id]);
+    if(cached?.url===url)return cached.buffer;
     const ac=context!;
-    const buffer=fetch(ads[id]).then(async response=>{
+    const buffer=fetch(url).then(async response=>{
       if(!response.ok)throw Error(String(response.status));
-      return ac.decodeAudioData(await response.arrayBuffer());
+      const decoded=await ac.decodeAudioData(await response.arrayBuffer());
+      const entry=adClips.get(id);
+      if(entry?.url===url)entry.seconds=decoded.duration;
+      return decoded;
     });
     buffer.catch(error=>{
       console.warn('Klip iklan gagal dimuat',id,error);
-      adClips.delete(id);
+      if(adClips.get(id)?.buffer===buffer)adClips.delete(id);
     });
-    adClips.set(id,buffer);
+    adClips.set(id,{url,buffer});
     return buffer;
   }
 
@@ -161,20 +228,34 @@ export function trainAudio(
     announcer.hold(false);
   }
 
-  async function playAd(id:AdId,automatic=false){
+  async function playAd(requested?:AdId,automatic=false){
     const ac=context,stamp=generation;
     if(!ac||!enabled||!active||mixVol.ads<=.005)return;
     if(adVoice||announcer.isPlaying())return;
+    const room=automatic&&trip?spotRoom(trip):Infinity;
+    const eligible=adList.filter(id=>{
+      const key='ad:'+id,url=resolveClipUrl(key,ads[id]),entry=adClips.get(id);
+      // A replacement may be much shorter than the original. Check the
+      // decoded duration again before reserving the PA channel.
+      const seconds=entry?.url===url?entry.seconds:undefined;
+      const estimate=seconds??(url===ads[id]?spotInfo[id].seconds:0);
+      return sfxVolumeScale(key)>0 && estimate/sfxPitchScale(key)+2<=room;
+    });
+    const id=requested??rotation.draw(eligible);
+    if(!id||!eligible.includes(id))return;
     const token=++adSeq;
     const buffer=await loadAd(id).catch(()=>undefined);
     if(!buffer||generation!==stamp||token!==adSeq||!enabled||!active)return;
-    if(adVoice||announcer.isPlaying())return;
-    if(automatic&&(!trip||trip.arrived||trip.remaining<425+Math.max(trip.speed,22.23)*(buffer.duration+2)))return;
+    if(adVoice||announcer.isPlaying()||sfxVolumeScale('ad:'+id)===0)return;
+    const rate=sfxPitchScale('ad:'+id),duration=buffer.duration/rate;
+    if(automatic&&(!trip||trip.arrived||trip.emergency||trip.pedalCountdown||trip.gear<=0||
+        trip.speed<=6||spotRoom(trip)<duration+2))return;
     announcer.hold(true);
     const source=ac.createBufferSource(),gain=ac.createGain();
     source.buffer=buffer;
-    gain.gain.value=.76;
-    source.connect(gain).connect(adTone);
+    source.playbackRate.value=rate;
+    gain.gain.value=spotInfo[id].gain*sfxVolumeScale('ad:'+id);
+    source.connect(gain).connect(adBus);
     adVoice=source;
     source.onended=()=>{
       if(adVoice===source){adVoice=undefined;announcer.hold(false)}
@@ -182,13 +263,24 @@ export function trainAudio(
       gain.disconnect();
     };
     source.start();
+    rotation.started(id,eligible);
+    if(automatic&&trip)nextAd=trip.elapsed+duration+14;
   }
 
   // One reusable source per loop. The mix can change while its WAV decodes.
   function layer(id:Clip,volume:number,rate=1,pan?:number){
     const ac=context!;
+    volume*=sfxVolumeScale(id);
+    rate*=sfxPitchScale(id);
     let item=layers.get(id);
     if(!item && volume<=0)return;
+    const url=resolveClipUrl(id,samples[id]);
+    if(item && item.url!==url){
+      if(item.node.buffer)item.node.stop();
+      layers.delete(id);
+      item=undefined;
+      if(volume<=0)return;
+    }
     if(!item){
       const node=ac.createBufferSource(),output=ac.createGain();
       output.gain.value=0;
@@ -210,12 +302,15 @@ export function trainAudio(
       }else{
         node.connect(output).connect(dest);
       }
-      item={node,gain:output.gain,panner,volume:0,rate:1};
+      const disconnect=()=>{node.disconnect();output.disconnect();panner?.disconnect()};
+      node.onended=disconnect;
+      item={url,node,gain:output.gain,panner,volume:0,rate:1};
       layers.set(id,item);
       load(id).then(buffer=>{
+        if(layers.get(id)!==item)return disconnect();
         node.buffer=buffer;
         node.start();
-      },()=>{layers.delete(id);node.disconnect();output.disconnect();panner?.disconnect()});
+      },()=>{if(layers.get(id)===item)layers.delete(id);disconnect()});
     }
     if(item.panner&&pan!==undefined){
       item.panner.pan.setTargetAtTime(pan,ac.currentTime,.06);
@@ -232,16 +327,17 @@ export function trainAudio(
 
   async function play(id:Clip,volume:number,rate=1,pan?:number){
     const ac=context,stamp=generation;
-    if(!ac||!enabled||!active)return;
+    if(!ac||!enabled||!active||sfxIsMuted(id))return;
     const horn=id==='horn'||id==='secondary';
     const request=horn?++hornRequest:0;
     const buffer=await load(id).catch(()=>undefined);
     if(!buffer||generation!==stamp||(horn&&request!==hornRequest))return;
     if(id==='alarm'&&!warning)return;
+    if(id==='cpStart'&&!air.running)return;
     const source=ac.createBufferSource(),gain=ac.createGain();
     source.buffer=buffer;
-    source.playbackRate.value=rate;
-    gain.gain.value=volume;
+    source.playbackRate.value=rate*sfxPitchScale(id);
+    gain.gain.value=volume*sfxVolumeScale(id);
     const dest=busFor(id);
     let panner:StereoPannerNode|undefined;
     if(pan!==undefined&&typeof ac.createStereoPanner==='function'){
@@ -262,9 +358,10 @@ export function trainAudio(
     if(id==='alarm'){
       // Start on the buzzer in relay2.wav. Retain a short rest between pulses.
       source.loop=true;
-      source.loopStart=.58;
-      source.loopEnd=2.18;
-      source.start(0,1.22);
+      const full=buffer.duration>=2.18;
+      source.loopStart=full ? .58:0;
+      source.loopEnd=full?2.18:buffer.duration;
+      source.start(0,full?1.22:0);
     }else source.start();
     return source;
   }
@@ -284,10 +381,20 @@ export function trainAudio(
       sfxBus=context.createGain();
       sfxBus.gain.value=mixVol.sfx;
       sfxBus.connect(master);
+      trainBus=context.createGain();
+      trainBus.connect(sfxBus);
+      underfloor=context.createBiquadFilter();
+      underfloor.type='lowpass';
+      underfloor.frequency.value=4200;
+      underfloor.connect(trainBus);
 
       envBus=context.createGain();
       envBus.gain.value=mixVol.env;
       envBus.connect(master);
+      exterior=context.createBiquadFilter();
+      exterior.type='lowpass';
+      exterior.frequency.value=14000;
+      exterior.connect(envBus);
 
       paBus=context.createGain();
       paBus.gain.value=mixVol.announcer;
@@ -296,10 +403,7 @@ export function trainAudio(
 
       adBus=context.createGain();
       adBus.gain.value=mixVol.ads;
-      adTone=context.createBiquadFilter();
-      adTone.type='lowpass';
-      adTone.frequency.value=12000;
-      adTone.connect(adBus).connect(speakers.input);
+      adBus.connect(speakers.input);
 
       announcer.attach(context,paBus);
     }
@@ -324,6 +428,95 @@ export function trainAudio(
     gear=run.gear;
   }
 
+  function stopPumpLoop(fade:boolean){
+    pumpLoopAt=Infinity;
+    const loop=layers.get('cpLoop');
+    if(!loop)return;
+    layers.delete('cpLoop');
+    if(loop.node.buffer){
+      const now=loop.node.context.currentTime;
+      if(fade)loop.gain.setTargetAtTime(0,now,.035);
+      loop.node.stop(fade?now+.2:now);
+    }
+  }
+
+  function pneumatics(run:Driving){
+    const dt=Math.max(0,run.elapsed-lastElapsed);
+    lastElapsed=run.elapsed;
+    const stroke=doors!==run.doorPhase&&(run.doorPhase==='opening'||run.doorPhase==='closing');
+    const wasRunning=air.running;
+    const burst=air.advance(dt,run.notch,run.emergency,stroke);
+    if(burst)void play('airUp',(run.outside ? .32:.74)*(.56+.44*ease(burst,0,400)));
+
+    const level=run.outside ? .32:.46;
+    if(!wasRunning&&air.running){
+      const cycle=air;
+      // Keep the loop aligned with the actual attack, including pitch overrides
+      // and pauses. A muted or missing attack should still allow the loop.
+      void play('cpStart',level).then(source=>{
+        if(air!==cycle||!air.running)return;
+        const duration=source?.buffer?source.buffer.duration/source.playbackRate.value:0;
+        pumpLoopAt=context!.currentTime+Math.max(0,duration-.09);
+      });
+    }else if(wasRunning&&!air.running){
+      voices.get('cpStart')?.stop();
+      stopPumpLoop(true);
+      void play('cpEnd',level);
+    }
+    if(air.running&&context!.currentTime>=pumpLoopAt)layer('cpLoop',level);
+  }
+
+  function trackSounds(run:Driving,yaw:number,body?:BodyMotion){
+    const speed=run.speed;
+    const curve=Math.max(curvature(run.position-run.direction*bogies[0]),
+      curvature(run.position-run.direction*bogies[1])*.78);
+    // Crossfade the two rolling textures under the high flange squeal.
+    // Flange2 has considerably hotter peaks than Flange1.
+    const contact=ease(curve,.00065,.0026)*ease(speed,1,7)*(run.outside ? 1:.6);
+    const tight=ease(curve,.0015,.0034);
+    layer('flange1',contact*Math.sqrt(1-tight)*.105);
+    layer('flange2',contact*Math.sqrt(tight)*.085);
+    layer('flange',contact*ease(curve,.0013,.005)*.26);
+
+    // Surveyed switch sites have positions only. Treat closely spaced toes
+    // and the Citayam fork as groups. Each recording already spans several axles.
+    let crossed=false;
+    const continuous=Math.abs(run.position-previous)<12;
+    if(speed>0&&continuous){
+      const offset=run.direction*bogies[run.gear<0?1:0];
+      const sites=switchSites();
+      for(let i=0;i<sites.length;i++){
+        const point=sites[i];
+        const at=point+offset;
+        if(!((previous<at&&run.position>=at)||(previous>at&&run.position<=at)))continue;
+        crossed=true;
+        if(run.elapsed<nextPoint)break;
+        const group=inFork(point)||point-(sites[i-1]??-Infinity)<45||(sites[i+1]??Infinity)-point<45;
+        const id=speed<9?'points2':group||speed>=18?'points1':'points';
+        const level=(run.outside ? .88:.69)*(.4+.6*ease(speed,0,12));
+        void play(id,level*(id==='points2' ? .68:1),.93+.14*ease(speed,2,22));
+        nextPoint=run.elapsed+1.25;
+        break;
+      }
+    }
+    if(body){
+      const roll=body.bankRoll+body.swayRoll;
+      if(!continuous||speed<1.2)springRoll=roll;
+      const delta=roll-springRoll;
+      const jolt=crossed?body.joltRoll:0;
+      if(speed>=1.2&&run.elapsed>=nextSpring&&(Math.abs(jolt)>.0004||Math.abs(delta)>.014)){
+        // Local +X points left. Positive roll compresses the right spring.
+        const side=Math.sign(jolt||delta);
+        const strength=Math.max(ease(Math.abs(jolt),0,.005),ease(Math.abs(delta),.01,.04));
+        const pan=side*.63*Math.cos(yaw)*(run.rear?-1:1);
+        void play(side<0?'springL':'springR',(run.outside ? .55:1.12)*(.48+.52*strength),.94+.1*strength,pan);
+        springRoll=roll;
+        nextSpring=run.elapsed+2.2;
+      }
+    }
+    previous=run.position;
+  }
+
   let platformGain=1;
   function platform(name:string,clock:number){
     platformGain=.12+.95*passengerDemand(name,clock);
@@ -332,19 +525,28 @@ export function trainAudio(
       layer('ambPlatform',.18*platformGain,1,-.21);
     }
   }
-  function mix(run?:Driving,traffic?:OpposingTrain[],yaw=0){
+  function mix(run?:Driving,traffic?:OpposingTrain[],yaw=0,body?:BodyMotion){
     if(!context||!enabled||!active)return;
     const near=run?Math.min(Math.abs(run.position-run.startZ),Math.abs(run.remaining)):0;
     const opening=run?.doorProgress??0;
     // Door side is defined relative to the direction of travel.
     const platformPan=run?(run.doorSide>0?-1:1)*(run.camera===1?.64*Math.cos(yaw):
       run.camera===2?.44*Math.cos(yaw-.36)*(run.rear?-1:1):-.32):-.21;
-    const stationNear=run?Math.max(0,1-near/165):1;
+    const onPlatform=run?.camera===3;
+    const stationDistance=onPlatform?0:near;
+    const stationNear=Math.max(0,1-stationDistance/165);
+    // Camera 3 stays at the target platform. Keep its crowd in place and
+    // let the approaching train grow louder independently of the street.
+    const trainGain=onPlatform?1/(1+Math.abs(run.remaining)/42):1;
+    trainBus.gain.setTargetAtTime(trainGain,context.currentTime,.085);
+    const trackCutoff=run?.outside?2400+10800*trainGain:4200+3200*opening;
+    underfloor.frequency.setTargetAtTime(trackCutoff,context.currentTime,.1);
+    exterior.frequency.setTargetAtTime(run&&!run.outside?1750+7600*opening:14000,context.currentTime,.1);
 
     // Living multi-layer environment staging:
     // 1) KAI Westminster chime near stations / Manggarai platform
     const chimeLevel=run
-      ?(run.outside?.21+.06*opening:.09+.08*opening)*Math.max(0,1-near/145)
+      ?(run.outside ? .19+.04*opening:.07+.06*opening)*Math.max(0,1-stationDistance/145)
       :.34;
     layer('station',chimeLevel,1,platformPan*.36);
     // 2) Living commuter platform concourse murmur & station bustle
@@ -352,16 +554,16 @@ export function trainAudio(
       ?(run.outside?.48+.14*opening:.21+.22*opening)*stationNear
       :.58;
     const gain=run?.last&&run.target
-      ?.12+.95*passengerDemand((Math.abs(run.position-run.startZ)<Math.abs(run.remaining)?run.last:run.target).name,run.clock)
+      ?.12+.95*passengerDemand((!onPlatform&&Math.abs(run.position-run.startZ)<Math.abs(run.remaining)?run.last:run.target).name,run.clock)
       :platformGain;
     layer('envStation',platformCrowd*gain,1,platformPan*.72);
     // 3) Living Jakarta-Depok urban twilight corridor breeze & distant road flow
     const cityAir=run
       ?(run.outside ? .48:.14+.12*opening)
       :.46;
-    layer('envCity',cityAir*(1+.26*Math.sin((run?.position??0)/97)));
+    layer('envCity',cityAir*(1+.26*Math.sin((run?.viewZ??0)/97)),1,platformPan*.35);
     layer('ambPlatform',gain*stationNear*(run?(run.outside?.13:.05)+.075*opening:.18),1,platformPan);
-    layer('ambCabin',run?ease(run.speed,1,9)*(run.outside ? .08:.19):0,run?.speed?Math.min(1.08,.87+run.speed*.01):1,-platformPan*.28);
+    layer('ambCabin',run?trainGain*ease(run.speed,1,9)*(run.outside ? .045+.06*opening:.19):0,run?.speed?Math.min(1.08,.87+run.speed*.01):1,-platformPan*.28);
 
     announcer.update(run);
     if(!run){
@@ -370,12 +572,8 @@ export function trainAudio(
       return;
     }
 
-    speakers.position(run,yaw);
-    if(adTone){
-      const now=context.currentTime;
-      adTone.frequency.setTargetAtTime(run.outside?4200+2200*opening:12000,now,.08);
-      adBus.gain.setTargetAtTime(mixVol.ads*(run.pedalCountdown ? .16:1)*(run.outside?.65:1),now,.08);
-    }
+    const speakerGain=speakers.position(run,yaw);
+    adBus.gain.setTargetAtTime(mixVol.ads*(run.pedalCountdown ? .16:1),context.currentTime,.08);
 
     // Reserve the approach window before starting a spot. Always allow
     // the current recording to finish, including across the leg boundary.
@@ -385,33 +583,27 @@ export function trainAudio(
       nextAd=run.elapsed+13;
     }
     if(announcer.isPlaying()||run.arrived||run.remaining<400||run.emergency){
-
       nextAd=Math.max(nextAd,run.elapsed+4);
     }else if(!adVoice&&announcer.readyForSpot()&&!run.pedalCountdown&&run.gear>0&&run.speed>6&&run.elapsed>=nextAd){
-      const room=(run.remaining-425)/Math.max(22.23,run.speed);
+      const room=spotRoom(run);
       nextAd=run.elapsed+5;
       if(mixVol.announcer>.005&&announcer.remind(run,room)){
         nextAd=run.elapsed+14;
-      }else if(mixVol.ads>.005)for(let i=0;i<adList.length;i++){
-        const index=(adIndex+i)%adList.length,id=adList[index];
-        if(room<lengths[id]+2)continue;
-        adIndex=index+1;
-        nextAd=run.elapsed+lengths[id]+14;
-        void playAd(id,true);
-        break;
-      }
+      }else if(mixVol.ads>.005)void playAd(undefined,true);
     }
 
-    const speaking=(announcer.isPlaying()&&mixVol.announcer>.005)||Boolean(adVoice&&mixVol.ads>.005);
+    const speaking=speakerGain>.2&&((announcer.isPlaying()&&mixVol.announcer>.005)||Boolean(adVoice&&mixVol.ads>.005));
     if(speaking!==ducked){
       ducked=speaking;
       applyBusGains();
     }
     controls(run);
+    pneumatics(run);
     if(doors!==run.doorPhase){
       doors=run.doorPhase;
-      if(doors==='opening')void play('openDoor',announcer.isPlaying()?.18:.41,1,platformPan);
-      if(doors==='closing')void play('closeDoor',announcer.isPlaying()?.21:.41,1,platformPan);
+      const doorLevel=speaking ? .135:.31;
+      if(doors==='opening')void play('openDoor',doorLevel,1,platformPan);
+      if(doors==='closing')void play('closeDoor',doorLevel,1,platformPan);
     }
     if(warning!==(run.pedalCountdown>0)){
       const acknowledged=warning&&!run.pedalCountdown&&!run.emergency&&run.speed>0;
@@ -441,21 +633,7 @@ export function trainAudio(
       layer(id,sample?motorLevel*sample.level*trim:0,sample?.rate??1);
     }
     layer('shoe',notch<0?motion*(1-ease(kmh,8,28))*.39:0);
-    const curve=Math.max(curvature(run.position-run.direction*bogies[0]),
-      curvature(run.position-run.direction*bogies[1])*.78);
-    layer('flange',ease(curve,.00065,.0055)*ease(speed,1,7)*(run.outside ? .29:.17));
-
-    // Point.wav already contains a sequence of wheel impacts. Play it
-    // once when the leading bogie crosses the switch, in either direction.
-    if(speed>0&&Math.abs(run.position-previous)<8){
-      const offset=run.direction*bogies[run.gear<0?1:0];
-      for(const point of switchSites()){
-        const at=point+offset;
-        if((previous<at&&run.position>=at)||(previous>at&&run.position<=at))
-          void play('points',(run.outside ? .88:.69)*(.4+.6*ease(speed,0,12)));
-      }
-    }
-    previous=run.position;
+    trackSounds(run,yaw,body);
     if(!moving&&speed>.03&&speed<3&&near<30&&run.gear>0)void play('departure',run.outside ? .73:.41);
     if(speed>.03)moving=true;
     if(speed===0&&moving){
@@ -545,6 +723,10 @@ export function trainAudio(
       return;
     }
     generation++;
+    stopPumpLoop(false);
+    air=new BrakeAir();
+    lastElapsed=run?.elapsed??0;
+    springRoll=nextSpring=nextPoint=0;
     active=playing;
     warning=false;
     trip=run;
@@ -561,10 +743,8 @@ export function trainAudio(
     ducked=false;
     stopAd();
     announcer.resetLeg();
-    if(!run){
-      adLeg='';
-      nextAd=0;
-    }
+    adLeg='';
+    nextAd=0;
     if(context)for(const item of layers.values()){
       item.gain.cancelScheduledValues(context.currentTime);
       item.gain.value=item.volume=0;
@@ -572,7 +752,11 @@ export function trainAudio(
     if(playing&&enabled){
       start();
       if(!context)return;
-      if(run)for(const id of ['horn','alarm','openDoor','closeDoor','points','pedalDown','pedalUp','pedalReset','passbyWhoosh','crossingTetot','crossingBell','crossingPulse'] as const)void load(id);
+      if(run)for(const id of [
+        'horn','alarm','openDoor','closeDoor','pedalDown','pedalUp','pedalReset','passbyWhoosh',
+        'crossingTetot','crossingBell','crossingPulse','points','points1','points2','springL','springR',
+        'airUp','cpStart','cpLoop','cpEnd',
+      ] as const)void load(id);
       mix(run);
     }else if(context)void context.suspend();
   }
@@ -734,7 +918,7 @@ export function trainAudio(
   function playPromo(id?:AdId){
     if(!enabled||!active)return;
     start();
-    void playAd(id??adList[adIndex++%adList.length]);
+    void playAd(id);
   }
   function cycleAnnouncer(){
     const next=announcer.cycleMode();

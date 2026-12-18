@@ -290,12 +290,47 @@ reparam(loop.samples,Math.floor((join-start-3200)/2),Math.ceil((join-start)/2));
   // same chord, pinning both the rail joint and the service handoff.
   reparam(loop.samples,toe,b);
 }
+// Geometry, train axles and distant scenery share these chainage samples.
+// Restoring the original vectors avoids drift during editing and undo.
+import type {Curve} from './curveData';
+const patched=new Map<string,{signature:string;restore:()=>void}>();
+export const trackRevisions=new Map<string,number>();
+export let alignmentRevision=0;
+export function patchAlignment(curves:Curve[]){
+  const next=new Map(curves.filter(c=>c.bind&&!c.hidden).map(c=>[c.bind!.key,c]));
+  for(const key of new Set([...patched.keys(),...next.keys()])){
+    const c=next.get(key),old=patched.get(key);
+    const signature=JSON.stringify(c?.points);
+    if(old&&old.signature===signature)continue;
+    old?.restore();
+    patched.delete(key);
+    trackRevisions.set(key,++alignmentRevision);
+    if(!c?.bind)continue;
+    const {line,start:a,end:b,original}=c.bind;
+    const offsets=original.map((p,i)=>new T.Vector3(...c.points[i]).sub(new T.Vector3(...p)).clampLength(0,3));
+    offsets[0].setScalar(0);offsets.at(-1)!.setScalar(0);
+    const samples=alignmentSamples(line);
+    const saved=new Map<T.Vector3,T.Vector3>();
+    for(let i=Math.ceil((a-start+3)/2);i<samples.length&&start+2*i<b-3;i++){
+      if(i<0)continue;
+      const u=(start+2*i-a)/(b-a)*(offsets.length-1);
+      const j=Math.floor(u),t=T.MathUtils.smoothstep(u-j,0,1);
+      const p=samples[i];
+      saved.set(p,p.clone());
+      p.addScaledVector(offsets[j],1-t).addScaledVector(offsets[j+1],t);
+    }
+    patched.set(key,{signature,restore:()=>saved.forEach((p,target)=>target.copy(p))});
+  }
+}
+function alignmentSamples(line:LineChoice){
+  return (isWest(line)?western[line]:line==='priuk'?port:line==='cikarang'?loop:line?spur:main).samples;
+}
 export const elevation=(z:number)=>(west?western[west]:isPriuk?port:isLoop?loop:isNambo?spur:main).elevation(z);
 export function locationAt(z:number,out=new T.Vector3(),branch=isNambo){
   return linePoint(west??(isPriuk?'priuk':isLoop?'cikarang':branch),z,out);
 }
 export function linePoint(line:LineChoice,z:number,out=new T.Vector3()){
-  const samples=(isWest(line)?western[line]:line==='priuk'?port:line==='cikarang'?loop:line?spur:main).samples;
+  const samples=alignmentSamples(line);
   const k=T.MathUtils.clamp((z-start)/2,0,samples.length-1.001),i=Math.floor(k);
   return out.lerpVectors(samples[i],samples[i+1],k-i);
 }

@@ -158,7 +158,17 @@ Saat kereta telah berhenti di penanda stasiun antara, tekan **Esc** atau **Jeda*
 
 Peta besar menampilkan posisi pada jam simulasi ketika peta dibuka. Kecepatan dan posisi KA di antara dua titik jadwal dihitung dari waktu lintas dan waktu berhenti. Minimap menampilkan jalur yang tersedia dalam model. Arah perjalanan hingga tujuan disorot dan jalur lain berwarna abu-abu. Jarak antarsepur diperbesar pada skala kecil agar tetap terbaca.
 
-Pengumuman dan iklan bergantian memakai satu kanal PA. Membuka peta atau menjeda permainan membekukan waktu audio. Rekaman dilanjutkan ketika permainan aktif lagi. Bank lokal mencakup 84 nama stasiun. Panggilan pintu, pengantar stasiun, dan peringatan celah peron memakai cuplikan perjalanan. Nama serta sebagian kalimat penghubung dibuat dengan suara neural dan diolah agar terdengar melalui pengeras suara kabin. Daftar sumber ada di [kredit audio](public/CREDITS.txt).
+Kompresor menyala saat tekanan reservoir turun ke 680 kPa dan berhenti di 780 kPa. Simulasi audio memakai batas tekanan dan laju pengisian silinder dari `SFX/train.dat`. Pemakaian udara oleh rem dan pintu serta laju isi ulang reservoir merupakan perkiraan untuk suara. Daya pengereman tetap sama. Suara suspensi mengikuti arah kemiringan dan guncangan kereta. Gesekan flens mengikuti kelengkungan rel. Variasi bunyi wesel mengikuti kecepatan, jarak antarwesel dan lokasi percabangan Citayam.
+
+Pengumuman otomatis memakai 183 klip ElevenLabs, termasuk panggilan dan nama untuk 84 stasiun. Mode kondektur memadukan cuplikan perjalanan dan suara sintetis. Pengumuman dan iklan berbagi pengeras suara dengan pantulan pendek di dalam kereta. Suara peron terdengar lebih jelas saat pintu terbuka. Dari kamera peron, suara kereta menguat saat mendekat. Membuka peta atau menjeda permainan juga menjeda rekaman.
+
+Gim mengacak lima iklan sesuai waktu yang tersedia sebelum pengumuman kedatangan. Iklan yang terlalu panjang menunggu petak yang lebih panjang. Riwayat putaran tersimpan di browser agar memuat ulang gim tidak mengulang iklan terakhir.
+
+Di editor lokal (`/world?edit=1`), buka **SFX** lalu pilih klip. **File kustom** memakai salinan terpisah yang bisa dilepas lewat Reset. **Timpa file asli** mengganti isi berkas WAV atau MP3 di `SFX/` dengan format yang sama setelah konfirmasi. Batas unggahan 15 MB. Untuk membatalkan penimpaan, pilih kembali **Timpa file asli** dan ambil cadangan klip dari `work/sfx-backups/audio/`. Undo hanya mengubah pengaturan editor.
+
+Chime stasiun memakai satu rangkaian dua nada dari `SFX/announcer/arr-B20.mp3` (6,16–8,48 detik). Jalankan `node work/extract-krl-announcer.mjs --chime` untuk memotong ulang chime ini saja.
+
+Untuk memotong ulang suara otomatis, sediakan `BLOK 1 v1.mp3`, `BLOK 2 v2.mp3`, dan `BLOK 3 v2.mp3` di `work/elevenlabs/` lalu jalankan `python scripts/prepare-pa.py --elevenlabs`. Gunakan `python scripts/prepare-pa.py --check` untuk memeriksa bank suara tanpa berkas sumber. Daftar sumber ada di [kredit audio](public/CREDITS.txt).
 
 ## 🗺️ Koridor & Stasiun
 
@@ -260,6 +270,8 @@ Jalankan `npm run dev` dan buka terminal kedua di direktori proyek. Tes mengguna
 - `node scripts/offline-check.mjs` memeriksa layar penuh dan mode masinis offline lewat Chrome dengan emulasi Android pada server preview port 4173.
 - `node scripts/pa-library-check.mjs` memeriksa urutan pengumuman tiap lintas dan mendekode semua klip PA.
 - `node scripts/pa-check.mjs` menjalankan audio asli pada jam Web Audio, termasuk jeda, pergantian stasiun dan petak pendek Sudirman–BNI City. Tes gagal jika klip berhenti sebelum waktunya.
+- `node scripts/train-sfx-check.mjs` memeriksa siklus kompresor, pengisian rem, suspensi, gesekan flens dan variasi wesel dengan Web Audio di Chrome.
+- `node scripts/sfx-replace-check.mjs` menguji penggantian WAV dan MP3, cadangan, pembatalan, dan pemutaran ulang PA di salinan proyek sementara.
 - `node scripts/service-check.mjs` memeriksa peta, pedal, konfirmasi, lebar speedometer, dan sampel kecepatan KA jarak jauh setiap menit selama sehari.
 - `node scripts/audit-track.mjs` memeriksa jarak perlintasan pada salinan relasi OSM lokal di `work/`. Opsi `--write` membuat ulang [posisi wesel](src/switches.json) (© kontributor OpenStreetMap, ODbL 1.0). Data ini mencakup peralatan wesel, suara roda dan guncangan. Lengkung sepur cabang tetap merupakan pendekatan.
 - `node scripts/stock-check.mjs` mengukur panjang, lebar, tinggi dan lebar kaca CC 206 pada dua ketinggian. Hasil render depan, samping, dan serong serta K1, K3 dan kereta pembangkit disimpan di `work/stock-*.png`.

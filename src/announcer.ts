@@ -1,4 +1,5 @@
 import { isNambo } from './line';
+import { resolveClipUrl, sfxIsMuted, sfxPitchScale, sfxVolumeScale } from './sfxOverrides';
 import type { Driving } from './driving';
 
 export type AnnouncerMode = 'mixed' | 'kondektur' | 'template' | 'off';
@@ -42,7 +43,14 @@ function voiceFor(run: Driving, preference: Conductor): Voice {
 
 const closingLead = 6; // dwellLeft includes the 3.72 s sliding door travel
 const reminders = ['belongings', 'clean', 'priority'] as const;
+// The field recordings on these approaches include matching access advice.
+const stationAdvice: Record<string, string> = { Tebet: 'underpass', Cawang: 'crossing', Depok: 'disembark' };
 const phrase = (clip: string, gap = 0): Step => ({ clip, gap });
+
+export function approachDistance(run: Driving, speed = run.speed) {
+  const length = Math.abs(run.targetZ - run.startZ);
+  return Math.min(length * .55, Math.max(380, speed * (run.next === run.end ? 31 : 21)));
+}
 
 export function announcement(kind: EventKind, mode: AnnouncerMode, run: Driving, preference: Conductor): Step[] {
   if (mode === 'off') return [];
@@ -80,7 +88,7 @@ export function announcement(kind: EventKind, mode: AnnouncerMode, run: Driving,
 
 export function createAnnouncer() {
   let context: AudioContext | undefined;
-  let paTone: BiquadFilterNode | undefined;
+  let output: GainNode | undefined;
   const cache = new Map<string, Promise<AudioBuffer>>();
   let activeSources: AudioBufferSourceNode[] = [];
   let seqId = 0;
@@ -106,21 +114,19 @@ export function createAnnouncer() {
   function attach(ac: AudioContext, master: GainNode) {
     if (context === ac) return;
     context = ac;
-    paTone = ac.createBiquadFilter();
-    paTone.type = 'highpass';
-    paTone.frequency.value = 125;
-    paTone.connect(master);
+    output = master;
   }
 
   function loadClip(id: string): Promise<AudioBuffer> {
-    const existing = cache.get(id);
+    const baseUrl = announcerClips[id];
+    const url = baseUrl ? resolveClipUrl('pa:' + id, baseUrl) : undefined;
+    if (!url || !context) return Promise.reject(new Error(`Unknown announcer clip: ${id}`));
+    const existing = cache.get(url);
     if (existing) {
-      cache.delete(id);
-      cache.set(id, existing);
+      cache.delete(url);
+      cache.set(url, existing);
       return existing;
     }
-    const url = announcerClips[id];
-    if (!url || !context) return Promise.reject(new Error(`Unknown announcer clip: ${id}`));
     const ac = context;
     const decode = async () => {
       const res=await fetch(url,{signal:AbortSignal.timeout?.(9000)});
@@ -130,11 +136,11 @@ export function createAnnouncer() {
     const promise=decode().catch(decode);
     promise.catch((err) => {
       console.warn('Klip announcer gagal dimuat', id, err);
-      if (cache.get(id) === promise) cache.delete(id);
+      if (cache.get(url) === promise) cache.delete(url);
     });
     // Decoded audio can otherwise grow to hundreds of MB over multiple routes.
     if (cache.size >= 32) cache.delete(cache.keys().next().value!);
-    cache.set(id, promise);
+    cache.set(url, promise);
     return promise;
   }
 
@@ -155,7 +161,7 @@ export function createAnnouncer() {
   }
 
   async function drain() {
-    if (!context || !paTone || mode === 'off'||held||loading||activeSources.length) return;
+    if (!context || !output || mode === 'off'||held||loading||activeSources.length) return;
     const steps=queue.shift();
     if(!steps)return;
     const token = ++seqId;
@@ -168,7 +174,7 @@ export function createAnnouncer() {
       const fallback=await loadClip('chime-station').catch(()=>undefined);
       buffers=fallback?[fallback]:[];
     }
-    if (token !== seqId || !context || !paTone) return;
+    if (token !== seqId || !context || !output) return;
     loading = false;
     let cursor = context.currentTime + 0.03;
     const scheduled: AudioBufferSourceNode[] = [];
@@ -176,12 +182,16 @@ export function createAnnouncer() {
       const buf = buffers[i];
       if (!buf) continue;
       const step = steps[i];
+      const paKey = 'pa:' + step.clip;
+      if (sfxIsMuted(paKey)) continue;
       cursor += step.gap ?? 0;
       const src = context.createBufferSource();
       const g = context.createGain();
       src.buffer = buf;
-      g.gain.value = step.gain ?? 1;
-      src.connect(g).connect(paTone);
+      const pitch = sfxPitchScale(paKey);
+      src.playbackRate.value = pitch;
+      g.gain.value = (step.gain ?? 1) * sfxVolumeScale(paKey);
+      src.connect(g).connect(output);
       src.onended = () => {
         src.disconnect();
         g.disconnect();
@@ -191,7 +201,7 @@ export function createAnnouncer() {
       };
       src.start(cursor);
       scheduled.push(src);
-      cursor += buf.duration;
+      cursor += buf.duration / Math.max(0.25, pitch);
     }
     activeSources = scheduled;
     if(!scheduled.length)void drain();
@@ -248,8 +258,7 @@ export function createAnnouncer() {
     // Sudirman–BNI City is only 502 m. Reserve separate departure and
     // approach windows even on short hops, including the terminal leg.
     const length=Math.abs(run.targetZ-run.startZ);
-    const lead=run.next===run.end?31:21;
-    const approach=Math.min(length*.55,Math.max(380,run.speed*lead));
+    const approach=approachDistance(run);
     if (run.remaining > 45 && run.remaining <= approach && !fired.has('approach')) {
       fired.add('approach');
       trigger('approach', run);
@@ -303,9 +312,14 @@ export function createAnnouncer() {
 
   // Leave enough time for an uninterrupted advisory before the approach.
   function remind(run: Driving, room: number) {
-    if (mode==='off'||mode==='template'||held||isPlaying()||!fired.has('next')||
+    if (mode==='off'||held||isPlaying()||!fired.has('next')||
         fired.has('approach')||run.elapsed-lastReminder<145||room<15) return false;
-    const clip = voiceFor(run, preference) + '-' + reminders[reminderIndex++ % reminders.length];
+    const automatic = mode === 'template';
+    const advice = automatic && stationAdvice[run.target.name];
+    const speaker = automatic ? 'auto' : voiceFor(run, preference);
+    const clip = speaker + '-' + (advice || reminders[reminderIndex % reminders.length]);
+    if (sfxVolumeScale('pa:' + clip) === 0 || room < 2 + 9 / sfxPitchScale('pa:' + clip)) return false;
+    if (!advice) reminderIndex++;
     lastReminder = run.elapsed;
     playSequence([{clip,gain:.94}]);
     return true;

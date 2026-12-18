@@ -1,6 +1,8 @@
 """Render Jaboden's offline PA library. Run from the repo root with Python 3.12.
-Dependencies: edge-tts, numpy, scipy, soundfile>=0.13, and the repo's npm ci.
-Only public station names and the lines below are sent to the voice service.
+Use --elevenlabs to cut only the automatic PA from work/elevenlabs and --check
+to audit all committed clips without the sources. The default renders crew only.
+Dependencies: numpy, scipy, soundfile>=0.13 and npm ci. Only --fetch requires
+edge-tts and sends the conductor script and public station names to that service.
 """
 import argparse
 import asyncio
@@ -17,24 +19,35 @@ from scipy import signal
 RATE = 24000
 CACHE = Path("work/pa-raw")
 OUT = Path("SFX/announcer/jaboden")
-VOICES = {"auto": ("Gadis", "+9%", "+0Hz"),
-          "pria": ("Ardi", "+18%", "-3Hz"),
+VOICES = {"pria": ("Ardi", "+18%", "-3Hz"),
           "wanita": ("Gadis", "+20%", "-12Hz")}
 READ_AS = {"Tebet": "Tebeth", "Duren Kalibata": "Durén Kalibata",
            "Metland Telagamurni": "Metland Telaga Murni",
            "Jakarta International Stadium": "Jakarta Internasional Stedium",
            "Batuceper": "Batu Ceper", "Rangkasbitung": "Rangkas Bitung"}
-TRANSIT = {"Manggarai", "Jatinegara", "Tanah Abang", "Duri", "Kampung Bandan", "Citayam"}
-AUTO = {
-    "gap": "Hati-hati melangkah, perhatikan celah peron.",
-    "gap-en": "Plis mind the platform gap.",
-    "next-en": "Next station.",
-    "final": "Stasiun akhir. Pastikan tidak ada barang bawaan Anda yang tertinggal.",
-    "final-en": "This is the last station. Plis check your belongings.",
-    "open": "Pintu dibuka.",
-    "close": "Hati-hati, pintu akan ditutup.",
-    "nambo": "Transit bagi penumpang tujuan Pondok Rajeg, Cibinong, dan Nambo.",
-    "bogor": "Transit bagi penumpang tujuan Bojong Gede, Cilebut, dan Bogor.",
+# This is the order on the two masters, independent of future route changes.
+RECORDED = """
+jakarta-kota jayakarta mangga-besar sawah-besar juanda gondangdia cikini manggarai tebet cawang
+duren-kalibata pasar-minggu-baru pasar-minggu tanjung-barat lenteng-agung universitas-pancasila
+universitas-indonesia pondok-cina depok-baru depok citayam bojong-gede cilebut bogor
+pondok-rajeg cibinong nambo cikarang metland-telagamurni cibitung tambun bekasi-timur bekasi
+kranji cakung klender-baru buaran klender jatinegara matraman sudirman bni-city tanah-abang
+duri angke kampung-bandan rajawali kemayoran pasar-senen gang-sentiong kramat pondok-jati ancol
+jakarta-international-stadium tanjung-priuk palmerah kebayoran pondok-ranji jurang-mangu
+sudimara rawa-buntu serpong cisauk cicayur jatake parung-panjang cilejit daru tenjo tigaraksa
+cikoya maja citeras rangkasbitung grogol pesing taman-kota bojong-indah rawa-buaya kalideres
+poris batuceper tanah-tinggi tangerang
+""".split()
+# Sentence boundaries in the quiet gaps of BLOK 1 v1, including the pauses
+# within the bilingual terminal announcements.
+TEMPLATES = {
+    "gap": (0, 3.05), "gap-en": (3.05, 6.28), "next-en": (6.28, 7.55),
+    "final": (7.55, 17.30), "final-en": (17.30, 24.07),
+    "open": (24.07, 25.37), "close": (25.37, 27.89),
+    "nambo": (27.89, 32.32), "bogor": (32.32, 36.68),
+    "disembark": (36.68, 43.34), "underpass": (43.34, 48.17),
+    "crossing": (48.17, 54.97), "belongings": (54.97, 61.39),
+    "clean": (61.39, 68.95), "priority": (68.95, 75.46),
 }
 MIC = {
     "open": "Pintu dibuka, pintu dibuka.",
@@ -48,7 +61,8 @@ MIC = {
     "belongings": "Para pengguna, mohon selalu menjaga barang bawaan Anda. Pastikan tidak ada yang tertinggal saat turun dari kereta. Terima kasih.",
     "clean": "Mohon perhatian. Mari kita jaga kebersihan bersama, dengan tidak makan dan minum di dalam kereta. Terima kasih.",
     "priority": "Para pengguna, mohon berikan tempat duduk prioritas kepada yang berhak. Terima kasih atas perhatian Anda.",
-    "nambo": AUTO["nambo"], "bogor": AUTO["bogor"],
+    "nambo": "Transit bagi penumpang tujuan Pondok Rajeg, Cibinong, dan Nambo.",
+    "bogor": "Transit bagi penumpang tujuan Bojong Gede, Cilebut, dan Bogor.",
 }
 
 def stations():
@@ -67,14 +81,12 @@ def stations():
 NAMES = stations()
 
 def scripts():
-    for role, lines in (("auto", AUTO), ("pria", MIC), ("wanita", MIC)):
-        for key, line in lines.items():
+    for role in VOICES:
+        for key, line in MIC.items():
             yield role, key, line
     for name in NAMES:
         key = name.lower().replace(" ", "-")
         spoken = READ_AS.get(name, name)
-        label = "stasiun transit " if name in TRANSIT else ""
-        yield "auto", f"next-{key}", f"Stasiun berikutnya, {label}{spoken}."
         for role in VOICES:
             yield role, f"stop-{key}", spoken + "."
 
@@ -142,34 +154,24 @@ def render(role, key, x):
     for i in np.flatnonzero(np.diff(voiced) > RATE*.39)[::-1]:
         left = voiced[i] - max(0, voiced[0]-1800)
         right = left + voiced[i+1] - voiced[i]
-        pad = int(RATE * (.145 if role == "auto" else .09))
+        pad = int(RATE * .09)
         x = np.r_[x[:left+pad], x[right-pad:]]
-    if role == "auto":
-        x = band(x, 260, 3850)
-        # Match the distance, slightly bright PA speaker and short cabin tail
-        # of the human lead-in. Keep station names intelligible in mono.
-        t = np.arange(5200)/RATE
-        impulse = np.random.default_rng(205).normal(size=len(t))*.020*np.exp(-20*t)
-        impulse[0], impulse[310], impulse[890] = 1, -.18, .14
-        x = signal.fftconvolve(x, impulse)[:len(x)]
-        x = .61*np.tanh(level(x + .35*band(x, 1300, 3250), .17))
-    else:
-        # A handset is brighter and narrower than the recorded station voice.
-        # The mic opens once per sentence, not on every component of a name.
-        x = band(x, 290, 3750)
-        x = band(.36*np.tanh(level(x + .5*band(x, 900, 2400), .4)), 210, 4100)
-        if not key.startswith("stop-") and key not in ("gap", "final", "nambo", "bogor"):
-            click = read("SFX/announcer/kon-door-close-3.mp3")[:4800]
-            x = np.r_[fade(level(band(click, 180, 3450), .036)), x]
-        rng = np.random.default_rng(int(hashlib.sha1((role+key).encode()).hexdigest()[:8], 16))
-        noise = rng.standard_normal(len(x)) * .004
-        # Irregular, brief contact noise, stronger at the edges of a transmission.
-        for p in [560, len(x)-1350, *rng.integers(0, len(x)-1200, size=len(x)//12000)]:
-            duration = rng.integers(120, 970)
-            noise[p:p+duration] += rng.standard_normal(duration)*np.hanning(duration)*.023
-        x += band(noise, 540, 5300)
+    # A handset is brighter and narrower than the recorded station voice.
+    # The mic opens once per sentence, not on every component of a name.
+    x = band(x, 290, 3750)
+    x = band(.36*np.tanh(level(x + .5*band(x, 900, 2400), .4)), 210, 4100)
+    if not key.startswith("stop-") and key not in ("gap", "final", "nambo", "bogor"):
+        click = read("SFX/announcer/kon-door-close-3.mp3")[:4800]
+        x = np.r_[fade(level(band(click, 180, 3450), .036)), x]
+    rng = np.random.default_rng(int(hashlib.sha1((role+key).encode()).hexdigest()[:8], 16))
+    noise = rng.standard_normal(len(x)) * .004
+    # Irregular, brief contact noise, stronger at the edges of a transmission.
+    for p in [560, len(x)-1350, *rng.integers(0, len(x)-1200, size=len(x)//12000)]:
+        duration = rng.integers(120, 970)
+        noise[p:p+duration] += rng.standard_normal(duration)*np.hanning(duration)*.023
+    x += band(noise, 540, 5300)
     if key.startswith("stop-"):
-        x = signal.resample_poly(x, 98 if role == "auto" else 97, 100)
+        x = signal.resample_poly(x, 97, 100)
     return fade(x)
 
 # The short field takes below retain the real cadence of the door calls.
@@ -194,22 +196,6 @@ def field(name, start, end, mic=False):
     return fade(.64*np.tanh(level(x, .196)), .017)
 
 def recording(role, key):
-    if role == "auto":
-        if key.startswith("next-") and key != "next-en":
-            stop = key[5:]
-            name = next(s for s in NAMES if s.lower().replace(" ", "-") == stop)
-            raw = read(raw_path("auto", READ_AS.get(name, name)+"."))
-            transit = [field("next-B09", 4.17, 5.32)] if name in TRANSIT else []
-            return np.concatenate([field("next-B10", 2.56, 4.045), *transit, render(role, "stop-"+stop, raw)])
-        takes = {
-            "gap": ("arr-B02", 3.74, 7.19),
-            "gap-en": ("arr-B08", 9.86, 12.9),
-            "next-en": ("next-B10", 6.97, 8.145),
-            "final-en": ("tpl-terminus-post-en", 0, 5.2),
-        }
-        if key in takes:
-            return field(*takes[key])
-        return None
     if key == "belongings":
         # A complete safety reminder from the same field library as the doors.
         return (field("kon-safety", 1.61, 9.76, True) if role == "pria"
@@ -254,18 +240,52 @@ def library(items, sample):
         x = recording(role, key)
         if x is None:
             x = render(role, key, read(path))
-        if role == 'auto':
-            # Extend a quiet stretch of interior air under the station name.
-            # This keeps the room from switching to digital silence mid-call.
-            ambience = band(take("arr-B08", 1.79, 2.44), 210, 2800)
-            bed = np.resize(np.r_[ambience, ambience[::-1]], len(x))
-            x = fade(x + level(bed, .0075))
         sf.write(OUT/f"{role}-{key}.mp3", x, RATE, compression_level=.48)
+
+def automatic_keys():
+    yield from TEMPLATES
+    for name in NAMES:
+        for prefix in ("next-", "stop-"):
+            yield prefix + name.lower().replace(" ", "-")
+
+def station_cuts(x, groups):
+    # 10 ms frames. BLOK 2 has one deliberate pause between the preamble
+    # and the name. BLOK 3 has just the name. Never split on a consonant.
+    frames = x[:len(x)//240*240].reshape(-1, 240)
+    active = np.flatnonzero(np.mean(frames**2, axis=1) > 10**(-44/10))
+    spans = np.split(active, np.flatnonzero(np.diff(active) > 17)+1)
+    if len(spans) != groups*len(RECORDED):
+        raise ValueError(f"Unexpected number of phrases ({len(spans)}), check master or pauses")
+    for i in range(0, len(spans), groups):
+        start = max(0, spans[i][0]-8)
+        end = spans[i+groups-1][-1]+13
+        yield x[start*240:end*240]
+
+def elevenlabs():
+    folder = Path("work/elevenlabs")
+    if set(RECORDED) != {n.lower().replace(" ", "-") for n in NAMES}:
+        raise ValueError("Station list changed, verify the recorded names")
+    main = read(folder/"BLOK 1 v1.mp3")
+    if abs(len(main)/RATE - 75.47) > .05:
+        raise ValueError("Check the BLOK 1 sentence boundaries")
+    takes = {key: main[round(a*RATE):round(b*RATE)] for key, (a,b) in TEMPLATES.items()}
+    for block, prefix, groups in ((2, "next-", 2), (3, "stop-", 1)):
+        cuts = station_cuts(read(folder/f"BLOK {block} v2.mp3"), groups)
+        for name, clip in zip(RECORDED, cuts, strict=True):
+            takes[prefix+name] = clip
+    # Keep room reflections and speaker EQ in Web Audio so they follow the
+    # listener. Here control rumble, loudness and peaks before MP3 encoding.
+    OUT.mkdir(parents=True, exist_ok=True)
+    for key, x in takes.items():
+        x = band(x, 95, 9500)
+        x = fade(.66*np.tanh(level(x, .215)), .016)
+        sf.write(OUT/f"auto-{key}.mp3", x, RATE, compression_level=.48)
 
 def audit(items):
     levels, peaks, times = [], [], []
-    for role, key, _ in items:
-        path = OUT/f"{role}-{key}.mp3"
+    paths = [OUT/f"{role}-{key}.mp3" for role, key, _ in items]
+    paths.extend(OUT/f"auto-{key}.mp3" for key in automatic_keys())
+    for path in paths:
         x = read(path)
         peak = abs(x).max()
         db = 20*np.log10(peak / abs(level(x, 1)).max())
@@ -273,20 +293,25 @@ def audit(items):
         levels.append(db)
         peaks.append(peak)
         times.append(len(x)/RATE)
-    print(f"{len(items)} clips, {len(stations())} stations, peak {max(peaks):.3f}, "
+    print(f"{len(paths)} clips, {len(NAMES)} stations, peak {max(peaks):.3f}, "
           f"active RMS {min(levels):.1f} to {max(levels):.1f} dBFS, {sum(times):.1f} seconds")
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--elevenlabs", action="store_true", help="Rebuild automatic PA from the three local MP3 masters")
     parser.add_argument("--fetch", action="store_true", help="Populate work/pa-raw via Edge TTS")
     parser.add_argument("--sample", action="store_true", help="Render only the cached lines")
     parser.add_argument("--check", action="store_true", help="Verify the committed clips offline")
     args = parser.parse_args()
     entries = list(scripts())
+    if args.elevenlabs and (args.fetch or args.sample or args.check):
+        parser.error("Use --elevenlabs on its own")
     if args.fetch:
         CACHE.mkdir(parents=True, exist_ok=True)
         asyncio.run(fetch(entries))
-    if not args.check:
+    if args.elevenlabs:
+        elevenlabs()
+    elif not args.check:
         library(entries, args.sample)
     if not args.sample:
         audit(entries)

@@ -12,7 +12,13 @@ import secondary from '../SFX/Klaxon1.wav?url';
 import openDoor from '../SFX/dooropn.wav?url';
 import closeDoor from '../SFX/doorcls.wav?url';
 import points from '../SFX/Point.wav?url';
+import points1 from '../SFX/Point1.wav?url';
+import points2 from '../SFX/Point2.wav?url';
 import flange from '../SFX/Flange0.wav?url';
+import flange1 from '../SFX/Flange1.wav?url';
+import flange2 from '../SFX/Flange2.wav?url';
+import springL from '../SFX/SpringL.wav?url';
+import springR from '../SFX/SpringR.wav?url';
 import alarm from '../SFX/relay2.wav?url';
 import idle from '../SFX/Loop.wav?url';
 import run0 from '../SFX/Run0.wav?url';
@@ -35,6 +41,10 @@ import brakeOff from '../SFX/broff.wav?url';
 import air from '../SFX/Air.wav?url';
 import airHigh from '../SFX/AirHigh.wav?url';
 import airZero from '../SFX/AirZero.wav?url';
+import airUp from '../SFX/AirUp.wav?url';
+import cpStart from '../SFX/CpStart.wav?url';
+import cpLoop from '../SFX/CpLoop.wav?url';
+import cpEnd from '../SFX/CpEnd.wav?url';
 import shoe from '../SFX/hamulec.wav?url';
 import forward from '../SFX/rev2.wav?url';
 import reverse from '../SFX/rev.wav?url';
@@ -56,7 +66,9 @@ import adWifiKrl from '../SFX/ads/ad-wifi-krl.mp3?url';
 
 export const samples={
   crossingTetot,crossingBell,crossingPulse,
-  station,envStation,envCity,ambCabin,ambPlatform,departure,horn,secondary,openDoor,closeDoor,points,flange,idle,alarm,
+  station,envStation,envCity,ambCabin,ambPlatform,departure,horn,secondary,openDoor,closeDoor,idle,alarm,
+  points,points1,points2,flange,flange1,flange2,springL,springR,
+  airUp,cpStart,cpLoop,cpEnd,
   run0,run2,run4,run6,motor0,motor1,motor2,motor4,motor5,motor6,motor7,
   controller,off,apply,release,full,brakeOff,air,airHigh,airZero,shoe,forward,reverse,
   pedalDown,pedalUp,pedalReset,passbyWhoosh,passbyBody,
@@ -87,11 +99,18 @@ export const motors=[
   {index:7,id:'motor7',trim:.49},
 ] as const;
 
+// Only the audio simulation uses these pressures (kPa) and rates (kPa/s).
+function section(key:string){
+  return trainData.split('#'+key)[1].split('#')[0].trim().split(/\r?\n/);
+}
+const [service,emergency,cutIn,cutOut]=section('PRESSURE').map(parseFloat);
+const [fill,vent]=section('MOVE').slice(4,6).map(parseFloat);
+export const airSpec={service,emergency,cutIn,cutOut,fill,vent};
+
 // The four OpenBVE motor tables describe two simultaneous samples under
-// traction (P) or braking (B), in steps of 0.2 km/h. Read no physics settings.
+// traction (P) or braking (B), in steps of 0.2 km/h.
 function motorTable(key:string){
-  const rows=trainData.split('#MOTOR_'+key)[1].split('#')[0].trim().split(/\r?\n/);
-  return rows.map(row=>{
+  return section('MOTOR_'+key).map(row=>{
     const [index,pitch,volume]=row.split(',').map(Number);
     return {index,rate:pitch/100,level:Math.pow(volume/128,.25)};
   });

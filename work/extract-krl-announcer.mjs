@@ -6,7 +6,7 @@ import path from 'node:path';
 const root = path.resolve(import.meta.dirname, '..');
 const outDir = path.join(root, 'SFX', 'announcer');
 const src = process.argv[2];
-if (!src || !fs.existsSync(src)) {
+if (src !== '--chime' && (!src || !fs.existsSync(src))) {
   console.error('Usage: node work/extract-krl-announcer.mjs <path-to-reference-audio.m4a>');
   process.exit(1);
 }
@@ -16,6 +16,24 @@ fs.mkdirSync(outDir, { recursive: true });
 
 function runFfmpeg(args) {
   execFileSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', ...args], { stdio: 'pipe' });
+}
+
+// One complete two-note cue before the English part of the Depok Baru take.
+// The first cue has wheel impacts and the old B02 take has a second attack.
+function extractStationChime() {
+  const tmp = path.join(tmpDir, 'chime-station.mp3');
+  const filter = 'atrim=start=6.16:end=8.48,asetpts=PTS-STARTPTS,' +
+    'highpass=f=380,highpass=f=380,lowpass=f=2500,' +
+    'afade=t=in:d=0.06,afade=t=out:st=2.12:d=0.20,volume=2.7dB';
+  runFfmpeg(['-i', path.join(outDir, 'arr-B20.mp3'), '-af', filter,
+    '-ar', '24000', '-ac', '1', '-b:a', '96k', tmp]);
+  writeOut(tmp, path.join(outDir, 'chime-station.mp3'));
+}
+
+if (src === '--chime') {
+  try { extractStationChime(); }
+  finally { fs.rmSync(tmpDir, { recursive: true, force: true }); }
+  process.exit(0);
 }
 
 function writeOut(tmpMp3, destPath) {
@@ -87,7 +105,6 @@ function extractClip(id, start, end, style = 'template') {
 
 // 1) Core real template building blocks (REAL KAI Commuter voice actress & REAL KRL chimes!)
 const coreTemplate = [
-  ['chime-station',        0.35,   2.50],
   ['chime-terminus',      92.80,  94.75],
   ['tpl-next-id',       1458.85, 1462.80], // [Chime] Stasiun berikutnya,
   ['tpl-next-en',       1463.75, 1466.95], // [Chime] Next station,
@@ -182,6 +199,7 @@ for (const [code, a, b] of stationNames) {
 
 console.log(`Extracting ${fullArrivals.length} full uncut station arrival announcements...`);
 for (const [code, a, b] of fullArrivals) extractClip(`arr-${code}`, a, b, 'template');
+extractStationChime();
 
 console.log(`Extracting ${fullNext.length} full uncut next-station announcements...`);
 for (const [code, a, b] of fullNext) extractClip(`next-${code}`, a, b, 'template');

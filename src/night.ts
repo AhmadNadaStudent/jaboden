@@ -18,14 +18,18 @@ function anchor(world:number) {
   return {side,x};
 }
 
+import {lampOverride} from './overrides';
+const lampId=(z:number)=>'lamp/'+currentLine()+'/'+Math.round((z-first)/18);
 export function waysideLamp(m:Model,z:number,world:number){
   if([gambir,...stops].some(s=>world>s.z-172&&world<s.z+68))return;
   const {x,side}=anchor(world),tip=x-side*.63;
   if(occupiedByOther(currentLine(),world,x,.7,.5,-1,4.8))return;
+  m.mark('Lampu',lampId(world));
   m.cylinder(housing,[x,1.74,z],.094,5.5,undefined,0);
   m.beam(housing,[x,4.45,z],[tip,4.72,z],.067,.076,0);
   m.box(housing,[tip,4.714,z],[.83,.109,.33],0);
   m.box(diffuser,[tip,4.649,z],[.721,.091,.297],0);
+  m.mark();
 }
 
 // One pool serves every station and every stretch of open line. Fade out
@@ -59,8 +63,10 @@ export function nightLighting(scene:T.Scene,compact:boolean){
       const {side,x}=anchor(z);
       const dx=stop?(dir>0?trainX:parallelX(z))+platformSide(stop,dir)*dir*3.14:x-side*.63;
       light.position.set(dx-trainX,stop?3.37:4.48,0).applyMatrix4(pose(z));
+      const moved=!stop&&lampOverride(lampId(z));
+      if(moved)light.position.fromArray(moved.pos);
       light.color.setHex(stop?0xe2f0ff:0xffc179);
-      light.intensity=(stop?59:48)*amount*(1-T.MathUtils.smoothstep(Math.abs(z-focus),9*count-18,9*count));
+      light.intensity=moved&&moved.hidden?0:(stop?59:48)*amount*(1-T.MathUtils.smoothstep(Math.abs(z-focus),9*count-18,9*count));
     });
   };
 }

@@ -100,18 +100,25 @@ export function canalReach(m:Model,z:number,left:number,right:number,crossing:bo
   const {edge,width,far,street}=canalBanks(z,left,right);
   const terminal=u>218&&u<996;
   const atTanahAbang=Math.abs(z-loopStops[16].z+52.5)<215;
+  m.mark('Sungai','river/'+z);
   m.box(water,[edge+width/2,-2.38,z],[width+1,.14,9.06],2);
+  m.mark();
   if(!groundBlocked('cikarang',z,(edge+left-2)/2,(edge-left+4)/2,4.55,-1.27,false))
     m.box(banks,[(edge+left-2)/2,-1.97,z],[edge-left+4,1.38,9.04],2);
   if(!groundBlocked('cikarang',z,street,8.0,4.55,-1.3,false)){
     m.box(banks,[street,-1.92,z],[16,1.12,9.04],2);
+    m.mark('Jalan','road/a/'+z);
     m.box(asphalt,[street,-1.22,z],[8,.14,9.04],2);
     m.box(lime,[street,-1.135,z],[.116,.015,3.32],2);
+    m.mark();
   }
   if(!groundBlocked('cikarang',z,far+6,6.0,4.55,-1.18,false)){
+    m.mark('Jalan','road/b/'+z);
     m.box(asphalt,[far+6,-1.47,z],[12,.52,9.04],2);
     m.box(lime,[far+6,-1.185,z],[.13,.04,4.14],2);
+    m.mark();
   }
+  m.mark('Sungai','river/'+z,1);
   for(const x of [edge,far]){
     for(const d of [-3,0,3]){
       if(occupiedByOther('cikarang',z+d,x,1.5,1.6,-2.3,1.2))continue;
@@ -121,6 +128,7 @@ export function canalReach(m:Model,z:number,left:number,right:number,crossing:bo
       for(const y of [.45,-.14])m.box(steel,[x,y,z+d],[.08,.063,3.01],2);
     }
   }
+  m.mark();
   if(!worldMode){
     for(let k=0;k<5;k++){
       const gx=far+11+k*20;

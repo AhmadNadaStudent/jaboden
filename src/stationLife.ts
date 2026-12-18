@@ -146,10 +146,12 @@ export function stationLife(m:Model,stop:Stop,accent:T.Material,lo:number,hi:num
       }
       if(poster&&!compact&&allIslands&&code!=='C14'&&Math.abs(x-trainX)>9){
         const p=z-131.92;
+        m.mark('Papan',`board/${x0}/${p}`);
         for(const d of [-.64,.64])m.box(frame,[x0+d,.886,p],[.076,1.77,.082],2);
         m.box(frame,[x0,1.64,p],[1.99,.736,.162],2);
         m.box(white,[x0,2.056,p],[2.23,.079,.443],2);
         for(const f of [-1,1])m.sign(poster,[x0,1.64,p+f*.087],[1.91,.601],f<0?pi:0,true);
+        m.mark();
       }
     }else if(poster){
       const wall=x-s*2.155;
@@ -160,6 +162,7 @@ export function stationLife(m:Model,stop:Stop,accent:T.Material,lo:number,hi:num
       }
       if(!terminal&&!sudirman){
         const at=z+(hi<55?30:55.73);
+        m.mark('Bangku',`seat/${wall}/${at}`);
         // Seating faces the tracks. The thin backs are recessed at the fence.
         for(const d of [-1.16,1.16]){
           m.box(frame,[wall+s*.2,.243,at+d],[.454,.463,.079],2);
@@ -169,6 +172,7 @@ export function stationLife(m:Model,stop:Stop,accent:T.Material,lo:number,hi:num
           m.box(teak,[wall+s*(.04+.122*i),.478,at],[.107,.063,2.87],2);
           m.box(teak,[wall,.601+i*.106,at],[.052,.089,2.87],2);
         }
+        m.mark();
         if(style==='park'||style==='coast'||style==='town')garden(m,wall+s*.18,at-4,accent);
       }
     }

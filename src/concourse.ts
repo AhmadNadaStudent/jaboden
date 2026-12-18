@@ -298,6 +298,7 @@ function recycle(m:Model,x:number,z:number){
   }
 }
 function seats(m:Model,x:number,z:number,s:number,red:boolean){
+  m.mark('Bangku',`seat/${x}/${z}/${s}`);
   const seat=red?vermilion:seatWarm;
   m.box(frame,[x,.36,z],[.09,.08,2.24],2);
   shade(m,x,z,1.18,3.34);
@@ -318,6 +319,7 @@ function seats(m:Model,x:number,z:number,s:number,red:boolean){
     m.box(inox,[x+s*.02,.66,z+dz],[.41,.038,.036],2);
     for(const k of [-.17,.17])m.box(frame,[x+k,.54,z+dz],[.034,.22,.036],2);
   }
+  m.mark();
 }
 const clockFace=new T.MeshBasicMaterial({map:clock,transparent:true,alphaTest:.48});
 function fixture(m:Model,x:number,z:number,s:number,y:number,round:boolean,idx:number){

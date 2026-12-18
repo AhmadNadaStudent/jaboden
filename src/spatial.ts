@@ -1,3 +1,4 @@
+import {jpl14} from './crossings';
 import {graphics} from './graphics';
 import * as T from 'three';
 import {linePoint,physicalLoopEnd} from './geometry';
@@ -47,6 +48,14 @@ export function loopGrade(z:number){
   return -13.65-3*T.MathUtils.smoothstep(z,34200,35570);
 }
 
+// Street level rises out of the lower Matraman cutting to meet JPL 14.
+// Keep the transition south of the viaduct crossing, including the 50 m
+// sampling footprint of the free-camera terrain.
+const bukitRoad=linePoint(false,jpl14);
+export function bukitGrade(z:number){
+  return T.MathUtils.lerp(-16.65,bukitRoad.y-2.12,T.MathUtils.smoothstep(z,702,bukitRoad.z-24));
+}
+
 // A continuous lower envelope of nearby railway ground heights.
 // Elevated viaducts subtract their deck height; at-grade lines sit ~2.65 m above ground.
 export function terrainHeight(x:number,z:number){
@@ -79,7 +88,11 @@ export function terrainHeight(x:number,z:number){
   // ground through the lower track beside the Bogor and airport viaducts.
   const h=-8*Math.log(sum/weight);
   const a=1-T.MathUtils.smoothstep(Math.max(Math.abs(x),Math.abs(z-180)-350),530,940);
-  return T.MathUtils.lerp(h,-16.65,a);
+  const street=T.MathUtils.lerp(h,-16.65,a);
+  if(z<=702||z>=1420)return street;
+  const edge=T.MathUtils.smoothstep(Math.abs(x-bukitRoad.x),88,152);
+  const fade=T.MathUtils.smoothstep(z,1010,1420);
+  return T.MathUtils.lerp(street,bukitGrade(z),(1-edge)*(1-fade));
 }
 export function visibleBlocks(p:T.Vector3,visit:(item:Block,tier:number,distance:number)=>void){
   const r=radii[3]+120;
