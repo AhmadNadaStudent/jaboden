@@ -3,6 +3,7 @@ import {stops, marker, gambir,itinerary,passes,type LineChoice} from './line';
 import data from './timetable.json';
 import namboData from './timetable-nambo.json';
 import {branchStart} from './layout';
+import {mode,roads,trunk,type Road} from './dispatch';
 import workings from './traffic-cikarang.json';
 import priukData from './timetable-priuk.json';
 import loopData from './timetable-cikarang.json';
@@ -126,7 +127,32 @@ export function stationCalls(name:string){
   }
   return calls.get(name);
 }
+// Allocate once per timetable call so rear bogies retain their path on departure.
+const reservations=new Map<Trip,Map<Road,boolean>>();
+function reserve(){
+  const calls=new Map<Road,{trip:Trip;start:number;end:number}[]>();
+  for(const [line,trips] of tables)for(const trip of trips){
+    if(typeof line==='boolean'&&line!==(trip.end==='Nambo'||Number(trip.id)>=1500&&Number(trip.id)<1600))continue;
+    const list=itinerary(line);
+    trip.times.forEach((min,i)=>{
+      const s=list[trip.start+trip.dir*i];if(!s||passes(s,trip.dir))return;
+      const r=roads.find(v=>v.dir===trip.dir&&v.line===trunk(line,s.z)&&v.z===s.z);if(!r)return;
+      if(!calls.has(r))calls.set(r,[]);
+      calls.get(r)!.push({trip,start:min*60-(trip.dwell[i]??.5)*60-55,end:min*60+55});
+    });
+  }
+  for(const [r,items] of calls){
+    let main=-Infinity,branch=-Infinity;
+    for(const {trip,start,end} of items.sort((a,b)=>a.start-b.start)){
+      const divert=start<main&&start>=branch;
+      if(divert)branch=end;else main=Math.max(main,end);
+      if(!reservations.has(trip))reservations.set(trip,new Map());
+      reservations.get(trip)!.set(r,divert);
+    }
+  }
+}
 export function scheduledCommuters(seconds:number,except?:string){
+  if(!reservations.size)reserve();
   const seen=new Set<string>(),services=[];
   for(const [line,trips] of tables){
     const stations=itinerary(line);
@@ -139,7 +165,12 @@ export function scheduledCommuters(seconds:number,except?:string){
       if(front===undefined)continue;
       seen.add(trip.id);
       const next=servicePosition(trip,seconds+.5,line,stations)??front;
-      services.push({line,id:'KA '+trip.id,end:trip.end,dir:trip.dir,front,speed:Math.abs(next-front)*2,stock:undefined});
+      let road:Road|undefined;
+      for(const [r,divert] of reservations.get(trip)??[]){
+        if(front<r.a+(trip.dir<0?-210:0)||front>r.b+(trip.dir>0?210:0))continue;
+        if(mode(r)==='branch'||mode(r)==='auto'&&divert)road=r;
+      }
+      services.push({line,id:'KA '+trip.id,end:trip.end,dir:trip.dir,front,speed:Math.abs(next-front)*2,stock:undefined,road});
     }
   }
   return services;

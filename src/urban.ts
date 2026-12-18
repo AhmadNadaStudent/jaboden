@@ -160,8 +160,8 @@ export function neighborhood(m:Model,env:Environment) {
       if(y<-10.2)continue;
       for(const dz of [-1.8,0,1.8]){
         m.box(rail,[px-.053,y,z+dz],[.125,1.613,1.427],2);
-        if(j<2)m.sign(panes[(i+j+(dz<0?1:2))%4],[px-.122,y,z+dz],[1.274,1.466],-pi/2);
-        m.box(trim,[px-.15,y,z+dz],[.069,1.491,.057],2);
+        if(j<2)m.sign(panes[(i+j+(dz<0?1:2))%4],[px-.157,y,z+dz],[1.274,1.466],-pi/2);
+        m.box(trim,[px-.19,y,z+dz],[.069,1.491,.057],2);
         m.box(trim,[px-.118,y-.85,z+dz],[.34,.112,1.491],2);
       }
       m.box(trim,[px-.325,y+.907,z],[.879,.115,5.97],2,[0,0,.154]);

@@ -33,6 +33,13 @@ try {
       return buffer;
     };
     const proto=AudioBufferSourceNode.prototype,start=proto.start,stop=proto.stop;
+    // Identify the SFX and environment buses by the two saved slider levels.
+    const connect=AudioNode.prototype.connect,buses=[];
+    AudioNode.prototype.connect=function(target,...args){
+      if(this instanceof GainNode&&target instanceof GainNode&&[.83,.71].some(v=>Math.abs(this.gain.value-v)<.001))
+        buses.push({gain:this.gain,expected:this.gain.value});
+      return connect.call(this,target,...args);
+    };
     let clock;
     proto.start=function(...args){
       const id=ids.get(this.buffer);
@@ -50,10 +57,15 @@ try {
     };
     const sound=trainAudio(document.querySelector('button')),run=new Driving(7,10,61200);
     sound.setConductor('pria');
+    sound.setVolume('sfx',.83);
+    sound.setVolume('env',.71);
     run.distance+=90;run.speed=13;run.elapsed=9;
     sound.setActive(true,run);
     await until(()=>started.length>0);
+    sound.mix(run);
     await sleep(300);
+    if(buses.length!==2||buses.some(b=>Math.abs(b.gain.value-b.expected)>.001))
+      throw Error('PA changed SFX/environment levels during the station chime');
     sound.setActive(false,run);
     await until(()=>clock.state==='suspended');
     const paused=clock.currentTime;

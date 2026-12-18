@@ -3,6 +3,7 @@ import type {LineChoice} from './line';
 import type {Vec3, TransformOverride, CustomObject} from './overrides';
 
 export interface Assembly extends TransformOverride {
+  parent?:string;
   id:string;
   members:string[];
   prefab?:string;
@@ -12,6 +13,7 @@ export const generators={rail:'Rel',fence:'Pagar',road:'Jalan',river:'Sungai',wi
 export type Generator=keyof typeof generators;
 export type Binding={line:LineChoice;start:number;end:number;key:string;original:Vec3[]};
 export type Curve={
+  turnout?:[{id:string;index:number},{id:string;index:number}];
   id:string; label:string; type:Generator; points:Vec3[]; handles:(Vec3|null)[];
   bezier:boolean; hidden?:boolean; source?:string[]; bind?:Binding;
   radius:number;bank:number;reverse:boolean;doubleLamp:boolean;
@@ -101,7 +103,7 @@ export function readCurves(input:unknown):Curve[]{
   for(const c of input){
     if(!c||typeof c.id!=='string'||!Object.hasOwn(generators,c.type)||!Array.isArray(c.points)||c.points.length<2||c.points.length>512||!c.points.every(validPoint))continue;
     if(c.bind&&(!Array.isArray(c.bind.original)||!c.bind.original.every(validPoint)||c.bind.original.length!==c.points.length||
-      !Number.isFinite(c.bind.start)||!Number.isFinite(c.bind.end)||c.bind.end<=c.bind.start||c.bind.end-c.bind.start>110||
+      typeof c.bind.key!=='string'||!Number.isFinite(c.bind.start)||!Number.isFinite(c.bind.end)||c.bind.end<=c.bind.start||c.bind.end-c.bind.start>(c.bind.key.startsWith('lane:')?1000:110)||
       ![true,false,'cikarang','priuk','rangkas','tangerang'].includes(c.bind.line)))continue;
     const curve=newCurve(c.type,c.points);
     for(const k of Object.keys(curve) as (keyof Curve)[]){
@@ -109,6 +111,11 @@ export function readCurves(input:unknown):Curve[]{
     }
     curve.handles=Array.isArray(c.handles)?c.handles.map((p:unknown)=>validPoint(p)?p:null):[];
     if(c.bind)curve.bind=c.bind;
+    if(c.turnout){
+      if(c.type!=='rail'||c.bind||!Array.isArray(c.turnout)||c.turnout.length!==2||
+        !c.turnout.every((v:{id:string;index:number})=>v&&typeof v.id==='string'&&Number.isInteger(v.index)&&v.index>=0))continue;
+      curve.turnout=c.turnout;
+    }
     if(c.hidden)curve.hidden=true;
     if(Array.isArray(c.source))curve.source=c.source.filter((k:unknown)=>typeof k==='string');
     curves.push(structuredClone(curve));

@@ -1,10 +1,11 @@
 import {trainLength} from './line';
+import {trafficAudio} from './trafficAudio';
 import {passengerDemand} from './demand';
 import {curvature} from './geometry';
 import {crossings,closure,warningRadius,warningGain} from './crossings';
-import {bogies,switchSites,ease,inFork} from './layout';
-import {adList,ads,braking,motors,samples,traction,type AdId,type Clip} from './sfx';
-import {BrakeAir,prepareTrainClip} from './trainSounds';
+import {axleOffsets,bogies,cabAxleOffset,switchSites,ease} from './layout';
+import {adList,ads,airSpec,braking,motors,samples,traction,type AdId,type Clip} from './sfx';
+import {BrakeAir,crawlRate,prepareHornLoop,prepareTrainClip,ringingBogies,rollingContacts,runningMix,strikeCount,strikeSlot} from './trainSounds';
 import {getClipOverride,resolveClipUrl,sfxIsMuted,sfxPitchScale,sfxVolumeScale} from './sfxOverrides';
 import {announcerLabels,approachDistance,createAnnouncer,type AnnouncerMode,type Conductor} from './announcer';
 import type {Driving} from './driving';
@@ -22,7 +23,6 @@ export const defaultMix: AudioMix={master:1,sfx:1,env:1,announcer:1,ads:1};
 
 type Layer={url:string;node:AudioBufferSourceNode;gain:AudioParam;panner?:StereoPannerNode;volume:number;rate:number};
 type CachedClip={url:string;buffer:Promise<AudioBuffer>;seconds?:number};
-type OpposingState={front:number;clock:number;speed:number;ahead:number};
 type BodyMotion={bankRoll:number;swayRoll:number;joltRoll:number};
 
 function clamp01(v:number){return Math.max(0,Math.min(1,Number.isFinite(v)?v:0))}
@@ -44,12 +44,15 @@ function loadStoredMix():AudioMix{
   }
 }
 
-// Duration in seconds and level trims for the five original spots. The two
-// long recordings are about 6 dB quieter than the short data spot.
+// Reserve time before decoding. Match levels at the carriage speaker input.
 const spotInfo:Record<AdId,{seconds:number;gain:number}>={
   dialog:{seconds:70.8,gain:1.20},dataSpot:{seconds:12,gain:.64},
   krlAccess:{seconds:31.25,gain:1.18},wifiKrl:{seconds:17.14,gain:.75},
   sarungAtlas:{seconds:14.85,gain:.92},
+  lps:{seconds:25.73,gain:.54},grabBike:{seconds:14.98,gain:.54},
+  qris:{seconds:10.84,gain:.55},goFood:{seconds:15.04,gain:.52},
+  shopee11:{seconds:30.06,gain:.54},film:{seconds:35.75,gain:.57},
+  bca:{seconds:14.94,gain:.55},shopee12:{seconds:15.02,gain:.51},
 };
 
 function spotRoom(run:Driving){
@@ -117,9 +120,31 @@ function carriageSpeakers(ac:AudioContext,master:GainNode){
     cone.frequency.setTargetAtTime(cutoff,now,.09);
     room.gain.setTargetAtTime(run.outside?.24+.32*open:1-.3*open,now,.11);
     direct.pan.setTargetAtTime(pan,now,.09);
-    return volume;
   }
   return {input,position};
+}
+
+// Feed the delay lines while the horn is held, then open their return on
+// release. Even a long blast reflects its final note without replaying the attack.
+function hornEcho(ac:AudioContext,source:GainNode,bus:GainNode,tone:number){
+  const air=ac.createBiquadFilter(),wet=ac.createGain();
+  air.type='lowpass';
+  air.frequency.value=2850;
+  air.Q.value=-3;
+  source.connect(air);
+  wet.gain.value=0;
+  wet.connect(bus);
+  for(const [seconds,pan,level] of [
+    [.115,-.48,.225],[.20,.61,.205],[.305,-.72,.17],[.43,.44,.132],[.56,-.18,.08],
+  ]){
+    const delay=ac.createDelay(.6),side=ac.createStereoPanner(),bounce=ac.createGain();
+    // Keep the sustained partials from cancelling one another on release.
+    delay.delayTime.value=Math.round(seconds*tone)/tone;
+    side.pan.value=pan;
+    bounce.gain.value=level;
+    air.connect(delay).connect(side).connect(bounce).connect(wet);
+  }
+  return wet;
 }
 
 export function trainAudio(
@@ -140,34 +165,41 @@ export function trainAudio(
   const adClips=new Map<AdId,CachedClip>();
   const layers=new Map<Clip,Layer>();
   const voices=new Map<Clip,AudioBufferSourceNode>();
+  const wheelVoices=new Set<AudioBufferSourceNode>();
+  const rings=new Map<number,Set<number>>();
   let adVoice:AudioBufferSourceNode|undefined;
   let adSeq=0,adLeg='',nextAd=0;
   const rotation=adRotation();
   const mixVol:AudioMix=loadStoredMix();
   let enabled=true,active=false,generation=0,warning=false;
-  let hornRequest=0;
+  const hornLoops=new WeakMap<AudioBuffer,ReturnType<typeof prepareHornLoop>>();
+  const hornSources=new Map<AudioBufferSourceNode,GainNode>();
+  let hornPress:{released:boolean;fade?:()=>void}|undefined;
   let trip:Driving|undefined,doors:Driving['doorPhase']='closed';
   let previous=0,notch=0,gear=1,moving=false;
   let air=new BrakeAir(),lastElapsed=0,pumpLoopAt=Infinity;
-  let springRoll=0,nextSpring=0,nextPoint=0;
-  const opposingState=new Map<string,OpposingState>();
-  const lastWhoosh=new Map<string,number>();
+  let springRoll=0,nextSpring=0;
+  let passing:ReturnType<typeof trafficAudio>|undefined;
+  function spatialTraffic(...args:Parameters<ReturnType<typeof trafficAudio>['update']>){
+    if(!context||!enabled||!active)return;
+    passing??=trafficAudio(context,sfxBus,load);
+    passing.update(...args);
+  }
 
   function busFor(id:Clip){
     if(envClips.has(id))return id==='ambCabin'?envBus:exterior;
     if(id==='alarm'||id==='passbyBody'||id==='passbyWhoosh')return sfxBus;
     if(id.startsWith('run')||id.startsWith('flange')||id.startsWith('motor')||
-       id.startsWith('points')||id==='shoe')return underfloor;
+       id.startsWith('point')||id==='shoe'||id==='brakeStop')return underfloor;
     return trainBus;
   }
 
-  let ducked=false;
   function applyBusGains(){
     if(!context||!master)return;
     const now=context.currentTime;
     master.gain.setTargetAtTime(enabled?mixVol.master:0,now,.03);
-    sfxBus.gain.setTargetAtTime(mixVol.sfx*(ducked ? .64:1),now,ducked ? .06:.38);
-    envBus.gain.setTargetAtTime(mixVol.env*(ducked ? .56:1),now,ducked ? .075:.42);
+    sfxBus.gain.setTargetAtTime(mixVol.sfx,now,.03);
+    envBus.gain.setTargetAtTime(mixVol.env,now,.03);
     paBus.gain.setTargetAtTime(mixVol.announcer,now,.03);
     adBus.gain.setTargetAtTime(mixVol.ads,now,.03);
   }
@@ -185,7 +217,8 @@ export function trainAudio(
     const buffer=fetch(url).then(async response=>{
       if(!response.ok)throw Error(String(response.status));
       const decoded=await ac.decodeAudioData(await response.arrayBuffer());
-      return custom?decoded:prepareTrainClip(ac,id,decoded);
+      if(id==='horn'||id==='secondary')hornLoops.set(decoded,prepareHornLoop(id,decoded));
+      return prepareTrainClip(ac,id,decoded,Boolean(custom));
     });
     buffer.catch(error=>{
       console.warn('Rekaman gagal dimuat',id,error);
@@ -317,7 +350,7 @@ export function trainAudio(
     }
     if(Math.abs(item.volume-volume)>.0005||(!volume&&item.volume)){
       item.volume=volume;
-      item.gain.setTargetAtTime(volume,ac.currentTime,.065);
+      item.gain.setTargetAtTime(volume,ac.currentTime,id==='motor3'?.115:.065);
     }
     if(Math.abs(item.rate-rate)>.001){
       item.rate=rate;
@@ -325,20 +358,20 @@ export function trainAudio(
     }
   }
 
-  async function play(id:Clip,volume:number,rate=1,pan?:number){
+  async function play(id:Clip,volume:number,rate=1,pan?:number,wheel?:{when:number;slot?:number}){
     const ac=context,stamp=generation;
     if(!ac||!enabled||!active||sfxIsMuted(id))return;
-    const horn=id==='horn'||id==='secondary';
-    const request=horn?++hornRequest:0;
     const buffer=await load(id).catch(()=>undefined);
-    if(!buffer||generation!==stamp||(horn&&request!==hornRequest))return;
+    if(!buffer||generation!==stamp)return;
+    if(wheel&&(!active||!enabled||ac.currentTime-wheel.when>.1))return;
     if(id==='alarm'&&!warning)return;
     if(id==='cpStart'&&!air.running)return;
     const source=ac.createBufferSource(),gain=ac.createGain();
     source.buffer=buffer;
     source.playbackRate.value=rate*sfxPitchScale(id);
     gain.gain.value=volume*sfxVolumeScale(id);
-    const dest=busFor(id);
+    // Platform impacts are attenuated by distance to the switch itself, not the nose.
+    const dest=wheel&&id!=='runKnock'&&trip?.camera===3?sfxBus:busFor(id);
     let panner:StereoPannerNode|undefined;
     if(pan!==undefined&&typeof ac.createStereoPanner==='function'){
       panner=ac.createStereoPanner();
@@ -347,15 +380,24 @@ export function trainAudio(
     }else{
       source.connect(gain).connect(dest);
     }
-    voices.get(id)?.stop();
-    voices.set(id,source);
+    if(wheel)wheelVoices.add(source);
+    else{
+      voices.get(id)?.stop();
+      voices.set(id,source);
+    }
     source.onended=()=>{
-      if(voices.get(id)===source)voices.delete(id);
+      if(wheel)wheelVoices.delete(source);
+      else if(voices.get(id)===source)voices.delete(id);
       source.disconnect();
       gain.disconnect();
       panner?.disconnect();
     };
-    if(id==='alarm'){
+    if(wheel?.slot!==undefined){
+      const length=buffer.duration/strikeCount;
+      source.start(wheel.when,wheel.slot*length,length);
+    }else if(wheel){
+      source.start(wheel.when);
+    }else if(id==='alarm'){
       // Start on the buzzer in relay2.wav. Retain a short rest between pulses.
       source.loop=true;
       const full=buffer.duration>=2.18;
@@ -373,9 +415,11 @@ export function trainAudio(
       master=context.createGain();
       master.gain.value=enabled?mixVol.master:0;
       const limiter=context.createDynamicsCompressor();
-      limiter.threshold.value=-6;
+      // Catch only near-clipping peaks. A PA cue shouldn't ride the train mix.
+      limiter.threshold.value=-1;
       limiter.ratio.value=12;
-      limiter.knee.value=4;
+      limiter.knee.value=0;
+      limiter.release.value=.08;
       master.connect(limiter).connect(context.destination);
 
       sfxBus=context.createGain();
@@ -403,7 +447,12 @@ export function trainAudio(
 
       adBus=context.createGain();
       adBus.gain.value=mixVol.ads;
-      adBus.connect(speakers.input);
+      // Tame bright music and sibilants before the shared ceiling speaker.
+      const adTone=context.createBiquadFilter();
+      adTone.type='highshelf';
+      adTone.frequency.value=3250;
+      adTone.gain.value=-3;
+      adBus.connect(adTone).connect(speakers.input);
 
       announcer.attach(context,paBus);
     }
@@ -478,25 +527,61 @@ export function trainAudio(
     layer('flange2',contact*Math.sqrt(tight)*.085);
     layer('flange',contact*ease(curve,.0013,.005)*.26);
 
-    // Surveyed switch sites have positions only. Treat closely spaced toes
-    // and the Citayam fork as groups. Each recording already spans several axles.
+    // Brake pressure drives the shoes independently of track curvature.
+    const pressure=Math.min(1.18,air.cylinder/airSpec.service);
+    const rub=pressure**.82*ease(speed,0,.85)*(run.outside?1:.68);
+    const low=1-ease(speed,1.3,5.2);
+    layer('shoe',rub*(.29-.09*low),.94+.09*ease(speed,1,21));
+    layer('brakeStop',rub*low*.14,.96+.055*pressure);
+
+    // Test the segment swept this frame. Never queue the rest of a train:
+    // braking, stopping or reversing changes which axle will actually cross next.
     let crossed=false;
-    const continuous=Math.abs(run.position-previous)<12;
-    if(speed>0&&continuous){
-      const offset=run.direction*bogies[run.gear<0?1:0];
-      const sites=switchSites();
+    const delta=run.position-previous,continuous=Math.abs(delta)<12;
+    if(!continuous)rings.clear();
+    if(speed>0&&delta&&continuous){
+      const cab=cabAxleOffset(run.direction,run.gear);
+      const sites=switchSites(),now=context!.currentTime;
+      const frame=Math.min(.25,Math.abs(delta)/speed);
+      const kmh=speed*3.6;
+      const knock=ease(kmh,0,5)*(1-runningMix(kmh))*(run.outside?.27:.22);
+      if(knock>0){
+        rollingContacts(previous-cab,run.position-cab,run.direction*(run.gear<0?-1:1),(fraction,slot,strength)=>{
+          void play('runKnock',knock*strength,1,undefined,{when:now+fraction*frame,slot});
+        });
+      }
       for(let i=0;i<sites.length;i++){
         const point=sites[i];
-        const at=point+offset;
-        if(!((previous<at&&run.position>=at)||(previous>at&&run.position<=at)))continue;
-        crossed=true;
-        if(run.elapsed<nextPoint)break;
-        const group=inFork(point)||point-(sites[i-1]??-Infinity)<45||(sites[i+1]??Infinity)-point<45;
-        const id=speed<9?'points2':group||speed>=18?'points1':'points';
-        const level=(run.outside ? .88:.69)*(.4+.6*ease(speed,0,12));
-        void play(id,level*(id==='points2' ? .68:1),.93+.14*ease(speed,2,22));
-        nextPoint=run.elapsed+1.25;
-        break;
+        const behind=(run.position-point)*run.direction;
+        if(behind< -Math.abs(delta)||behind>trainLength+Math.abs(delta))continue;
+        const id=speed<9?'points2':speed>=18?'points1':'points';
+        const distance=Math.abs(run.viewZ-point);
+        const level=(run.outside ? .86:.69)*(.44+.56*ease(speed,0,12))/Math.sqrt(1+distance/22);
+        const pan=run.camera===3?Math.sign(run.doorSide)*.35:
+          Math.sin(yaw)*Math.min(.74,distance/36)*(run.rear?-1:1);
+        for(let axle=0;axle<axleOffsets.length;axle++){
+          const offset=run.direction*axleOffsets[axle];
+          const fraction=(point+offset-previous)/delta;
+          if(fraction<=0||fraction>1)continue;
+          if(offset===cab)crossed=true;
+          // Preserve sub-frame spacing when both axles pass in a single update.
+          const slot=strikeSlot(point,axle),when=now+fraction*frame;
+          // The three banks and physical axle spacing already convey speed.
+          const rate=.98+.035*ease(speed,2,24)+((axle*7)%5-2)*.006;
+          void play(id,level*(slot%2?.89:1),rate,pan,{when,slot});
+          let picked=rings.get(point);
+          if(!picked){
+            picked=ringingBogies(axleOffsets.length/2);
+            rings.set(point,picked);
+          }
+          if(picked.has(Math.floor(axle/2))){
+            void play('pointRing',level*(axle%2?.42:.51),.96+.014*slot,pan,{when:when+.008});
+          }
+        }
+      }
+      for(const point of rings.keys()){
+        const behind=(run.position-point)*run.direction;
+        if(behind<axleOffsets[0]||behind>axleOffsets.at(-1)!)rings.delete(point);
       }
     }
     if(body){
@@ -517,10 +602,12 @@ export function trainAudio(
     previous=run.position;
   }
 
-  let platformGain=1;
-  function platform(name:string,clock:number){
-    platformGain=.12+.95*passengerDemand(name,clock);
+  let platformGain=1,platformNear=1;
+  function platform(name:string,clock:number,distance=0){
+    platformNear=Math.max(0,1-distance/165);
+    platformGain=(.12+.95*passengerDemand(name,clock))*platformNear;
     if(context&&enabled&&active&&!trip){
+      layer('station',.34*platformNear,1,-.21*.36);
       layer('envStation',.58*platformGain,1,-.21*.72);
       layer('ambPlatform',.18*platformGain,1,-.21);
     }
@@ -547,7 +634,7 @@ export function trainAudio(
     // 1) KAI Westminster chime near stations / Manggarai platform
     const chimeLevel=run
       ?(run.outside ? .19+.04*opening:.07+.06*opening)*Math.max(0,1-stationDistance/145)
-      :.34;
+      :.34*platformNear;
     layer('station',chimeLevel,1,platformPan*.36);
     // 2) Living commuter platform concourse murmur & station bustle
     const platformCrowd=run
@@ -563,16 +650,15 @@ export function trainAudio(
       :.46;
     layer('envCity',cityAir*(1+.26*Math.sin((run?.viewZ??0)/97)),1,platformPan*.35);
     layer('ambPlatform',gain*stationNear*(run?(run.outside?.13:.05)+.075*opening:.18),1,platformPan);
-    layer('ambCabin',run?trainGain*ease(run.speed,1,9)*(run.outside ? .045+.06*opening:.19):0,run?.speed?Math.min(1.08,.87+run.speed*.01):1,-platformPan*.28);
+    layer('ambCabin',run?trainGain*ease(run.speed,4.5,9)*(run.outside ? .045+.06*opening:.19):0,run?.speed?Math.min(1.08,.87+run.speed*.01):1,-platformPan*.28);
 
     announcer.update(run);
     if(!run){
       stopAd();
-      layer('passbyBody',0,1,0);
       return;
     }
 
-    const speakerGain=speakers.position(run,yaw);
+    speakers.position(run,yaw);
     adBus.gain.setTargetAtTime(mixVol.ads*(run.pedalCountdown ? .16:1),context.currentTime,.08);
 
     // Reserve the approach window before starting a spot. Always allow
@@ -592,16 +678,11 @@ export function trainAudio(
       }else if(mixVol.ads>.005)void playAd(undefined,true);
     }
 
-    const speaking=speakerGain>.2&&((announcer.isPlaying()&&mixVol.announcer>.005)||Boolean(adVoice&&mixVol.ads>.005));
-    if(speaking!==ducked){
-      ducked=speaking;
-      applyBusGains();
-    }
     controls(run);
     pneumatics(run);
     if(doors!==run.doorPhase){
       doors=run.doorPhase;
-      const doorLevel=speaking ? .135:.31;
+      const doorLevel=.31;
       if(doors==='opening')void play('openDoor',doorLevel,1,platformPan);
       if(doors==='closing')void play('closeDoor',doorLevel,1,platformPan);
     }
@@ -617,22 +698,36 @@ export function trainAudio(
     const speed=run.speed,kmh=speed*3.6;
     const motion=ease(kmh,0,6);
     layer('idle',run.outside ? .22:.92);
+    const rolling=runningMix(kmh);
+    layer('runCrawl',ease(kmh,0,4)*(.5+.5*ease(kmh,2,20))*Math.sqrt(1-rolling)*
+      (run.outside?.29:.22),crawlRate(kmh));
     for(let i=0;i<running.length;i++){
       const rise=i===0?1:ease(kmh,bands[i-1],bands[i]);
       const fall=i===running.length-1?0:ease(kmh,bands[i],bands[i+1]);
-      const level=motion*Math.sqrt(rise*(1-fall))*(run.outside ? .35:.235);
+      const level=Math.sqrt(rolling*rise*(1-fall))*(run.outside ? .35:.235);
       layer(running[i],level,Math.min(1.16,.58+.42*kmh/bands[i]));
     }
+
+    // A powered motor is audible before the first axle moves. Load controls
+    // the weight of the sound, wheel speed controls its rising pitch.
+    const pull=notch>0&&!run.emergency?Math.sqrt(notch/5):0;
+    const starting=pull*(1-.24*ease(kmh,0,12))*(1-ease(kmh,12,26));
+    layer('motor3',starting*(run.outside?.43:.55),.64+.56*Math.min(1,kmh/21));
 
     const tables=notch<0?braking:traction;
     const row=Math.round(kmh*5),a=tables[0][row],b=tables[1][row];
     const effort=notch===0?0:Math.min(1,.54+Math.abs(notch)*.095);
-    const motorLevel=motion*effort*(run.outside ? .75:1);
+    // Both low-speed motor tables sustain the same prominent tone. Let
+    // regenerative braking fall away as the friction brakes take over.
+    const lowMotor=notch<0?.28*ease(kmh,4,25):.07+.25*ease(kmh,4,25);
+    // Let the first pitch steps of the power table sound under the low hum.
+    // They finish by 3.4 km/h, before the usual motion fade reaches full level.
+    const pickup=.16*pull*(1-ease(kmh,1,4));
+    const motorLevel=(pickup+motion*effort*(lowMotor+(1-lowMotor)*ease(kmh,23,35)))*(run.outside ? .75:1);
     for(const {id,index,trim} of motors){
       const sample=a?.index===index?a:b?.index===index?b:undefined;
       layer(id,sample?motorLevel*sample.level*trim:0,sample?.rate??1);
     }
-    layer('shoe',notch<0?motion*(1-ease(kmh,8,28))*.39:0);
     trackSounds(run,yaw,body);
     if(!moving&&speed>.03&&speed<3&&near<30&&run.gear>0)void play('departure',run.outside ? .73:.41);
     if(speed>.03)moving=true;
@@ -641,8 +736,6 @@ export function trainAudio(
       voices.get('departure')?.stop();
     }
 
-    // Opposing train pass-by Doppler rush & aerodynamic nose slap using TRUE relative speed.
-    // Stopped opposing trains produce ZERO high-speed rush when the player is stopped/crawling!
     const listenerZ=run.viewZ;
     let nearest=warningRadius,site:ReturnType<typeof crossings>[number]|undefined;
     for(const s of crossings()){
@@ -653,67 +746,18 @@ export function trainAudio(
       warningGain(nearest)*(run.outside?.63:.34):0;
     for(const id of ['crossingBell','crossingPulse','crossingTetot'] as const)
       if(layers.has(id)||site?.sample===id)layer(id,site?.sample===id?audible:0);
-    // Opposing traffic is on the driver's left. Orbiting to the other side
-    // of a cab reverses the stereo field continuously.
-    const sidePan=run.camera===1 ? -.72*Math.cos(yaw)
-      :run.camera===2 ? (run.rear?-.62:.62)*Math.cos(yaw-.36) : run.doorSide>0 ? -.32 : .58;
-    let bodyLevel=0,bodyRate=1,bodyPan=sidePan;
-    const seen=new Set<string>();
-    if(traffic?.length){
-      for(let i=0;i<traffic.length;i++){
-        const other=traffic[i];
-        const same=other.dir===run.direction;
-        const pan=other.right?-sidePan:sidePan;
-        const length=other.length??trainLength;
-        const key=other.id??('t'+i);
-        seen.add(key);
-        // Signed distance to the nose in the train's own direction of travel.
-        const ahead=other.dir*(listenerZ-other.front);
-        const prev=opposingState.get(key);
-        let oppSpeed=prev?.speed??0;
-        if(prev){
-          const dt=run.clock-prev.clock;
-          if(dt>.0005){
-            const inst=Math.min(34,Math.abs(other.front-prev.front)/dt);
-            oppSpeed=inst<.15?oppSpeed*.45:oppSpeed*.55+inst*.45;
-          }else if(Math.abs(other.front-prev.front)<.05){
-            oppSpeed=0;
-          }
-        }
-        opposingState.set(key,{front:other.front,clock:run.clock,speed:oppSpeed,ahead});
-
-        const relSpeed=Math.abs((run.camera===3?0:speed*run.gear)+(same?-oppSpeed:oppSpeed));
-        const speedFactor=ease(relSpeed,4.2,26);
-        const speedScale=Math.min(1.24,Math.max(.76,.70+relSpeed/52));
-
-        // Aerodynamic nose slap only triggers at realistic closing speeds (>= 9.5 m/s ≈ 34 km/h)
-        if(prev&&relSpeed>=9.5&&((prev.ahead>14&&ahead<=14&&ahead>-45)||(same&&prev.ahead<-14&&ahead>=-14&&ahead<45))){
-          const now=context.currentTime;
-          if(now-(lastWhoosh.get(key)??-99)>8){
-            lastWhoosh.set(key,now);
-            const whooshStrength=ease(relSpeed,9.5,32);
-            void play('passbyWhoosh',(run.outside ? .78:.56)*(.35+.75*whooshStrength),speedScale,pan);
-          }
-        }
-        // Envelope across the passing consist, scaled strictly by real relative speed
-        const env=ahead>0
-          ? ease(46-ahead,0,46)
-          : ahead>=-length
-            ? 1
-            : ease(48-(-length-ahead),0,48);
-        const level=env*speedFactor;
-        if(level>bodyLevel){
-          bodyLevel=level;bodyPan=pan;
-          const doppler=ahead>0 ? 1+.11*(ahead/46) : ahead>=-length ? 1-.06*(-ahead/length) : .94-.08*Math.min(1,(-length-ahead)/48);
-          bodyRate=doppler*speedScale;
-        }
-      }
-    }
-    for(const k of opposingState.keys())if(!seen.has(k))opposingState.delete(k);
-    layer('passbyBody',bodyLevel*(run.outside ? .58:.36),bodyRate,bodyPan);
   }
 
   function setActive(playing:boolean,run?:Driving){
+    // Held controls and their release tails must not resume with the PA.
+    if(!playing||!enabled||trip!==run){
+      hornPress=undefined;
+      for(const [node,echo] of hornSources){node.stop();node.disconnect();echo.disconnect()}
+      hornSources.clear();
+      for(const node of wheelVoices){node.stop();node.disconnect()}
+      wheelVoices.clear();
+      previous=run?.position??0;
+    }
     // Suspend the shared audio clock on manual pause so a sentence and its
     // queued clips resume exactly where playback left off.
     if(context&&trip&&trip===run){
@@ -723,10 +767,11 @@ export function trainAudio(
       return;
     }
     generation++;
+    rings.clear();
     stopPumpLoop(false);
     air=new BrakeAir();
     lastElapsed=run?.elapsed??0;
-    springRoll=nextSpring=nextPoint=0;
+    springRoll=nextSpring=0;
     active=playing;
     warning=false;
     trip=run;
@@ -735,12 +780,10 @@ export function trainAudio(
     moving=(run?.speed??0)>.03;
     notch=run?.notch??0;
     gear=run?.gear??1;
-    opposingState.clear();
-    lastWhoosh.clear();
+    passing?.clear();
     for(const source of voices.values())source.stop();
     voices.clear();
     announcer.stop();
-    ducked=false;
     stopAd();
     announcer.resetLeg();
     adLeg='';
@@ -752,10 +795,11 @@ export function trainAudio(
     if(playing&&enabled){
       start();
       if(!context)return;
+      for(const id of ['passbyWhoosh','passbyBody','powerCoach','singingRails','runCrawl','semboyan41','semboyan35'] as const)void load(id);
       if(run)for(const id of [
-        'horn','alarm','openDoor','closeDoor','pedalDown','pedalUp','pedalReset','passbyWhoosh',
+        'horn','secondary','alarm','openDoor','closeDoor','pedalDown','pedalUp','pedalReset',
         'crossingTetot','crossingBell','crossingPulse','points','points1','points2','springL','springR',
-        'airUp','cpStart','cpLoop','cpEnd',
+        'airUp','cpStart','cpLoop','cpEnd','pointRing','runKnock','shoe','brakeStop','hornCC206','hornKRL','motor3',
       ] as const)void load(id);
       mix(run);
     }else if(context)void context.suspend();
@@ -898,11 +942,53 @@ export function trainAudio(
       announcerButton.blur();
     };
   }
-  function horn(secondary=false){
-    if(!enabled||!active)return;
+  async function horn(secondary=false){
+    const id=secondary?'secondary':'horn';
+    if(!enabled||!active||sfxIsMuted(id)||(hornPress&&!hornPress.released))return;
     start();
-    voices.get(secondary?'horn':'secondary')?.stop();
-    void play(secondary?'secondary':'horn',secondary ? .52:.65);
+    const ac=context;
+    if(!ac)return;
+    const press:NonNullable<typeof hornPress>={released:false};
+    hornPress=press;
+    const requested=ac.currentTime;
+    const buffer=await load(id).catch(()=>undefined);
+    if(!buffer||hornPress!==press||(press.released&&ac.currentTime-requested>.25))return;
+    const loop=hornLoops.get(buffer)!;
+    const node=ac.createBufferSource(),output=ac.createGain(),now=ac.currentTime;
+    const pitch=sfxPitchScale(id);
+    node.buffer=buffer;
+    node.loop=true;
+    node.loopStart=loop.start;
+    node.loopEnd=loop.end;
+    node.playbackRate.value=pitch;
+    output.gain.setValueAtTime(0,now);
+    output.gain.linearRampToValueAtTime((secondary?.52:.65)*sfxVolumeScale(id),now+.005);
+    node.connect(output).connect(trainBus);
+    const echo=hornEcho(ac,output,trainBus,(secondary?306.9:309.9)*pitch);
+    hornSources.set(node,echo);
+    node.onended=()=>{
+      hornSources.delete(node);
+      node.disconnect();
+      output.disconnect();
+      echo.disconnect();
+      if(hornPress===press)hornPress=undefined;
+    };
+    node.start(now,loop.offset);
+    press.fade=()=>{
+      if(trip&&ac.currentTime-requested<=.45&&sfxVolumeScale(id)>0)passing?.greet();
+      // A tap must get past the valve opening. Fade the sounding waveform
+      // in place, so releasing between cycles can't introduce a phase jump.
+      const off=Math.max(ac.currentTime,now+(secondary?.075:.135)/pitch);
+      output.gain.setTargetAtTime(0,off,.058);
+      echo.gain.setTargetAtTime(trip?.outside?1.04:.90,off,.046);
+      node.stop(off+.74);
+    };
+    if(press.released)press.fade();
+  }
+  function releaseHorn(){
+    if(!hornPress||hornPress.released)return;
+    hornPress.released=true;
+    hornPress.fade?.();
   }
   function pedal(pressed:boolean){
     if(!enabled||!active||!trip)return;
@@ -931,7 +1017,7 @@ export function trainAudio(
   }
   return {
     paBusy:()=>enabled&&mixVol.master>0&&mixVol.announcer>0&&context?.state==='running'&&announcer.isPlaying(),
-    setActive,mix,platform,horn,pedal,announce,playPromo,
+    setActive,mix,spatialTraffic,platform,horn,releaseHorn,pedal,announce,playPromo,
     cycleAnnouncer,setAnnouncerMode,setConductor,announcerMode:announcer.getMode,
     setVolume,setMuted,resetVolumes,closeMixer,isMixerOpen,
     getMix:()=>({...mixVol}),

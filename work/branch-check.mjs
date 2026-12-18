@@ -116,6 +116,7 @@ try{
     const {announcerClips}=await import('/src/announcer.ts');
     const ac=new AudioContext(), clips={...ads,crossingTetot:samples.crossingTetot,crossingPulse:samples.crossingPulse,crossingBell:samples.crossingBell,whoosh:samples.passbyWhoosh,body:samples.passbyBody,
       ...Object.fromEntries(Object.entries(announcerClips).filter(([k])=>k.startsWith('auto-stop-')||['pria-belongings','pria-clean','auto-priority'].includes(k)))};
+    clips.rails=samples.singingRails;clips.generator=samples.powerCoach;
     const seconds={};
     for(const [id,url] of Object.entries(clips)){
       const buffer=await ac.decodeAudioData(await (await fetch(url)).arrayBuffer());
@@ -161,16 +162,62 @@ try{
     }
     if(heard.size!==3)throw Error('Missing crossing variant');
     const pans=[],spots=[];
+    const {trainPoint}=await import('/src/railPosition.ts');
+    const {stops}=await import('/src/line.ts');
+    // Use the shared alignment north of Manggarai. The ad fixture is on
+    // the Nambo branch, where an intercity train uses a different corridor.
+    const ref=stops[3].z;
+    const {PerspectiveCamera}=await import('/node_modules/three/build/three.module.js');
+    const spatial=node=>dest.get(dest.get(dest.get(node)));
+    // Wait for the audio clock, which can lag the page under software rendering.
+    const rendered=async (ctx,seconds)=>{
+      const target=ctx.currentTime+seconds;
+      for(let i=0;ctx.currentTime<target;i++){
+        if(i>=180)throw Error('Audio clock stalled: '+ctx.state);
+        await delay(20);
+      }
+    };
     for(const dir of [1,-1]){
       const r=dir>0?new Driving(20,23):new Driving(23,0);
       r.speed=15;
       sound.setActive(true,r);
       const k=starts.length;
-      const mix=d=>sound.mix(r,[{id:'KA'+dir,front:r.position+d*dir,dir:-dir}]);
-      mix(21);r.elapsed=1;mix(9);
+      const camera=new PerspectiveCamera();
+      const other={id:'KA'+dir,front:ref,dir:-dir,line:false,speed:24,stock:'NGSS2',length:180};
+      const origin=trainPoint(other,ref),forward=trainPoint(other,ref+other.dir*3).sub(origin).normalize();
+      camera.position.copy(origin);camera.position.x-=5*forward.z;camera.position.z+=5*forward.x;camera.position.y+=1.6;
+      camera.lookAt(camera.position.clone().add(forward));
+      const player={id:'@player',front:ref,dir,line:false,speed:0};
+      const mix=(d,cab=false)=>{
+        other.front=ref+d*dir;sound.mix(r,[other]);sound.spatialTraffic(camera,[other],cab,player);
+      };
+      mix(58);const rails=(await find('rails',k)).node;
+      const railGain=dest.get(dest.get(rails)).gain;
+      await rendered(rails.context,.20);
+      const open=railGain.value;
+      mix(58,true);await rendered(rails.context,.20);
+      if(!(open>0&&railGain.value<open*.35))throw Error('Cab rail attenuation '+[open,railGain.value,dir]);
+      const body=spatial((await find('body',k)).node);
+      const distance=p=>Math.hypot(p.positionX.value,p.positionY.value,p.positionZ.value);
+      const far=distance(body);
+      r.elapsed=1;mix(0);
       const w=await find('whoosh',k);
-      if(!(w.pan<-.5))throw Error('pan '+w.pan);
-      pans.push(w.pan);
+      const nose=spatial(w.node),x=nose.positionX.value;
+      if(!(x<-4&&far>distance(body)*4&&body.rolloffFactor>0))throw Error('Near/far placement '+[x,far,distance(body)]);
+      camera.rotateY(Math.PI);mix(0);
+      if(nose.positionX.value<4||body.positionX.value<4)throw Error('Camera rotation');
+      pans.push([x,nose.positionX.value]);
+      mix(-170);const generator=spatial((await find('generator',k)).node);
+      if(distance(generator)>9)throw Error('Generator not at rear coach');
+      if(starts.slice(k).filter(s=>s.duration===seconds.whoosh).length!==1)
+        throw Error('One nose should produce one whoosh');
+      const nextTrain={...other,id:'next'+dir,front:ref+dir*55,stock:undefined};
+      const mark=starts.length;
+      sound.spatialTraffic(camera,[other,nextTrain],false);
+      const secondBody=spatial((await find('body',mark)).node);
+      if(secondBody===body||distance(secondBody)<40||distance(body)>12)
+        throw Error('Passing trains must keep independent body positions');
+      sound.spatialTraffic(camera,[other],false);
       if(dir===1){
         r.elapsed=19;mix(-300);
         const adIds=Object.keys(ads);
@@ -200,25 +247,25 @@ try{
         for(let i=0;i<spots.length;i+=adIds.length){
           if(new Set(spots.slice(i,i+adIds.length)).size!==adIds.length)throw Error('Incomplete ad round '+spots);
         }
-        // The only spot that fits here is the 12 s clip. Skip the slot if
+        // The only spot that fits here is the shortened QRIS clip. Skip the slot if
         // it just played. Recreate the mixer to exercise saved history.
         const short=new Driving(20,23);
         short.speed=15;
         const speed=Math.max(22.23,short.limit/3.6);
-        short.distance+=short.remaining-speed*36;
+        short.distance+=short.remaining-speed*34.5;
         const fresh=trainAudio(document.createElement('button'));
         fresh.setAnnouncerMode('off');
         fresh.setActive(true,short);
         const start=starts.length;
         short.elapsed=20;fresh.mix(short);
-        if(spots.at(-1)!=='dataSpot'){
-          (await find('dataSpot',start)).node.stop();
+        if(spots.at(-1)!=='qris'){
+          (await find('qris',start)).node.stop();
           await delay(100);
         }
         short.elapsed+=100;fresh.mix(short);
         await delay(250);
         const count=starts.slice(start).filter(s=>adIds.some(id=>Math.abs(s.duration-seconds[id])<.001)).length;
-        if(count!==(spots.at(-1)==='dataSpot'?0:1))throw Error('Repeated or oversized spot');
+        if(count!==(spots.at(-1)==='qris'?0:1))throw Error('Repeated or oversized spot');
         fresh.setActive(false);
       }
       sound.setActive(false);

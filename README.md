@@ -28,11 +28,20 @@
 
 ## 🎬 Cuplikan Gameplay
 
+| Berangkat dari Manggarai | Berpapasan dengan KRL |
+| --- | --- |
+| ![Kamera luar saat KRL meninggalkan peron Manggarai](docs/media/manggarai-berangkat.gif) | ![Dari kabin, KRL tujuan Jakarta Kota melintas di jalur sebelah](docs/media/papasan-krl.gif) |
+
+Sore di Lin Bogor. Dari kamera luar (`2`), lihat rangkaian meninggalkan Manggarai. Pindah ke kabin (`1`) untuk melihat KRL dari arah berlawanan. Saat bermain, dengarkan perubahan nada dan hempasan angin ketika kedua kereta berpapasan. GIF tidak memuat suara.
+
+<details>
+<summary>Mangga Besar–Jayakarta · siang dan malam</summary>
+
 | Siang · 11.00 WIB | Malam · 20.00 WIB |
 | --- | --- |
 | ![KRL meninggalkan Mangga Besar pada siang hari](docs/media/perjalanan-siang.gif) | ![KRL meninggalkan Mangga Besar pada malam hari](docs/media/perjalanan-malam.gif) |
 
-Kedua rekaman menampilkan perjalanan menuju Jayakarta dari kamera luar dan kabin. GIF tidak memuat suara.
+</details>
 
 <details>
 <summary>Arsip video versi Jakarta Kota–Depok</summary>
@@ -63,7 +72,8 @@ Kedua rekaman menampilkan perjalanan menuju Jayakarta dari kamera luar dan kabin
 - **Sistem Audio Kereta, Ambience Hidup & Announcer KRL Jabodetabek Autentik**:
   - **Menu Pengaturan Terpadu & Mixer 5 Kanal:** Kontrol volume `Master`, `SFX Kereta`, `Environment`, `Announcer PA`, dan `Iklan KRL`, pemilihan gaya PA, serta pengaturan gerakan kereta dalam satu menu HUD ringkas (tersimpan otomatis di browser).
   - **Pengumuman KRL** tersedia dalam empat mode. Kombinasi memadukan pengumuman otomatis dwibahasa dengan suara petugas saat pintu bergerak. Kondektur memakai mikrofon untuk seluruh pengumuman. Otomatis memakai suara stasiun dan jingle. Mati menonaktifkan PA. Pilih suara pria, wanita, atau pemilihan otomatis yang tetap selama satu perjalanan.
-  - **Audio Traksi, Ambience & Kabin:** Suara motor mengikuti tabel `MOTOR_P1/P2/B1/B2`, roda lintas kecepatan, gesekan flens tikungan, benturan wesel, **efek Doppler & hempasan angin KRL berpapasan sesuai kecepatan relatif asli**, klakson 2 nada, pintu pneumatik, melodi **Westminster KAI** utuh 16 nada + suasana peron & senja kota *gapless*, **SFX mekanis deadman pedal**, serta tiga rekaman palang pintu. Suara palang memudar hingga senyap pada jarak 66 m. Rekaman utama berasal dari Indonesia, dua variasi dari Jepang. Sumber dan status izin ada di [kredit audio](public/CREDITS.txt).
+  - **Audio bebas diganti.** Di editor SFX versi lokal, pilih suara yang ingin diubah lalu gunakan rekaman sendiri. Untuk menimpa file asli, gunakan format yang sama. Editor menyimpan salinan lama di `work/sfx-backups/audio/`. Hak distribusi rekaman bawaan tetap mengikuti izin masing-masing sumber.
+  - **Audio Traksi, Ambience & Kabin:** Suara motor mengikuti tabel `MOTOR_P1/P2/B1/B2`, roda lintas kecepatan, gesekan flens tikungan, benturan wesel, **efek Doppler & hempasan angin KRL berpapasan sesuai kecepatan relatif asli**, klakson 2 nada, pintu pneumatik, melodi **Westminster KAI** utuh 16 nada + suasana peron & senja kota *gapless*, **SFX mekanis deadman pedal**, serta tiga rekaman palang pintu. Suara palang memudar hingga senyap pada jarak 66 m. Rekaman utama berasal dari Indonesia, dua variasi dari Jepang.
   - **Akustik Kamera Adaptif:** Suara PA, iklan, mesin, dan kabin otomatis berubah antara sudut pandang dalam kabin (`1`), luar rangkaian (`2`), dan peron stasiun berikutnya (`3`).
 - **Jelajah peron dan siklus waktu** memakai pencahayaan HDR dari pagi hingga malam, bayangan kontak, berkas cahaya matahari (*sun shafts*), *bloom*, dan dukungan kontrol desktop maupun layar sentuh.
 
@@ -111,7 +121,7 @@ Buka URL lokal yang ditampilkan Vite (default `http://localhost:5173`).
 | **Masinis** | `F` / `R` | Arah maju / langsir mundur (maks. 10 km/jam, saat berhenti) |
 | **Masinis** | `Q` | Rem darurat (`EB`). Setelah berhenti, tekan `S` untuk lepas rem |
 | **Masinis** | `Spasi` | Injak & lepas **Deadman Pedal** (minimal 1× per 60 detik) |
-| **Masinis** | `H` / `Shift + H` | Klakson utama / klakson kedua |
+| **Masinis** | Tahan `H` / `Shift + H` | Klakson utama / kedua berbunyi sampai dilepas. Tombol Klakson di layar juga bisa ditahan. |
 | **Masinis** | `P` / `Shift + P` | Putar pengumuman PA manual / ganti gaya PA (`Kombinasi` · `Kondektur` · `Otomatis` · `Mati`) |
 | **Masinis** | `1` / `2` / `3` | Kabin / orbit kereta / peron berikutnya. Tekan `2` lagi untuk berganti antara kepala dan ekor |
 | **Masinis** | Seret mouse / sentuh | Menoleh atau menggeser sudut pandang kamera |
@@ -144,6 +154,16 @@ Ultra memakai SSAO tinggi, tiga tingkat bayangan (hingga 4096, 4096 dan 2048 pik
 
 Pengaturan menjeda perjalanan selama panel terbuka. **Terapkan dan mulai ulang** menyimpan perubahan grafis dan mengakhiri perjalanan. Menutup dengan tombol silang atau Esc membatalkan perubahan grafis yang belum diterapkan. Volume, gerakan dan tampilan FPS langsung berlaku.
 
+Di wesel, masing-masing dari 16 bogie menghasilkan dua ketukan sesuai posisi kedua as rodanya. Simulator memilih satu dari tiga pasang rekaman untuk setiap rentang kecepatan. Batas peralihan suara pelan, sedang, dan cepat ada di 32,4 dan 64,8 km/jam. Untuk mengganti efek wesel di editor SFX, gunakan rekaman satu benturan. Simulator memakai hingga 180 milidetik sejak bunyi mulai terdengar.
+
+Setiap melewati wesel, tiga atau empat bogie yang dipilih secara acak menambahkan denting besi pada kedua ketukan. Atur volumenya lewat **Wesel · Denting Besi**. Saat kereta berjalan pelan, rekaman stereo kabin berpadu dengan enam variasi ketukan. Kedua as bogie melewati titik yang sama dengan jarak 1,46 meter. Jarak antartitik bervariasi. Suara ini beralih bertahap ke deru biasa antara 18 dan 32 km/jam. Bunyi kampas mengikuti tekanan rem dan melunak menjelang berhenti. Gesekan flens mengikuti tikungan.
+
+Di peron, dengung rel mulai terdengar dalam jarak 87,5 meter dengan setengah volume kamera luar. Arah hempasan angin mengikuti hidung kereta, sedangkan deru badan terdengar dari bagian rangkaian yang paling dekat. Pada kereta antarkota, suara pembangkit mengikuti gerbong terakhir. Klakson utama dan kedua meninggalkan gema stereo singkat saat tombol dilepas.
+
+Saat KRL mulai bergerak, **Motor Traksi 3 · Tarikan Awal** terdengar sejak tuas masuk P1–P5. Besarnya tarikan mengikuti posisi tuas. Nada naik bersama kecepatan lalu lapisan awal memudar pada 12–26 km/jam. Melepas daya atau mengerem juga meredamnya.
+
+Khusus **KA jarak jauh**, petugas peron mengangkat rambu hijau (Semboyan 40) pada 12 detik sebelum keberangkatan. Peluit kondektur (41) terdengar dari sisi kereta penumpang pada 9 detik, diikuti suling lokomotif (35) pada 4,15 detik sebelum berangkat. Angka ini mengatur tempo simulasi. Contohnya KA 2 Anggrek berangkat dari Bekasi pukul 08.24 WIB. Isyarat hanya muncul di stasiun asal dan pemberhentian antara. Kedua rekaman bisa disetel secara terpisah di SFX kategori Klakson/Pintu.
+
 Kabut mengikuti jam simulasi WIB di semua preset. Kabut mulai terbentuk setelah tengah malam, paling tebal pukul 04.45–05.15, lalu hilang pukul 07.00. Ini siklus harian tetap. Pada siang hari, hanya objek dekat batas jarak pandang yang memudar.
 
 Aktifkan **Tampilkan FPS** untuk melihat laju bingkai di kanan atas peron atau di kiri Pengaturan saat mengemudi. Di mode pengembang `/world`, angka FPS muncul di samping nama stasiun dan aktif secara bawaan jika belum ada pilihan tersimpan. Saat gambar statis, gim melewati render yang tidak perlu sehingga angkanya bisa turun.
@@ -162,13 +182,15 @@ Kompresor menyala saat tekanan reservoir turun ke 680 kPa dan berhenti di 780 kP
 
 Pengumuman otomatis memakai 183 klip ElevenLabs, termasuk panggilan dan nama untuk 84 stasiun. Mode kondektur memadukan cuplikan perjalanan dan suara sintetis. Pengumuman dan iklan berbagi pengeras suara dengan pantulan pendek di dalam kereta. Suara peron terdengar lebih jelas saat pintu terbuka. Dari kamera peron, suara kereta menguat saat mendekat. Membuka peta atau menjeda permainan juga menjeda rekaman.
 
-Gim mengacak lima iklan sesuai waktu yang tersedia sebelum pengumuman kedatangan. Iklan yang terlalu panjang menunggu petak yang lebih panjang. Riwayat putaran tersimpan di browser agar memuat ulang gim tidak mengulang iklan terakhir.
+Gim mengacak 13 iklan sesuai waktu yang tersedia sebelum pengumuman kedatangan. Iklan yang terlalu panjang menunggu petak yang lebih panjang. Riwayat putaran tersimpan di browser agar memuat ulang gim tidak mengulang iklan terakhir. Semua iklan melewati filter pengeras suara plafon KRL.
+
+Untuk merekam ulang kondektur di ElevenLabs, jalankan `python scripts/conductor-scripts.py` dari direktori proyek. Hasil di `work/elevenlabs/kondektur/naskah-elevenlabs.zip` memisahkan teks aktif, teks yang baru tersedia pada PA otomatis, variasi tambahan, serta transkrip rekaman lapangan. Gunakan `daftar-klip.csv` untuk mencocokkan paragraf dengan nama klip pria dan wanita.
 
 Di editor lokal (`/world?edit=1`), buka **SFX** lalu pilih klip. **File kustom** memakai salinan terpisah yang bisa dilepas lewat Reset. **Timpa file asli** mengganti isi berkas WAV atau MP3 di `SFX/` dengan format yang sama setelah konfirmasi. Batas unggahan 15 MB. Untuk membatalkan penimpaan, pilih kembali **Timpa file asli** dan ambil cadangan klip dari `work/sfx-backups/audio/`. Undo hanya mengubah pengaturan editor.
 
 Chime stasiun memakai satu rangkaian dua nada dari `SFX/announcer/arr-B20.mp3` (6,16–8,48 detik). Jalankan `node work/extract-krl-announcer.mjs --chime` untuk memotong ulang chime ini saja.
 
-Untuk memotong ulang suara otomatis, sediakan `BLOK 1 v1.mp3`, `BLOK 2 v2.mp3`, dan `BLOK 3 v2.mp3` di `work/elevenlabs/` lalu jalankan `python scripts/prepare-pa.py --elevenlabs`. Gunakan `python scripts/prepare-pa.py --check` untuk memeriksa bank suara tanpa berkas sumber. Daftar sumber ada di [kredit audio](public/CREDITS.txt).
+Untuk memotong ulang suara otomatis, sediakan `BLOK 1 v1.mp3`, `BLOK 2 v2.mp3`, dan `BLOK 3 v2.mp3` di `work/elevenlabs/` lalu jalankan `python scripts/prepare-pa.py --elevenlabs`. Gunakan `python scripts/prepare-pa.py --check` untuk memeriksa bank suara tanpa berkas sumber.
 
 ## 🗺️ Koridor & Stasiun
 
@@ -270,7 +292,8 @@ Jalankan `npm run dev` dan buka terminal kedua di direktori proyek. Tes mengguna
 - `node scripts/offline-check.mjs` memeriksa layar penuh dan mode masinis offline lewat Chrome dengan emulasi Android pada server preview port 4173.
 - `node scripts/pa-library-check.mjs` memeriksa urutan pengumuman tiap lintas dan mendekode semua klip PA.
 - `node scripts/pa-check.mjs` menjalankan audio asli pada jam Web Audio, termasuk jeda, pergantian stasiun dan petak pendek Sudirman–BNI City. Tes gagal jika klip berhenti sebelum waktunya.
-- `node scripts/train-sfx-check.mjs` memeriksa siklus kompresor, pengisian rem, suspensi, gesekan flens dan variasi wesel dengan Web Audio di Chrome.
+- `node scripts/train-sfx-check.mjs` memeriksa tarikan awal, siklus kompresor, pengisian rem, suspensi, gesekan flens dan variasi wesel dengan Web Audio di Chrome.
+- `node scripts/departure-check.mjs` memeriksa pemicu keberangkatan semua KA jarak jauh, posisi petugas, gerakan rambu, arah suara dan waktu mulai kedua klip.
 - `node scripts/sfx-replace-check.mjs` menguji penggantian WAV dan MP3, cadangan, pembatalan, dan pemutaran ulang PA di salinan proyek sementara.
 - `node scripts/service-check.mjs` memeriksa peta, pedal, konfirmasi, lebar speedometer, dan sampel kecepatan KA jarak jauh setiap menit selama sehari.
 - `node scripts/audit-track.mjs` memeriksa jarak perlintasan pada salinan relasi OSM lokal di `work/`. Opsi `--write` membuat ulang [posisi wesel](src/switches.json) (© kontributor OpenStreetMap, ODbL 1.0). Data ini mencakup peralatan wesel, suara roda dan guncangan. Lengkung sepur cabang tetap merupakan pendekatan.
@@ -294,11 +317,14 @@ Jalankan `npm run dev` dan buka terminal kedua di direktori proyek. Tes mengguna
 
 ---
 
-## 📜 Kredit & Lisensi
+## Roadmap pengembangan
 
-- **Shader Senja & Optik Kamera:** Diadaptasi dari [Tokyo Platform](https://github.com/norio/tokyo-platform) oleh norio (Lisensi MIT di [public/TOKYO-PLATFORM-LICENSE.txt](public/TOKYO-PLATFORM-LICENSE.txt)).
-- **Data Peta & Lintasan:** © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL 1.0). Latar peta dari [OpenFreeMap](https://openfreemap.org/) dan © [OpenMapTiles](https://openmaptiles.org/). Data turunan [jalur air, jalan dan ruang hijau](public/jabodetabek-map.json) tersedia dengan lisensi ODbL 1.0. Lihat [skrip impor](scripts/import-atlas.mjs). [Data permukaan tambahan](dev/world-map) menggunakan sumber dan lisensi yang sama, diolah dengan [skrip impor kawasan](scripts/import-world.mjs).
-- **Audio, Tekstur Lingkungan, Jadwal & Referensi Stasiun:** Rincian sumber dan lisensi lengkap tercantum di [public/CREDITS.txt](public/CREDITS.txt) dan [STATIONS.md](STATIONS.md).
+- [ ] **Jakarta–Malang.** Perpanjang rute hingga Malang, lengkap dengan stasiun pemberhentian dan jadwal perjalanan antarkota.
+- [ ] **Seluruh Jawa.** Hubungkan jalur utara, jalur selatan, dan lintas cabang secara bertahap sampai jaringan mencakup seluruh Pulau Jawa.
+
+Kedua target ini belum tersedia di versi sekarang.
+
+<sub>Data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) · [ODbL 1.0](public/CREDITS.txt) · [OpenFreeMap](https://openfreemap.org/) · © [OpenMapTiles](https://openmaptiles.org/) · [Lisensi MIT](public/TOKYO-PLATFORM-LICENSE.txt)</sub>
 
 ---
 

@@ -1,9 +1,12 @@
-import {Vector3} from 'three';
-import {azimuth,trackPoint} from './geometry';
+import {Vector2,Vector3} from 'three';
+import {azimuth,trackPoint,sceneToMap} from './geometry';
+import {running,returnRail} from './railBranches';
+import {trunk,roads,roadX} from './dispatch';
+import {lane} from './railPosition';
 import {currentLine,dukuhOrigin,gambir,isRegional,trainX,stops,passes,west,isPriuk,isLoop,marker} from './line';
 import {crossings,type Movement} from './crossings';
 import {corridor,networkLines,scheduledTrains} from './network';
-import {layout,loopSection,parallelX,pairedRanges,ease} from './layout';
+import {parallelX,pairedRanges} from './layout';
 import type {Driving} from './driving';
 
 export function northAngle(dx:number,dz:number){
@@ -35,7 +38,7 @@ export function routeMap(canvas:HTMLCanvasElement){
     const second=Math.floor(run.clock);
     if(run===previous&&lastTarget===run.next&&stamp===second&&
       (Math.abs(last-z)<1&&!traffic.length&&!hadTraffic||Math.abs(lastDraw-run.clock)<.08))return;
-    if(stamp!==second||run!==previous){
+    if(stamp!==second||run!==previous||traffic.length){
       snapshot=scheduledTrains(run.clock,run.service);
       stamp=second;
     }
@@ -83,7 +86,7 @@ export function routeMap(canvas:HTMLCanvasElement){
     c.save();
     c.beginPath();c.rect(0,24,198,124);c.clip();
     const active=currentLine(),line=corridor(active);
-    const here=line.at(z),axis=line.at(z+dir*16).sub(line.at(z-dir*16)).normalize();
+    const here=sceneToMap(new Vector2(center.x,center.z)),axis=new Vector2(heading.x,heading.z).rotateAround(new Vector2(),-azimuth);
     const screen=(x:number,y:number)=>{
       const a=(x-here.x)/metres,b=(y-here.y)/metres;
       return [ox+b*axis.x-a*axis.y,oy-a*axis.x-b*axis.y] as const;
@@ -106,42 +109,23 @@ export function routeMap(canvas:HTMLCanvasElement){
       }
     }
     c.strokeStyle='#9da9b9';c.lineWidth=2.6;c.stroke();
-    // A small minimum separation keeps adjacent tracks readable. All
-    // distance labels and station centres retain the metric scale.
+    // Real offsets, in the same camera frame as the train markers.
     c.strokeStyle='#adbbcc';c.lineWidth=1.35;
-    let previousPoints=new Map<number,readonly [number,number]>();
-    for(let at=lo;at<=hi;at+=metres<6?9:27){
-      const [x,y]=project(at),[nx,ny]=project(at+6);
-      const len=Math.hypot(nx-x,ny-y)||1;
-      const adjacent=parallelX(at);
-      let rails:number[];
-      if(isRegional){
-        const yard=loopSection(at);
-        rails=[...yard.rightTracks,trainX,adjacent,...yard.leftTracks];
-      }else{
-        const stop=stops.find(s=>Math.abs(s.z-at+50)<344);
-        rails=pairedRanges.some(([a,b])=>at>=a&&at<=b)?[trainX,adjacent]:[trainX];
-        if(stop){
-          const fade=1-ease(Math.abs(at-stop.z+50),118,344);
-          const xs=stop.code==='B09'?[-trainX,trainX,adjacent,adjacent+2*trainX]:layout(stop).rails;
-          for(const u of xs)if(Math.min(Math.abs(u-trainX),Math.abs(u-adjacent))>.2){
-            const base=u<trainX?trainX:adjacent;rails.push(base+(u-base)*fade);
-          }
-        }
+    const trace=(a:number,b:number,offset:(z:number)=>number)=>{
+      a=Math.max(a,lo);b=Math.min(b,hi);if(b<=a)return;
+      const count=Math.ceil((b-a)/(metres<6?7:20));c.beginPath();
+      for(let i=0;i<=count;i++){
+        const at=a+(b-a)*i/count;
+        lane(active,at,offset(at),point).sub(center);
+        c.lineTo(ox+(point.z*heading.x-point.x*heading.z)/metres,oy-point.dot(heading)/metres);
       }
-      const current=dir>0?trainX:adjacent;
-      const next=new Map<number,readonly [number,number]>();
-      let left=0,right=0;
-      for(const u of rails.sort((a,b)=>Math.abs(a-current)-Math.abs(b-current))){
-        if(Math.abs(u-current)<.08)continue;
-        const lane=u>current?++left:--right;
-        const gap=dir*(u-current)*Math.max(1/metres,.84);
-        const p=[x+(ny-y)*gap/len,y-(nx-x)*gap/len] as const;
-        const prev=previousPoints.get(lane);
-        if(prev){c.beginPath();c.moveTo(...prev);c.lineTo(...p);c.stroke()}
-        next.set(lane,p);
-      }
-      previousPoints=next;
+      c.stroke();
+    };
+    trace(lo,hi,()=>trainX);
+    for(const [a,b] of isRegional?[[lo,hi]]:pairedRanges)trace(a,b,v=>returnRail(v,parallelX(v),trunk(active,v)));
+    for(const r of roads)if(r.line===trunk(active,r.z))trace(r.a,r.b,v=>roadX(r,v));
+    for(const id of new Set([active,trunk(active,lo)]))for(const p of running.get(id)?.values()??[]){
+      if(p.name!=='Jalur balik'&&trunk(active,p.a)===id)trace(p.a,p.b,p.at);
     }
     path(lo,hi,ink,4);path(lo,hi,'#a6bbd2',2);
     const destination=marker(run.finalStop,dir);
@@ -174,18 +158,9 @@ export function routeMap(canvas:HTMLCanvasElement){
       c.fillStyle='white';c.fillText(stop.name,tx,y+4,84);
     }
     for(const t of snapshot){
-      if(traffic.some(n=>('id' in n)&&(n.id===t.id||'KA '+n.id===t.id)))continue;
       const [x,y]=screen(t.p.x,t.p.y);
-      if(x<0||y<18||x>198||y>148||Math.hypot(x-ox,y-oy)<13)continue;
+      if(x<0||y<18||x>198||y>148)continue;
       dot(x,y,3.4,t.airport?'#f3df68':t.stock?'#ff975d':'#63f4ff',ink);
-    }
-    for(const train of traffic){
-      const [x,y]=project(train.front);
-      // Pin the marker to chainage, with a side tick for the adjacent line.
-      const color=train.stock?'#ff8d51':gold;
-      c.beginPath();c.moveTo(x,y);c.lineTo(x+(train.right?8:-8),y);
-      c.lineWidth=2.3;c.strokeStyle=color;c.stroke();
-      dot(x+(train.right?8:-8),y,train.stock?4.5:3.6,color,ink);
     }
     dot(ox,oy,13,'#2e94ff88','#9cdbff60');
     c.beginPath();c.moveTo(ox,oy-11);c.lineTo(ox+7,oy+7);c.lineTo(ox,oy+4);c.lineTo(ox-7,oy+7);c.closePath();

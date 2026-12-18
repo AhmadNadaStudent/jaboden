@@ -39,7 +39,7 @@ function shops(m:Model,x:number,z:number,base:number,face:number,i:number,market
     for(const side of [-1,1]){
       const p=z+side*1.451;
       m.box(glass,[x,y,p],[.163,1.928,2.426],2);
-      m.sign(panes[(i+(side===1?1:0))%4],[fx(.092),y,p],[2.254,1.802],yaw);
+      m.sign(panes[(i+(side===1?1:0))%4],[fx(.127),y,p],[2.254,1.802],yaw);
       m.box(trim,[fx(.159),y-1,p],[.49,.127,2.543],2);
       m.box(iron,[fx(.118),y,p],[.098,1.904,.072],2);
     }

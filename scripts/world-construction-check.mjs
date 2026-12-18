@@ -34,6 +34,7 @@ try{
  const move=async(axis,amount)=>key('g',axis,...String(amount),'Enter');
  await page.goto(base+'/world?edit=1&line=bogor&x=30&y=9&z=725&yaw=0&pitch=-.4&time=25080');
  await ready();
+ assert.ok(await page.evaluate(()=>lab.scene.getObjectByName('Sinyal lintasan')?.children.some(n=>n.visible&&n.children.at(-1).isMesh)),'world signal lens');
  const draw=async()=>{await key('Shift+a');await page.click('#ed-draw-rail')};
  await draw();
  for(const x of [340,510,680])await page.mouse.click(x,560);
@@ -64,6 +65,7 @@ try{
  const streaming=await page.evaluate(async()=>{
    const {newCurve}=await import('/src/curveData.ts');
    const {syncCurves,updateCurves}=await import('/src/curveRuntime.ts');
+   const {trackFinish}=await import('/src/track.ts');
    const c=newCurve('rail',Array.from({length:101},(_,i)=>[i*30,0,0]));
    c.bezier=false;
    const eye=lab.camera.position.clone().set(0,0,0);
@@ -71,7 +73,6 @@ try{
    const rebuild=()=>{syncCurves(lab.scene);updateCurves(eye)};
    rebuild();
    const root=lab.scene.children.find(v=>v.userData.curveRoot);
-   const {trackFinish}=await import('/src/track.ts');
    const near=root.children.find(n=>n.children.some(m=>m.isInstancedMesh));
    const bed=near.children.find(m=>m.material===trackFinish.ballast);
    const head=near.children.find(m=>m.material===trackFinish.steel);
@@ -180,6 +181,8 @@ try{
  st=await state();
  const bound=st.curves.find(c=>c.bind);
  assert.ok(bound,'expected eligible segment');
+ assert.equal(bound.bind.line,false,'Bogor active rail');
+ assert.ok(await page.locator('[data-op="auto"]').count(),'bound tangent controls');
  const position=()=>page.evaluate(async()=>{
    const {linePoint,trackPoint}=await import('/src/geometry.ts');
    const {withAlignment}=await import('/src/line.ts');
@@ -199,6 +202,54 @@ try{
  assert.equal(disk.curves.length,9);
  await page.reload();await ready();assert.deepEqual(await position(),changed);
  assert.equal((await state()).groups.length,2);
+ const handle=await page.evaluate(async()=>{
+   const {bogorCurves}=await import('/src/bogorCurves.ts');
+   const {allBlocks}=await import('/src/spatial.ts');
+   const spans=[...bogorCurves.values()].map(c=>c.bind).sort((a,b)=>a.start-b.start);
+   if(allBlocks().some(b=>b.id===false&&!b.stop&&!bogorCurves.has(b.key))||spans.some((b,i)=>i&&b.start!==spans[i-1].end))throw Error('Gap in Bogor curves');
+   console.log(spans.length);
+   const c=lab.store().curves.find(c=>c.bind);
+   lab.select({kind:'kit',id:c.id});
+   const v=lab.camera.position.clone().fromArray(c.points[4]).add(lab.camera.position.clone().fromArray(c.handles[4])).project(lab.camera);
+   return [(1+v.x)*innerWidth/2,(1-v.y)*innerHeight/2,spans.length];
+ });
+ console.log('Bogor spans / handle',handle);
+ const offAxis=()=>page.evaluate(async()=>{
+   const {linePoint}=await import('/src/geometry.ts');
+   const {start,end}=lab.kit.curve().bind;
+   return linePoint(false,(start+end)/2+4).y;
+ });
+ const y0=await offAxis();
+ await page.mouse.click(handle[0],handle[1]);
+ await move('y',1);
+ assert.ok(await offAxis()>y0+.2,'handle changes alignment');
+ await key('Control+z');
+ assert.equal(await offAxis(),y0);
+ await op('turnout');
+ const link=(await state()).curves.at(-1);
+ assert.equal(link.turnout[0].id,bound.id);
+ const triggered=()=>page.evaluate(async()=>{
+   const {switchSites}=await import('/src/layout.ts');
+   const {withAlignment}=await import('/src/line.ts');
+   const {start,end}=lab.store().curves.find(v=>v.bind).bind;
+   return withAlignment(false,()=>switchSites().some(v=>Math.abs(v-(start+end)/2)<2));
+ });
+ assert.ok(await triggered());
+ await key('Control+z');assert.ok(!await triggered());
+ await key('Control+Shift+z');assert.ok(await triggered());
+ await page.waitForTimeout(1150);await page.reload();await ready();assert.ok(await triggered());
+ await op('curve/'+link.id);await op('delete');assert.ok(!await triggered());
+ await page.evaluate(()=>{
+   lab.select({kind:'custom',id:lab.store().custom[0].id});
+   lab.select({kind:'kit',id:lab.store().curves[0].id},true);
+ });
+ await key('Control+g');
+ const nested=await state();assert.equal(nested.groups[0].parent,nested.groups[2].id);
+ await move('y',2);
+ const shifted=await state();
+ assert.ok(Math.abs(shifted.curves[0].points[0][1]-nested.curves[0].points[0][1]-2)<.01);
+ assert.ok(Math.abs(shifted.groups[0].pos[1]-nested.groups[0].pos[1]-2)<.01);
+ await key('Control+z','Control+Shift+g');assert.equal((await state()).groups.length,2);
  await page.evaluate(()=>lab.select({kind:'custom',id:lab.store().custom[0].id}));
  await key('Control+Shift+g');assert.equal((await state()).groups.length,1);
  // Cikini B08. Click the same post as the reported single-selection case.

@@ -9,6 +9,11 @@ import { series205 } from './series205';
 import { neighborhood } from './urban';
 import { amenities } from './amenities';
 import { track, joint, secondX, trackMaterial } from './track';
+import {alignmentRevision,bend} from './geometry';
+import {branchPath} from './railBranches';
+import {releaseInstances} from './model';
+import {applyOverridesToContainer,unregisterContainer} from './overrides';
+import {withAlignment} from './line';
 import {interchange,manggaraiSidings,trainHall} from './manggarai';
 import { trainX } from './driving';
 
@@ -365,8 +370,16 @@ export function createStation(lowPower: boolean, environment: Environment) {
     canopy(model,center,center===0);
     for(const z of stairwell.centers)stairs(model,z,center);
   }
-  for(const x of [trainX,secondX])track(model,x,-244,joint);
-  manggaraiSidings(model,-244,joint);
+  const buildUpper=()=>withAlignment(false,()=>{
+    const upper=new Model();
+    track(upper,trainX,-244,joint);
+    track(upper,secondX,-244,joint,branchPath('false/-244','Jalur balik',-244,joint,()=>secondX,true));
+    manggaraiSidings(upper,-244,joint);
+    const group=upper.finish();bend(group,0,false,false);return group;
+  });
+  let rails=buildUpper();
+  model.root.add(rails);
+  let revision=alignmentRevision;
   // Fill between the four track beds, leaving the real stair slots open.
   for(const [a,b] of [[-8.2,-3.86],[3.86,opposite-3.86],[opposite+3.86,23.55]]){
     model.box(colors.concrete,[(a+b)/2,-1.76,-64],[b-a,1.31,360]);
@@ -411,7 +424,16 @@ export function createStation(lowPower: boolean, environment: Environment) {
   const precinct=model.finish();
   precinct.userData.staticScenery=true;
   precinct.userData.physical='manggarai';
-  const showManggarai=interchange(precinct,environment,lowPower);
+  const showHall=interchange(precinct,environment,lowPower);
+  function showManggarai(camera:T.Vector3){
+    if(revision!==alignmentRevision){
+      revision=alignmentRevision;
+      unregisterContainer(rails);rails.removeFromParent();releaseInstances(rails);
+      rails=buildUpper();precinct.add(rails);rails.updateMatrixWorld(true);
+      applyOverridesToContainer(rails,'manggarai');
+    }
+    showHall(camera);
+  }
   scene.add(precinct);
   return { scene, sun, hemi, train, place, setDoors, reflect, showManggarai };
 }

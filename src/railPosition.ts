@@ -1,18 +1,44 @@
 import * as T from 'three';
+import {returnRail} from './railBranches';
+import {branchStart,platforms} from './layout';
 import {linePoint,mirrorZ,returnJoin,physicalLoopEnd} from './geometry';
 import {intercityX,type Service} from './intercity';
 import {loopStops as c,trainX,withAlignment,westStops,type LineChoice} from './line';
 import {loopSection,ease,parallelX,airportSpacing} from './layout';
 import {interchangeZ} from './airport';
 
-export type Movement=Service & {line:LineChoice; speed:number};
+import {roadX,type Road} from './dispatch';
+export type Movement=Service & {line:LineChoice; speed:number;road?:Road};
 const fwd=new T.Vector3(),prev=new T.Vector3(),other=new T.Vector3();
-function lane(line:LineChoice,z:number,x:number,out:T.Vector3){
+export function lane(line:LineChoice,z:number,x:number,out:T.Vector3){
   linePoint(line,z,out);
   if(x===trainX)return out;
   linePoint(line,z+1,fwd).sub(linePoint(line,z-1,prev)).normalize();
   out.x+=(x-trainX)*fwd.z;out.z-=(x-trainX)*fwd.x;
   return out;
+}
+
+// A platform is shared by the two timetable projections of the Cikarang line.
+// Compare in scene coordinates so the dispatcher stays on the correct island.
+export function placeOfficer(t:Movement,officer:T.Object3D){
+  const station=t.dispatch!.station;
+  const reverse=t.line==='cikarang'&&station.z>=returnJoin;
+  const stop=reverse?c.find(s=>s.name===station.name)!:station;
+  const at=t.front-t.dir*65;
+  // Stay inside both end bays, clear of the platform-end passenger queues.
+  const z=T.MathUtils.clamp(reverse?mirrorZ(at):at,stop.z-139,stop.z+34);
+  const track=trainPoint(t,reverse?mirrorZ(z):z);
+  const pos=officer.position;
+  let nearest=Infinity;
+  for(const deck of platforms(stop)){
+    const candidate=lane(t.line,z,deck.x,other);
+    const d=candidate.distanceTo(track);
+    if(d<nearest){pos.copy(candidate);nearest=d}
+  }
+  pos.lerp(track,1.25/Math.max(1.25,nearest));
+  pos.y+=.007;
+  const nose=trainPoint(t,t.front);
+  officer.rotation.y=Math.atan2(nose.x-pos.x,nose.z-pos.z);
 }
 
 // Each coach follows the same connecting curve even when its leading cab
@@ -69,6 +95,7 @@ export function trainPoint(t:Movement,z:number,out=new T.Vector3()){
     return lane(line,at,tracks[dir>0?0:1],out);
   }
   if(line==='cikarang'&&z>=returnJoin){z=mirrorZ(z);dir=-dir}
+  if(t.road&&z>=t.road.a&&z<=t.road.b)return lane(line,z,roadX(t.road,z),out);
   if(t.airport){
     if(line==='tangerang'){
       const d=z-westStops.tangerang[0].z;
@@ -93,5 +120,6 @@ export function trainPoint(t:Movement,z:number,out=new T.Vector3()){
     if(line==='cikarang'&&z>c[13].z-390&&z<c[13].z+1200)return approach(interchangeZ-z,-dir,false,out);
     return lane(line,z,withAlignment(line,()=>intercityX(z,dir)),out);
   }
-  return lane(line,z,dir>0?trainX:withAlignment(line,()=>parallelX(z)),out);
+  const x=dir>0?trainX:withAlignment(line,()=>parallelX(z));
+  return lane(line,z,dir<0?returnRail(z,x,line===true&&z<branchStart?false:line):x,out);
 }

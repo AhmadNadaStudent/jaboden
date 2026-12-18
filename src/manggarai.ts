@@ -28,11 +28,12 @@ const pane=paint(0x45657b,.28,.3),sill=paint(0xccbea1);
 const glass=new T.MeshStandardMaterial({color:0x83a7b1,roughness:.2,transparent:true,opacity:.36,depthWrite:false});
 const tube=new T.MeshStandardMaterial({color:0xffffff,emissive:0xfff6df,emissiveIntensity:3.1});
 
+import {branchPath} from './railBranches';
 export function manggaraiSidings(m:Model,from:number,to:number){
   // Outer tracks 12 and 9 diverge clear of the two ten-metre-wide bays.
   for(const [base,side] of [[trainX,-1],[secondX,1]]){
     const a=Math.max(from,-368),b=Math.min(to,240);
-    if(b>a)track(m,base,a,b,z=>base+side*11.1*ease(z,-368,-171)*(1-ease(z,69,240)),true);
+    if(b>a)track(m,base,a,b,branchPath('false/'+from,'Manggarai · '+(side<0?'12':'9'),a,b,z=>base+side*11.1*ease(z,-368,-171)*(1-ease(z,69,240))),true);
   }
 }
 

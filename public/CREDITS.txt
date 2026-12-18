@@ -44,6 +44,50 @@ Nomor kereta dan izin distribusi ulang rekaman video belum terverifikasi.
 SFX berpapasan
 passby-whoosh.wav dan passby-body.wav dibuat lokal lewat work/build-sfx-polish.mjs.
 
+Benturan roda, pembangkit, dan dengung rel
+clack-slow.wav, clack-medium.wav, dan clack-fast.wav memakai hentakan
+Point2.wav, Point.wav, dan Point1.wav dengan aksen logam dari dua rekaman
+https://www.youtube.com/shorts/6Sep35erpaw
+https://www.youtube.com/shorts/uUicbe1We40
+power-coach.wav — https://www.youtube.com/shorts/ffby-Jl_byk
+singing-rails.wav — https://www.instagram.com/reel/Dc2ubFnxnp4/
+Potongan rekaman diolah dengan scripts/prepare-traffic-audio.py.
+Izin distribusi ulang rekaman belum terverifikasi.
+
+Suara roda pelan dan denting wesel
+Pemrosesan dengan scripts/prepare-traffic-audio.py --wheels-only.
+crawl.wav — rekaman stereo saat berangkat, https://youtu.be/xjVOKdMn7xY?t=1762
+wheel-knock.wav — enam ketukan roda dari https://youtu.be/w0Pedq1m_Q0?t=632
+Sumber lokal w0Pedq1m_Q0.wav dimulai pada 10:25 di video tersebut.
+point-ring.wav memakai Point1 lokal dengan resonansi tambahan.
+
+Balasan klakson, rem, dan iklan tambahan
+Skrip pengolahan lokal ada di scripts/prepare-radio-audio.py.
+horn-krl-reply.wav memakai serangan Klaxon0.wav dan pantulan pendek.
+horn-cc206.wav — https://www.youtube.com/watch?v=z_aKBsZUUS8&t=355s
+Tiupan dua nada dipendekkan dengan mempertahankan awal dan akhir rekaman.
+Pembanding suara CC 206 — https://www.youtube.com/shorts/7lZAGINwy4I
+Semboyan keberangkatan KA jarak jauh
+Acuan gerakan dan urutan — https://www.youtube.com/shorts/jsvq7K5NuxU
+Arti isyarat — https://indonesiabaik.id/infografis/mengenal-semboyan-dalam-perkeretaapian
+semboyan-41.wav — peluit kondektur KA Gajayana, https://www.youtube.com/watch?v=OWUgLag-ZGA&t=511s
+semboyan-35.wav — tiupan panjang CC 206, https://www.youtube.com/watch?v=z_aKBsZUUS8&t=355s
+Kedua klip diproses dengan scripts/prepare-radio-audio.py --signals-only.
+Motor saat KRL mulai bergerak menggunakan motor3.wav dari pustaka SFX lokal.
+
+Rem dan iklan
+brake-shoe.wav — https://www.youtube.com/shorts/8RJu0dPLSdg
+brake-stop.wav — https://www.youtube.com/shorts/6BCW5BzduKQ
+ad-lps.mp3 — https://youtu.be/CS_UmtrABgE (versi pendek dengan jingle akhir)
+ad-grabbike.mp3 — https://youtu.be/_i_mQ11vGfs
+ad-qris.mp3 — https://youtu.be/NeYt30dDsCg (versi pendek)
+ad-gofood.mp3 — https://youtu.be/arJBWEKsYy4
+ad-shopee-11.mp3 — https://youtu.be/K4X3eLp9_gY
+ad-film.mp3 — https://youtu.be/4WFIeHc6MaU (spot konsep)
+ad-bca.mp3 — https://youtu.be/z_j7tnoJBTs
+ad-shopee-12.mp3 — https://youtu.be/5YbqHcCh5Ug
+Izin distribusi ulang rekaman dari tautan di atas belum terverifikasi.
+
 Palang pintu JPL
 crossing-1-tetot.wav — Daud, perlintasan Indonesia
 https://www.youtube.com/watch?v=SMv18yp55aM

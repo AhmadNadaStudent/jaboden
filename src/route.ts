@@ -24,6 +24,7 @@ import {insideInterchange,manggaraiSidings} from './manggarai';
 import {stationEnd,finishPlatforms} from './platforms';
 import type {Environment} from './surfaces';
 import {yardTracks} from './junction';
+import {branches,branchPath} from './railBranches';
 import { waysideLamp } from './night';
 import { alignmentRevision,trackRevisions,bend, locationAt } from './geometry';
 
@@ -95,6 +96,7 @@ function alongLine(m: Model, z: number, rand: () => number, station:boolean, gro
     const wall = facade[Math.floor(rand()*facade.length)];
     const index=Math.abs(Math.floor(z/9)) + (side>0?7:0);
     const style=index%5;
+    m.buildingZ=z;
     m.box(wall,[x,(top+floorY)/2,z],[width,height,8.38],2);
     m.box(tiles[Math.floor(rand()*tiles.length)], [x,top+.24,z], [width+.51,.47,8.65],2);
     const frontX = x - side * (width*.5+.02);
@@ -125,7 +127,7 @@ function alongLine(m: Model, z: number, rand: () => number, station:boolean, gro
       m.box(awningMat,[frontX-side*.72,top-2.65,z],[1.45,.18,6.4],2,[0,0,side*.24]);
       const boardY=top+.72;
       m.box(beam,[frontX-side*.42,boardY,z],[.16,1.18,4.45],2);
-      m.sign(shopBoards[index%shopBoards.length],[frontX-side*.52,boardY,z],[4.32,1.08],-side*Math.PI/2);
+      m.sign(shopBoards[index%shopBoards.length],[frontX-side*.56,boardY,z],[4.32,1.08],-side*Math.PI/2);
       for(const dz of [-1.75,1.75])m.beam(beam,[frontX-side*.38,boardY-.42,z+dz],[frontX+side*.4,boardY-.25,z+dz],.065);
     } else if(urbanShop&&index%4===2&&!reserved(currentLine(),world,frontX-side*.85,.85,3.2)){
       // Recessed balcony awning on lower floor.
@@ -143,12 +145,13 @@ function alongLine(m: Model, z: number, rand: () => number, station:boolean, gro
       for (const offset of [-2.65,0,2.65]){
         m.box((index+Math.floor(floor)+Math.sign(offset))%4?windows:occupied,[frontX,floor,z+offset],[.1,1.4,1.99],0);
         if(station||urbanShop||margin>0){
-          m.sign(panes[(index+(offset<0?2:1))%4],[frontX-side*.061,floor,z+offset],[1.834,1.309],-side*Math.PI/2);
+          m.sign(panes[(index+(offset<0?2:1))%4],[frontX-side*.096,floor,z+offset],[1.834,1.309],-side*Math.PI/2);
           m.box(cream,[frontX-side*.111,floor-.767,z+offset],[.317,.122,2.003],2);
           m.box(beam,[frontX-side*.091,floor,z+offset],[.098,1.418,.071],2);
         }
       }
     }
+    m.buildingZ=undefined;
     if (rand()<.5&&!access) {
       const treeX=side*Math.max(boundary+2.8,(side<0?5.25:16.2)+margin+(station?4.8:0));
       const y = deepDrop ? -6.5 + rand()*4.5 : rand()*2.5;
@@ -163,6 +166,7 @@ function alongLine(m: Model, z: number, rand: () => number, station:boolean, gro
       }
       }
     }
+    m.buildingZ=z;
     for (const offset of [-2.48, 2.48]) {
       m.box(beam,[frontX-side*.23,top-2.17,z+offset],[.55,.17,2.34],2);
       m.box(cream,[frontX-side*.21,top-.48,z+offset],[.54,.18,2.61],2);
@@ -178,6 +182,7 @@ function alongLine(m: Model, z: number, rand: () => number, station:boolean, gro
         m.box(tiles[(index + 2) % tiles.length], [row2X, top2 + .24, z], [w2 + .45, .45, 8.6], 0);
       }
     }
+    m.buildingZ=undefined;
     if (rand()<(ground ? .09 : .36)) {
       const skX = x + side*(33+rand()*49);
       if(roadSpace(currentLine(),world,skX,14)||reserved(currentLine(),world,skX,9.45,8.45))continue;
@@ -185,6 +190,7 @@ function alongLine(m: Model, z: number, rand: () => number, station:boolean, gro
       const towerTop = towerHeight - 10;
       const fullH = towerTop - floorY;
       const body = tall[Math.floor(rand()*tall.length)];
+      m.buildingZ=z;
       m.box(body, [skX,(towerTop+floorY)/2,z], [18,fullH,16],0);
       m.box(body, [skX,towerTop+1.3,z], [13,2.7,11],0);
       for(let y=towerTop-2;y>floorY+2;y-=3.3)for(let bay=-2;bay<=2;bay++){
@@ -194,6 +200,7 @@ function alongLine(m: Model, z: number, rand: () => number, station:boolean, gro
         m.box(mat,[skX-side*9.01,y,z+bay*3.02],[.06,1.04,2.8],0);
       }
       for(let dx=-8;dx<9;dx+=3.4) m.box(body,[skX+dx,(towerTop+floorY)/2,z-8.1],[.64,fullH,.2],0);
+      m.buildingZ=undefined;
     }
   }
 }
@@ -276,7 +283,7 @@ export function createRun(env?:Environment,compact=false) {
     track(m,trainX,first,last);
     for(const [low,high] of pairedRanges){
       const a=Math.max(first,low-at+z0),b=Math.min(last,high-at+z0);
-      if(b>a)track(m,secondX,a,b,yard||isNambo&&special||wideIsland?parallelX:undefined);
+      if(b>a)track(m,secondX,a,b,branchPath(String(isNambo)+'/'+at,'Jalur balik',a,b,parallelX,true));
     }
     if(local)manggaraiSidings(m,z0,z0+span);
     for(let z=z0;z<z0+span;z+=18) {
@@ -293,13 +300,17 @@ export function createRun(env?:Environment,compact=false) {
         if(kota){
           const ext=z-stops[0].z;
           const width=ext<248?81:Math.max(trainX+2.34,limitsAt(world)[1]);
-          catenary(m,z,trainX-2.34,width);
+          catenary(m,z,trainX-2.34,width,trainX-2.34,width,limitsAt(world));
           if(width>30&&ext<64)for(const x of [16.38,42.38,55.39]){
             m.box(steel,[x,3.08,z],[.162,8.56,.182]);
           }
         }else if(yard){
           const last=yard.name==='Bogor'?56:yard.name==='Nambo'?38:yard===stops[20]?18:yard===stops[19]?30:yard===stops[18]?28:21;
-          catenary(m,z,yard===gambir?-5.5:yard===stops[12]?-11.6:yard===stops[18]||yard===stops[20]||yard===stops[23]?-2.33:1.2,last);
+          const portal=(v:number)=>{
+            const [l,r]=limitsAt(v);
+            return [Math.max(l,yard===gambir?-5.5:yard===stops[12]?-11.6:yard===stops[18]||yard===stops[20]||yard===stops[23]?-2.33:1.2),Math.min(r,last)] as const;
+          };
+          catenary(m,z,...portal(world),...portal(world+18),limitsAt(world));
         }else if(world>540&&world<=1170){
           const left=(d:number)=>trainX-airportSpacing(d)-2.34;
           catenary(m,z,left(world),secondX+2.34,left(world+18));
@@ -399,12 +410,13 @@ export function createRun(env?:Environment,compact=false) {
     overpasses(group,z0,limit);
     return group;
   }
-  const mri=new Model();
-  yardTracks(mri,stops[7]);
-  const mriPoints=mri.finish();
-  bend(mriPoints,0);
+  const buildPoints=()=>withAlignment(false,()=>{
+    const mri=new Model();yardTracks(mri,stops[7]);
+    const group=mri.finish();bend(group,0);return group;
+  });
+  let mriPoints=buildPoints();
   const regional=loopScenery(alongLine);
-  const depot=depotScenery();
+  let depot=depotScenery();
   const cached=new Map<string,T.Group>();
   const active=new Map<string,T.Group>();
   const previous=new T.Vector3(Infinity,Infinity,Infinity);
@@ -453,8 +465,26 @@ export function createRun(env?:Environment,compact=false) {
   let revision=alignmentRevision;
   function update(z:number,camera=locationAt(z),range=1100,pixels=900){
     if(revision!==alignmentRevision){
+      const dirty=new Set<string>();
       for(const [key,changed] of trackRevisions){
         if(changed<=revision)continue;
+        dirty.add(branches.get(key)?.owner??key);
+        if(!key.startsWith('lane:')){
+          const [id,value]=key.split('/'),at=Number(value);
+          for(const block of allBlocks())if(String(block.id)===id&&block.start<=at+110&&block.end>=at-2)dirty.add(block.key);
+          for(const {owner,curve} of branches.values())if(String(curve.bind!.line)===id&&curve.bind!.start<=at+110&&curve.bind!.end>=at-2)dirty.add(owner);
+        }
+      }
+      if(bukit&&[...dirty].some(key=>key.startsWith('lane:workshop:'))){
+        unregisterContainer(bukit);bukit.removeFromParent();releaseInstances(bukit);bukit=undefined;
+      }
+      if(dirty.has('depot')){
+        unregisterContainer(yard);releaseInstances(yard);yard.clear();depot=depotScenery();
+      }
+      if(dirty.has('false/B09')){
+        unregisterContainer(mriPoints);mriPoints.removeFromParent();releaseInstances(mriPoints);mriPoints=buildPoints();
+      }
+      for(const key of dirty){
         const node=active.get(key);
         if(node)detach(key,node);
         const stale=cached.get(key+':0');

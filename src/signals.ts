@@ -1,11 +1,20 @@
 import * as T from 'three';
 import {Model,paint,canvasTexture} from './model';
-import {marker,stops,onLineChange} from './line';
+import {marker,stops,onLineChange,trainX,isLoop} from './line';
+import {jatiCenters,mirrorZ,jatiFork} from './layout';
 import {trainPose} from './geometry';
 import {speedLimit} from './operations';
 import type {Driving} from './driving';
 
-type Block={z:number;dir:number;exit?:number};
+type Block={z:number;dir:number;exit?:number;mount?:{z:number;x:number}};
+function westMount(b:Block){
+  if(!isLoop)return;
+  const mirrored=b.z>jatiFork,z=mirrored?mirrorZ(b.z):b.z;
+  if(z<stops[11].z+73||z>jatiFork)return;
+  const xs=[-1,0,1].flatMap(k=>jatiCenters(z+k));
+  // Separate the two simultaneous departures, not their logical block boundaries.
+  return {z,x:(mirrored?Math.min(...xs)-2.4:Math.max(...xs)+2.4)-trainX};
+}
 import type {Movement} from './crossings';
 export const blocks:Block[]=[];
 let ordered:Block[][];
@@ -23,21 +32,23 @@ function buildBlocks(){
       for(let k=1;k<=count;k++)blocks.push({dir,z:exit+(approach-exit)*k/count});
     }
   }
+  for(const b of blocks)b.mount=westMount(b);
   ordered=[1,-1].map(dir=>blocks.filter(b=>b.dir===dir).sort((a,b)=>dir*(a.z-b.z)));
 }
 buildBlocks();
 onLineChange(buildBlocks);
 // Occupancy follows the entire consist, so a block clears only when
 // the trailing cab has left it. The other track operates independently.
-export function aspects(run:Driving,others:Movement[]){
-  const trains:Movement[]=[...others.filter(t=>!t.independent),{front:run.position,dir:run.direction}];
+export function aspects(run:Driving|null,others:Movement[]){
+  const trains:Movement[]=others.filter(t=>!t.independent);
+  if(run)trains.push({front:run.position,dir:run.direction});
   const state=new Map<Block,number>();
   for(const line of ordered){
     for(let i=line.length-1;i>=0;i--){
       const b=line[i],dir=b.dir;
       const span=line[i+1]?dir*(line[i+1].z-b.z):750;
       const occupied=trains.some(t=>t.dir===dir&&(t.front-b.z)*dir>0&&(t.front-b.z)*dir<span+(t.length??159));
-      const held=dir===run.direction&&b.exit===run.end;
+      const held=dir===run?.direction&&b.exit===run.end;
       const warn=state.get(line[i+1])===0||!line[i+1];
       state.set(b,occupied||held?0:warn?1:2);
     }
@@ -75,17 +86,18 @@ export function signalSystem(){
   const lenses=[0xff2416,0xffb313,0x37ff8e].map(color=>new T.MeshBasicMaterial({color:new T.Color(color).multiplyScalar(3),toneMapped:false}));
   const lens=new T.SphereGeometry(.129,14,9);
   const pool:{node:T.Group;lamp:T.Mesh;board:number}[]=[];
-  function update(run:Driving,traffic:Movement[],focus:number){
+  root.name='Sinyal lintasan';
+  function update(run:Driving|null,traffic:Movement[],focus:number){
     const state=aspects(run,traffic);
     root.clear();
     let nearest=Infinity,aspect=2;
     const used=new Set<typeof pool[number]>();
     for(const b of blocks){
-      const distance=(b.z-run.position)*b.dir;
+      const distance=(b.z-(run?.position??focus))*b.dir;
       const value=state.get(b)!;
-      if(b.dir===run.direction&&distance>=0&&distance<nearest){nearest=distance;aspect=value}
-      if(Math.abs(b.z-focus)>448)continue;
-      const board=b.exit!==undefined?speedLimit(b.z+120*b.dir,b.dir,b.dir===run.direction?run.service:''):0;
+      if(b.dir===run?.direction&&distance>=0&&distance<nearest){nearest=distance;aspect=value}
+      if(Math.abs(b.z-focus)>(run?448:1100))continue;
+      const board=b.exit!==undefined?speedLimit(b.z+120*b.dir,b.dir,b.dir===run?.direction?run.service:''):0;
       let rig=pool.find(p=>!used.has(p)&&p.board===board);
       if(!rig){
         if(!templates.has(board))templates.set(board,mast(board));
@@ -94,8 +106,14 @@ export function signalSystem(){
         rig={node,lamp,board};pool.push(rig);
       }
       used.add(rig);
-      trainPose(b.z,b.dir,rig.node.matrix);
-      rig.node.matrix.multiply(new T.Matrix4().makeTranslation(-1.975,0,0));
+      if(b.mount){
+        trainPose(b.mount.z,1,rig.node.matrix);
+        rig.node.matrix.multiply(new T.Matrix4().makeTranslation(b.mount.x,0,0));
+        if((b.mount.z===b.z?1:-1)*b.dir<0)rig.node.matrix.multiply(new T.Matrix4().makeRotationY(Math.PI));
+      }else{
+        trainPose(b.z,b.dir,rig.node.matrix);
+        rig.node.matrix.multiply(new T.Matrix4().makeTranslation(-1.975,0,0));
+      }
       rig.node.matrixWorldNeedsUpdate=true;
       rig.lamp.material=lenses[value];
       rig.lamp.position.set(0,2.806+.411*value,-.217);

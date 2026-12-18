@@ -305,9 +305,25 @@ function pedal(held:boolean){
   else pedalTimer=window.setTimeout(()=>pedalButton.classList.remove('ack'),230);
 }
 
+const hornButton=document.querySelector<HTMLButtonElement>('[data-control="KeyH"]')!;
+const hornHolds=new Set<string|number>();
+function pressHorn(input:string|number,secondary:boolean){
+  if(!run||mode!=='driving')return;
+  if(!hornHolds.size)void sound.horn(secondary);
+  hornHolds.add(input);
+  hornButton.setAttribute('aria-pressed','true');
+}
+function releaseHorn(input?:string|number){
+  if(!hornHolds.size)return;
+  if(input===undefined)hornHolds.clear();
+  else hornHolds.delete(input);
+  if(hornHolds.size)return;
+  hornButton.setAttribute('aria-pressed','false');
+  sound.releaseHorn();
+}
 
 function setMode(next: typeof mode) {
-  if(mode!==next){clearDrag();stick.reset()}
+  if(mode!==next){clearDrag();stick.reset();releaseHorn()}
   mode = next;
   experience.dataset.mode = mode;
   experience.dataset.trip = String(Boolean(run));
@@ -585,6 +601,9 @@ async function start() {
     const clock=run?.clock??worldClock,player=observer(run);
     camera.userData.serviceTime=clock;
     const all=fleet.sample(clock,player);
+    sound.spatialTraffic(camera,all,run?.camera===1,run?{
+      ...player,id:'@player',end:'',speed:run.speed*run.gear,
+    }:undefined,run?.camera===3);
     nearby=fleet.update(camera.position,all,(z,i,dir)=>motion.carRoll(z,i,dir,14,false),1100,pixels);
     updateGates(camera.position,clock,all,player);
     const lightZ = run ? focus + 14*run.direction : (!isRegional&&visit===manggarai)?camera.position.z:walkPos.y;
@@ -675,7 +694,7 @@ async function start() {
 
   function cabInput(code: string, secondary=false) {
     if (!run || mode !== 'driving') return;
-    if(code==='KeyH')return sound.horn(secondary);
+    if(code==='KeyH')return pressHorn(code,secondary);
     if(code==='KeyP'){
       if(secondary)sound.cycleAnnouncer();
       else sound.announce();
@@ -706,6 +725,25 @@ async function start() {
   pauseButton.addEventListener('click', () => pause());
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-control]')) {
     const code = button.dataset.control!;
+    if(code==='KeyH'){
+      button.addEventListener('pointerdown',event=>{
+        if(event.button!==0||!run||mode!=='driving')return;
+        event.preventDefault();
+        button.setPointerCapture(event.pointerId);
+        pressHorn(event.pointerId,event.shiftKey);
+        renderer.domElement.focus({preventScroll:true});
+      });
+      for(const type of ['pointerup','pointercancel','lostpointercapture'] as const){
+        button.addEventListener(type,event=>releaseHorn(event.pointerId));
+      }
+      button.addEventListener('contextmenu',event=>event.preventDefault());
+      // Assistive activation has no pointer events. Ordinary clicks have
+      // already sounded on pointerdown, so don't retrigger on release.
+      button.addEventListener('click',event=>{
+        if(event.detail===0){pressHorn('click',event.shiftKey);releaseHorn('click')}
+      });
+      continue;
+    }
     if (code === 'Space') {
       button.addEventListener('pointerdown', (event) => {
         if (!run || mode !== 'driving') return;
@@ -777,7 +815,7 @@ async function start() {
   }
 
   settingsPanel.addEventListener('settings-open',()=>{
-    keys.clear();stick.reset();clearDrag();
+    keys.clear();stick.reset();clearDrag();releaseHorn();
     if(mode==='driving'||mode==='walking')sound.setActive(false,run);
   });
   settingsPanel.addEventListener('close',()=>{
@@ -787,7 +825,7 @@ async function start() {
   const leave=document.querySelector<HTMLDialogElement>('#leave-cab')!;
   function confirmLeave(){
     if(!run||leave.open)return;
-    keys.clear();stick.reset();clearDrag();pedal(false);
+    keys.clear();stick.reset();clearDrag();pedal(false);releaseHorn();
     sound.setActive(false,run);
     leave.returnValue='cancel';
     leave.showModal();
@@ -820,6 +858,7 @@ async function start() {
     clearDrag();
     stick.reset();
     pedal(false);
+    releaseHorn();
     if(mode==='driving'||mode==='walking')sound.setActive(false,run);
     const local=!isRegional&&visit===manggarai;
     const z=run?.position??(local?camera.position.z:walkPos.y);
@@ -931,6 +970,7 @@ async function start() {
   });
   document.addEventListener('keyup',event=>{
     keys.delete(event.code);
+    if(event.code==='KeyH')releaseHorn(event.code);
     if (event.code === 'Space' && pedalHeld) {
       pedal(false);
     }

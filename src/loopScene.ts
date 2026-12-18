@@ -9,8 +9,9 @@ import {canvasTexture,Model,paint,random} from './model';
 import {westScenery} from './westScenery';
 import {westInsideHall} from './westArchitecture';
 import {currentLine,isLoop,west,isPriuk,depotSites,stops,trainX,type Stop} from './line';
-import {jatiFork,jatiRoutes,jatiCrossing,layout,loopSection,parallelX,platforms,ease} from './layout';
+import {jatiFork,jatiRoutes,jatiCrossing,jatiEquipment,layout,loopSection,parallelX,platforms,ease} from './layout';
 import {track,secondX,viaduct,limitsAt} from './track';
+import {branchPath} from './railBranches';
 import {waysideLamp} from './night';
 import {catenary,foliage} from './details';
 import {byCrossing} from './crossings';
@@ -226,12 +227,14 @@ export function loopScenery(alongLine:Neighborhood){
     const first=isPriuk?Math.max(at,stops[0].z-180):at;
     const last=isPriuk||west==='tangerang'?Math.min(end,stops.at(-1)!.z+74):end;
     const duri=west==='tangerang'&&first<stops[0].z+205;
+    const owner=currentLine()+'/'+at;
+    const branch=(name:string,a:number,b:number,fn:(z:number)=>number,other=false)=>branchPath(owner,name,a,b,fn,other);
     track(m,trainX,duri?Math.max(first,stops[0].z-173):first,last);
     if(duri){
       const a=Math.max(first,stops[0].z+76),b=Math.min(last,stops[0].z+205);
-      if(b>a)track(m,trainX,a,b,parallelX,true);
+      if(b>a)track(m,trainX,a,b,branch('Duri',a,b,parallelX,true),true);
     }
-    track(m,secondX,first,last,z=>loopSection(z).other);
+    track(m,secondX,first,last,branch('Jalur balik',first,last,z=>loopSection(z).other,!duri));
     // Shared longitudinal slices prevent seams where the relief lines
     // merge or the paired tracks spread around a single island.
     const intervals=Math.ceil((end-at)/3);
@@ -250,7 +253,8 @@ export function loopScenery(alongLine:Neighborhood){
           if((west||isPriuk)&&at<stops[0].z+280)continue;
           const fork=isLoop&&side==='runningRight'&&at<=jatiFork&&a>=jatiFork;
           const until=Math.min(a,last,fork?jatiFork:Infinity);
-          if(until>Math.max(start,first))track(m,offset(Math.max(start,first)),Math.max(start,first),until,offset,true);
+          const lo=Math.max(start,first);
+          if(until>lo)track(m,offset(lo),lo,until,branch(side+' '+lane,lo,until,offset),true);
           start=a+3;
         }
       }
@@ -261,13 +265,13 @@ export function loopScenery(alongLine:Neighborhood){
         const s=loopSection(z);
         return s.siding??(i===5?s.runningRight:s.runningLeft)[0];
       };
-      if(b>a)track(m,offset(a),a,b,offset,true);
+      if(b>a)track(m,offset(a),a,b,branch('Siding '+i,a,b,offset),true);
     }
     // Both ends of the Bekasi express pair use the outer through track.
     if(isLoop)for(const i of [5,32]){
       const z=stops[i].z,enter=i===5,dir=enter?-1:1;
       const a=Math.max(at,z+(enter?-379:164)),b=Math.min(end,z+(enter?-269:269));
-      if(b>a)track(m,intercityX(a,dir),a,b,t=>intercityX(t,dir),true);
+      if(b>a)track(m,intercityX(a,dir),a,b,branch('Bekasi '+dir,a,b,t=>intercityX(t,dir)),true);
     }
     // One set of connecting rails for both services, all measured in the
     // same frame. No separate sections, walls or lamp posts inside the yard.
@@ -277,22 +281,23 @@ export function loopScenery(alongLine:Neighborhood){
       if(b>a){
         for(const dir of [-1,1]){
           const route=(v:number)=>dir>0?jatiRoutes(v-jng).outbound:jatiRoutes(v-jng).inbound;
-          track(m,route(a),a,b,route,true,false);
-          track(m,intercityX(a,dir),a,b,v=>intercityX(v,dir),true,false);
+          track(m,route(a),a,b,branch('Jatinegara '+dir,a,b,route),true,false);
+          track(m,intercityX(a,dir),a,b,branch('Jatinegara KAJJ '+dir,a,b,v=>intercityX(v,dir)),true,false);
         }
       }
       // Switch point machines & yellow/black dwarf markers along the Jatinegara west ladder.
-      for(const [dz,sx] of [
-        [82,trainX-8.8],[98,trainX-4.4],[114,trainX-1.15],[152,secondX+4.4],
-        [182,secondX+1.25],[214,trainX-1.15],[248,secondX+1.25]
+      for(const [dz,side] of [
+        [jatiCrossing[0],-1],[98,-1],[114,-1],[152,1],
+        [182,1],[jatiCrossing[1],-1],[248,1]
       ]){
         const vz=jng+dz;
         if(vz<at||vz>=end)continue;
+        const sx=jatiEquipment(vz,side);
         if(occupiedByOther('cikarang',vz,sx,.8,1.2,-1.1,1.2))continue;
         m.box(frame,[sx,-.66,vz],[.58,.28,1.12],2);
         m.box(creamRoad,[sx,-.5,vz],[.54,.06,1.06],2);
-        m.box(concrete,[sx+Math.sign(sx-7.6)*.55,-.6,vz+1.1],[.24,.46,.24],2);
-        m.box(frame,[sx+Math.sign(sx-7.6)*.55,-.3,vz+1.1],[.26,.16,.2],2);
+        m.box(concrete,[sx+side*.55,-.6,vz+1.1],[.24,.46,.24],2);
+        m.box(frame,[sx+side*.55,-.3,vz+1.1],[.26,.16,.2],2);
       }
     }
     for(let z=Math.ceil(at/18)*18;z<end;z+=18){

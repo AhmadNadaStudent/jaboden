@@ -2,6 +2,8 @@ import * as T from 'three';
 import {jpl14} from './crossings';
 import {azimuth,linePoint,mapToScene} from './geometry';
 import {sheds,sidings,homes} from './manggarai-yard.json';
+import {workshopRail} from './railBranches';
+import {polyline} from './curveData';
 import {packPaint} from './batches';
 import {worldMode} from './graphics';
 import {Model,paint,random} from './model';
@@ -217,15 +219,21 @@ function workshop(){
     }
   }
   // Limit service rails to the works. They are scenery outside the running lines.
-  for(const path of sidings)for(let j=1;j<path.length;j++){
+  const p=mapToScene(new T.Vector2(ox,oy));
+  const frame=new T.Matrix4().makeRotationY(-azimuth).setPosition(p.x,-16.53,p.y),inverse=frame.clone().invert();
+  for(const [index,source] of sidings.entries()){
+    const curve=workshopRail(index,source.map(([x,z])=>new T.Vector3(x-ox,.7695,z-oy).applyMatrix4(frame)));
+    const path=polyline(curve,.025).map(v=>{v.applyMatrix4(inverse);return [v.x+ox,v.z+oy]});
+    for(let j=1;j<path.length;j++){
     const [a,b]=path[j-1],[c,d]=path[j],length=Math.hypot(c-a,d-b);
-    if(length<.5)continue;
+    if(length<.001)continue;
     const angle=Math.atan2(c-a,d-b),x=(a+c)/2-ox,z=(b+d)/2-oy;
     m.box(metal,[x,.087,z],[2.2,.07,length+.08],2,[0,angle,0]);
     for(const sign of [-1,1])m.box(silver,[x+sign*.54*Math.cos(angle),.155,z-sign*.54*Math.sin(angle)],
       [.095,.09,length+.08],2,[0,angle,0]);
   }
-  const group=m.finish(),p=mapToScene(new T.Vector2(ox,oy));
+  }
+  const group=m.finish();
   group.name='Balai Yasa Manggarai';
   group.position.set(p.x,-16.53,p.y);
   group.rotation.y=-azimuth;

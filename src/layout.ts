@@ -1,5 +1,5 @@
 import measuredSwitches from './switches.json';
-import {loopStart,west,westStops,isRegional,isPriuk,priukStops,isLoop,loopStops,onLayoutChange,isNambo, stops, gambir, trainX, type Stop} from './line';
+import {carCount,carPitch,loopStart,west,westStops,isRegional,isPriuk,priukStops,isLoop,loopStops,onLayoutChange,isNambo, stops, gambir, trainX, type Stop} from './line';
 
 export const doubleTrack = trainX+4.25;
 export const islandPitch = 8.7;
@@ -164,21 +164,59 @@ function yard(stop:Stop,index:number){
 }
 export const loopYards=loopStops.map(yard),priukYards=priukStops.map(yard);
 const westYards={rangkas:westStops.rangkas.map(yard),tangerang:westStops.tangerang.map(yard)};
-// Coordinates from the ordered ways of the six OSM passenger relations.
 export const bogies=[2.73,16.82] as const;
+export const axleHalfSpacing=.73;
+// Distances from the nose, using the same car spacing and wheels as the 205.
+export const axleOffsets=Array.from({length:carCount},(_,car)=>bogies.flatMap(center=>[
+  car*carPitch+center-axleHalfSpacing,car*carPitch+center+axleHalfSpacing,
+])).flat();
+// Signed distance from the cab nose to the first wheelset of the cab car
+// in the current direction of travel, including reverse shunting.
+export function cabAxleOffset(direction:number,gear:number){
+  return direction*axleOffsets[gear<0?3:0];
+}
+// Coordinates from the ordered ways of the six OSM passenger relations.
 const shifted=(values:number[],base=loopStart)=>values.map(d=>d+base);
 const mainPoints=shifted(measuredSwitches.bogor,stops[0].z);
 const branchPoints=shifted(measuredSwitches.nambo,stops[0].z);
 export const westSwitches={rangkas:shifted(measuredSwitches.rangkas),tangerang:shifted(measuredSwitches.tangerang)};
 export const priukSwitches=shifted(measuredSwitches.priuk);
-export const loopSwitches=shifted(measuredSwitches.cikarang);
-export const switchSites=()=>west?westSwitches[west]:isPriuk?priukSwitches:isLoop?loopSwitches:isNambo?branchPoints:mainPoints;
+const measuredLoop=shifted(measuredSwitches.cikarang);
+let activeMain=mainPoints,activeBranch=branchPoints;
+export function setTurnoutSites(sites:number[]){
+  function merge(base:number[],extra:number[]){
+    const result=base.slice();
+    for(const z of extra)if(!result.some(v=>Math.abs(z-v)<2))result.push(z);
+    return result.sort((a,b)=>a-b);
+  }
+  activeMain=merge(mainPoints,sites);
+  activeBranch=merge(branchPoints,sites.filter(z=>z<branchStart));
+}
+export const switchSites=()=>west?westSwitches[west]:isPriuk?priukSwitches:isLoop?loopSwitches:isNambo?activeBranch:activeMain;
 const sectionSource=()=>west??(isPriuk?'priuk':'cikarang');
 // One west throat serves both arms of the Cikarang loop. The two north
 // roads continue to Pondok Jati, the south pair climbs towards Matraman.
 // The two arms use independent track frames beyond this turnout.
 export const jatiFork=loopStops[11].z+262;
 export const jatiCrossing=[83,219] as const;
+// Keep surveyed intermediate sites. Both services cross the same curve ends.
+const jatiEnds=jatiCrossing.map(d=>loopStops[11].z+d);
+export const loopSwitches=[...measuredLoop,...[...jatiEnds,...jatiEnds.map(mirrorZ)]
+  .filter(z=>!measuredLoop.some(site=>Math.abs(site-z)<2))].sort((a,b)=>a-b);
+// Both loop legs share one physical ladder, in the west throat's frame.
+export function jatiCenters(z:number){
+  const s=loopSection(z,'cikarang'),d=z-loopStops[11].z;
+  const xs=[...s.rightTracks,trainX,s.other,...s.leftTracks];
+  if(d>=jatiCrossing[0]&&d<=jatiCrossing[1]){
+    const r=jatiRoutes(d);
+    xs.push(r.inbound,r.outbound,r.expressIn,r.expressOut);
+  }
+  return xs.sort((a,b)=>a-b);
+}
+export function jatiEquipment(z:number,side:number){
+  const xs=[-.6,0,.6,1.3].flatMap(k=>jatiCenters(z+k));
+  return (side<0?Math.min(...xs):Math.max(...xs))+side*1.85;
+}
 const jatiNorth=trainX-4.25;
 export function jatiRoutes(d:number){
   const south=doubleTrack+(islandPitch-4.25)*(1-ease(d,74,273));

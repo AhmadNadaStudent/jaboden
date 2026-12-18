@@ -20,10 +20,11 @@ const outfits=[
 ];
 const cloth=new T.MeshStandardMaterial({vertexColors:true,roughness:.88});
 const models:T.BufferGeometry[]=[];
-function person(style:number,far=false){
-  const index=style+(far?outfits.length:0);
+const uniform=0xf3f1e9;
+function person(style:number,far=false,dispatcher=false){
+  const index=dispatcher?2*outfits.length:style+(far?outfits.length:0);
   if(models[index])return models[index];
-  const [shirt,pants,wrap,skin]=outfits[style];
+  const [jacket,pants,wrap,skin]=outfits[style],shirt=dispatcher?uniform:jacket;
   const staff=style===6, scarf=style===1||style===3||style===7;
   const phone=style===0||style===3||style===5;
   const positions:number[]=[],colors:number[]=[],indices:number[]=[];
@@ -81,7 +82,7 @@ function person(style:number,far=false){
   const f=phone ? 0.046:.018;
   loft(skin,[[1.46,.04,.052,0,f+.024],[1.508,.076,.086,0,f+.015],[1.61,.093,.105,0,f],
     [1.686,.077,.088,0,f],[1.727,.018,.024,0,f]],12);
-  loft(staff?navy:scarf?wrap:0x231d1b,[[1.608,.097,.103,0,f-.014],[1.69,.098,.112,0,f-.006],
+  loft(dispatcher?0xbd2821:staff?navy:scarf?wrap:0x231d1b,[[1.608,.097,.103,0,f-.014],[1.69,.098,.112,0,f-.006],
     [1.739,.069,.08,0,f],[1.755,.018,.019,0,f]]);
   if(scarf){
     loft(wrap,[[1.256,.17,.119,0,.017],[1.39,.186,.103],[1.492,.119,.103,0,-.01],
@@ -93,6 +94,7 @@ function person(style:number,far=false){
   for(const s of [-1,1]){
     const x=s*.035;
     link(0x39281f,[x-.011,1.581,f+.096],[x+.008,1.581,f+.096],.004);
+    if(dispatcher&&s===-1)continue; // Animated right arm holds the departure board.
     const elbow:P=[s*.231,1.075,.053];
     const bent=phone&&(s===1||style===3);
     const wrist:P=bent?[s*.041,1.182,.298]:[s*.213,.832,.106];
@@ -107,7 +109,14 @@ function person(style:number,far=false){
   if(phone){
     loft(0x19232b,[[1.192,.048,.011,0,.299],[1.336,.048,.011,0,.336]],6);
   }
-  if(staff){
+  if(dispatcher){
+    loft(navy,[[.852,.193,.135],[.89,.193,.135]]);
+    link(navy,[0,1.422,.095],[0,1.26,.143],.021,.027);
+    link(navy,[0,1.26,.143],[0,.974,.155],.027,.038);
+    link(navy,[-.143,1.235,.113],[-.064,1.235,.14],.018);
+    for(const side of [-1,1])link(navy,[side*.095,1.429,.01],[side*.198,1.391,.01],.021);
+    link(0xffc25a,[0,1.691,.111],[0,1.691,.13],.021);
+  }else if(staff){
     for(const y of [1.015,1.212])loft(0xf0e775,[[y,.199,.137,0,.012],[y+.043,.199,.137,0,.012]]);
     link(navy,[0,1.414,.092],[0,.833,.136],.009);
   }else if(!scarf){
@@ -125,6 +134,26 @@ function person(style:number,far=false){
   mesh.setIndex(indices);mesh.computeVertexNormals();
   models[index]=mesh;
   return mesh;
+}
+
+export function departureOfficer(){
+  const root=new T.Mesh(person(6,false,true),cloth),arm=new T.Group();
+  root.name='PPKA · Semboyan 40';
+  arm.position.set(-.183,1.346,.03);
+  root.add(arm);
+  function part(shape:T.BufferGeometry,color:number,y:number,z=0){
+    const mesh=new T.Mesh(shape,new T.MeshStandardMaterial({color}));
+    mesh.position.set(0,y,z);
+    arm.add(mesh);
+    return mesh;
+  }
+  part(new T.CylinderGeometry(.071,.038,.54,10),uniform,-.25);
+  part(new T.CapsuleGeometry(.039,.055,3,8),outfits[6][3],-.55);
+  part(new T.CylinderGeometry(.015,.015,.285,8),navy,-.65);
+  // Both faces of the green disc have a white rim.
+  part(new T.CylinderGeometry(.18,.18,.02,32),0xffffff,-.96).rotation.x=Math.PI/2;
+  part(new T.CylinderGeometry(.15,.15,.025,32),0x00a049,-.96).rotation.x=Math.PI/2;
+  return {root,arm};
 }
 
 // Three runs LOD.update before collecting the draw list. Keep the batches

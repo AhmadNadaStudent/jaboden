@@ -3,6 +3,15 @@ import {trainX, stops, gambir, type Stop} from './line';
 import {islandPitch, junctions, layout, parallelX, ease, type Junction} from './layout';
 import {track} from './track';
 import {kotaYard} from './kota';
+import {branchPath} from './railBranches';
+import {isNambo} from './line';
+
+function siding(m:Model,stop:Stop,x:number,a:number,b:number,path:(z:number)=>number){
+  const owner=String(isNambo)+'/'+stop.code;
+  const curve=branchPath(owner,stop.name+' · cabang '+x,a,b,path);
+  track(m,x,a,b,curve,true);
+  return curve;
+}
 
 const steel=paint(0x756e60,.43,.51), iron=paint(0x403932), box=paint(0x464d4b);
 const concrete=paint(0x938778), stopRed=paint(0xad2823), pale=paint(0xe5e3d2), gold=paint(0xd2a120);
@@ -29,7 +38,7 @@ function throat(m:Model,j:Junction,mirror=false){
     const delta=Math.abs(a-b)-1.07;
     return a+sign*(1.07+delta*f*(2-f));
   }
-  track(m,a,Math.min(start,finish),Math.max(start,finish),path,true);
+  siding(m,j.stop,a,Math.min(start,finish),Math.max(start,finish),path);
   for(const s of [-1,1]){
     m.box(iron,[a+s*.392,-.596,j.at],[.065,.059,3.04],2);
     for(const d of [-1,1])m.box(steel,[a+s*.346,-.602,j.at+d*1.696],[.062,.064,.404],2,[0,-s*d*.205,0]);
@@ -47,11 +56,11 @@ export function yardTracks(m:Model,stop:Stop){
     const terminal=stop.name!=='Citayam';
     for(let i=stop.name==='Nambo'?1:2;i<rails.length;i++){
       const a=-294-(i-2)*21,x=rails[i];
-      track(m,x,z+a,z+(terminal?66:218),v=>{
+      siding(m,stop,x,z+a,z+(terminal?66:218),v=>{
         const f=ease(v-z,a,-171)*(terminal?1:1-ease(v-z,74,218));
         const main=parallelX(v);
         return main+(x-main)*f;
-      },true);
+      });
     }
     if(terminal)for(const x of rails)buffer(m,x,z+64,-1);
     return;
@@ -63,14 +72,14 @@ export function yardTracks(m:Model,stop:Stop){
   }
   if(pair||stop.code===stops[18].code||stop.code===stops[19].code){
     const active=pair?[rails[0],rails[3]]:[rails[1]];
-    for(const x of active)track(m,x,z-170,z+74,()=>x,true);
+    for(const x of active)siding(m,stop,x,z-170,z+74,()=>x);
     if(stop.code===stops[19].code){
       // Inner track 2 branches from the northbound relief track.
       const x=rails[2];
-      track(m,x,z-337,z+228,v=>{
+      siding(m,stop,x,z-337,z+228,v=>{
         const f=ease(v-z,-337,-170)*(1-ease(v-z,74,228));
         return parallelX(v)*(1-f)+x*f;
-      },true);
+      });
     }
     return;
   }
@@ -94,10 +103,10 @@ export function yardTracks(m:Model,stop:Stop){
     paths.set(i,alignment);
     // The Priuk tracks continue into the branch instead of ending at buffers.
     if(i===3||i===4){
-      track(m,x,z-179,z+64,undefined,true);
+      siding(m,stop,x,z-179,z+64,()=>x);
       continue;
     }
-    track(m,x,z-179,z+distance,alignment,true);
+    paths.set(i,siding(m,stop,x,z-179,z+distance,alignment));
     if(through||i===3)buffer(m,alignment(z+distance),z+distance,-1);
   }
   for(const x of rails){

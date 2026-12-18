@@ -22,9 +22,12 @@ function runFfmpeg(args) {
 // The first cue has wheel impacts and the old B02 take has a second attack.
 function extractStationChime() {
   const tmp = path.join(tmpDir, 'chime-station.mp3');
+  // Leave the top end open for the in-game speaker. Bring out the recorded
+  // overtones of the two bells without boosting the carriage hiss with them.
   const filter = 'atrim=start=6.16:end=8.48,asetpts=PTS-STARTPTS,' +
-    'highpass=f=380,highpass=f=380,lowpass=f=2500,' +
-    'afade=t=in:d=0.06,afade=t=out:st=2.12:d=0.20,volume=2.7dB';
+    'highpass=f=280,equalizer=f=1332:t=q:w=6:g=7,' +
+    'equalizer=f=1557:t=q:w=6:g=6,equalizer=f=1998:t=q:w=6:g=5,' +
+    'afade=t=in:d=0.025,afade=t=out:st=2.12:d=0.20,volume=3.6dB';
   runFfmpeg(['-i', path.join(outDir, 'arr-B20.mp3'), '-af', filter,
     '-ar', '24000', '-ac', '1', '-b:a', '96k', tmp]);
   writeOut(tmp, path.join(outDir, 'chime-station.mp3'));

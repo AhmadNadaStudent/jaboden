@@ -2,12 +2,13 @@ import * as T from 'three';
 import {airportCar} from './airportModel';
 import {serviceBoard,type series205} from './series205';
 import {intercityFleet} from './intercityModel';
-import {coachPitch,locoLength,type Service} from './intercity';
+import {coachPitch,locoLength,departureCues,type Service} from './intercity';
+import {departureOfficer} from './commuters';
 import {trainLength,carPitch,withAlignment,loopStops,type LineChoice} from './line';
 import {linePoint,mirrorZ,returnJoin} from './geometry';
-import {branchStart} from './layout';
+import {branchStart,ease} from './layout';
 import {scheduledTrains,type Scheduled} from './network';
-import {trainPoint,type Movement} from './railPosition';
+import {trainPoint,placeOfficer,type Movement} from './railPosition';
 import {radii} from './spatial';
 import {adaptive,noLod} from './graphics';
 import {releaseInstances} from './model';
@@ -103,6 +104,7 @@ function proxy(t:Scheduled,boxes:T.InstancedMesh,medium:boolean){
 
 export function trafficScene(scene:T.Scene,train:T.Group,place:ReturnType<typeof series205>['place']){
   const root=new T.Group(),express=intercityFleet(scene);
+  const officers:ReturnType<typeof departureOfficer>[]=[];
   root.name='Jaboden · NPC';scene.add(root);
   const template=train.clone();
   const active=new Map<string,T.Object3D>();
@@ -179,6 +181,24 @@ export function trafficScene(scene:T.Scene,train:T.Group,place:ReturnType<typeof
       });
     }
     express(full,trainPoint,last);
+    let used=0;
+    for(const t of full){
+      if(!t.dispatch)continue;
+      if(!officers[used]){
+        const officer=departureOfficer();
+        officers.push(officer);root.add(officer.root);
+      }
+      const {root:agent,arm}=officers[used++];
+      agent.visible=true;
+      if(agent.userData.service!==t.id||agent.userData.station!==t.dispatch.station){
+        placeOfficer(t,agent);
+        agent.userData={service:t.id,station:t.dispatch.station};
+      }
+      const left=t.dispatch.remaining;
+      const raised=ease(departureCues.raise-left,0,.8)*ease(left,departureCues.horn,departureCues.horn+1);
+      arm.rotation.z=-.18-2.72*raised;
+    }
+    for(let i=used;i<officers.length;i++)officers[i].root.visible=false;
     for(const [id,model] of active)if(!keep.has(id))release(id,model);
     root.userData={tiers,visible,total:traffic.length};
     return tiers[0]+tiers[1]>0;

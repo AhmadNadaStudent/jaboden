@@ -7,6 +7,7 @@ import {coachPitch} from './intercity';
 import {cc206} from './cc206';
 import {track,secondX} from './track';
 import {ease} from './layout';
+import {branchPath} from './railBranches';
 
 const wall=paint(0xe0ded4),trim=paint(0x45505b),navy=paint(0x253851),orange=paint(0xe27727);
 const windowGlass=paint(0x182d3a,.24,.2),roof=paint(0x888d92),concrete=paint(0x888377);
@@ -45,11 +46,12 @@ function depot(site:typeof depotSites[number]){
     const start=-375+i*18;
     // Mirror the throat as well as the track centres on the return pass.
     const ends=[z+side*start,z+side*295];
-    track(m,x(0),Math.min(...ends),Math.max(...ends),v=>{
+    const path=branchPath('depot','Cipinang '+i,Math.min(...ends),Math.max(...ends),v=>{
       let offset=0;
       for(let j=0;j<=i;j++)offset+=(j===0?6:5.25)*ease((v-z)*side,-375+j*18,-234+j*25);
       return x(offset);
-    },true,false);
+    });
+    track(m,x(0),Math.min(...ends),Math.max(...ends),path,true,false);
     const rail=x(6+5.25*i);
     m.box(red,[rail,-.19,z+side*295],[2.61,.24,.26]);
     // Stagger the ends so the shed, generator cars and stored engines
@@ -61,7 +63,7 @@ function depot(site:typeof depotSites[number]){
         const dining=car===Math.floor(count/2);
         const vehicle=coach(ng,generator,dining);
         vehicle.name='CPN · '+(generator?'P':dining?'M':ng?'K1 NGSS2':'K3 Mild Steel');
-        park(vehicle,rail,start+car*coachPitch,reverse);
+        park(vehicle,path(z+side*(start+car*coachPitch)),start+car*coachPitch,reverse);
       }
     }else{
       for(let j=0;j<3;j++)park(cc206(false,false),rail,(i===2?-56:23)+j*22,j===1);

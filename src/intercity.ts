@@ -1,13 +1,16 @@
 import table from './timetable-intercity.json';
-import {gambir,west,isPriuk,isLoop,itinerary,loopStops,trainX,trainLength} from './line';
+import {gambir,west,isPriuk,isLoop,itinerary,loopStops,trainX,trainLength,type Stop} from './line';
 import {loopSection,parallelX,islandPitch,ease,jatiRoutes} from './layout';
 
 export type Stock='NGSS2'|'Mild Steel';
 export type Service={
   id:string; end:string; front:number; dir:number;
+  dispatch?:{station:Stop;remaining:number};
   relation?:string;airport?:boolean;speed?:number;limit?:number;stock?:Stock; length?:number; right?:boolean; independent?:boolean;
 };
-type Point={at:number;arr:number;dep:number;stop:boolean;limit:number};
+// Seconds before the scheduled roll-out. The paddle precedes both audible signals.
+export const departureCues={raise:12,whistle:9,horn:4.15};
+type Point={at:number;arr:number;dep:number;stop:boolean;station?:Stop;limit:number};
 type Slot={id:string;end:string;relation:string;dir:number;stock:Stock;length:number;points:Point[]};
 export const locoLength=15.849,coachPitch=20.92;
 const south=itinerary(false),c=loopStops;
@@ -34,7 +37,8 @@ for(const t of table){
       const stop=terminal||time.length===2;
       // Coordinates describe the locomotive nose, not the middle of the train.
       const at=stop&&key!=='BKS'?z-52+dir*(length/2+4):z;
-      points.push({at,arr:time[0],dep:time.at(-1)!,stop,limit:limits[key]??0});
+      const station=stop?(key==='GMR'?gambir:c.find(s=>s.z===z)):undefined;
+      points.push({at,arr:time[0],dep:time.at(-1)!,stop,station,limit:limits[key]??0});
     }
     // Allow the whole train to clear a junction before releasing the model.
     const a=points[0],b=points.at(-1)!;
@@ -70,7 +74,12 @@ function position(slot:Slot,seconds:number){
   for(let i=0;i<points.length;i++){
     const b=points[i];
     if(now>b.dep)continue;
-    if(!i||now>=b.arr)return {front:b.at,speed:velocity(i),limit:b.limit};
+    if(!i||now>=b.arr){
+      // The final point also has a dwell while the arrived consist is parked.
+      const remaining=b.dep-now;
+      const dispatch=b.station&&i+1<points.length&&remaining<=20?{station:b.station,remaining}:undefined;
+      return {front:b.at,speed:velocity(i),limit:b.limit,dispatch};
+    }
     const a=points[i-1],duration=b.arr-a.dep;
     const u=(now-a.dep)/duration;
     // Integrate a trapezoid exactly. Reduce ramp time on tightly timed
@@ -179,7 +188,7 @@ export function intercityTraffic(seconds:number,dir:number,focus:number,commuter
       return other.stock||Math.abs(intercityX(z,slot.dir)-(slot.dir>0?trainX:parallelX(z)))<3.3;
     };
     if(commuters.some(conflict)||out.some(conflict))continue;
-    out.push({id:slot.id,end:slot.end,relation:slot.relation,dir:slot.dir,front,speed,limit,stock:slot.stock,length:slot.length,
+    out.push({id:slot.id,end:slot.end,relation:slot.relation,dir:slot.dir,front,speed,limit,dispatch:movement.dispatch,stock:slot.stock,length:slot.length,
       right:(lateral-(dir>0?trainX:parallelX(front)))*dir<0,independent});
   }
   return out;

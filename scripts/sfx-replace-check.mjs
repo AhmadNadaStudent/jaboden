@@ -93,9 +93,11 @@ try{
   await page.click('[data-key="points1"]');
   assert.match(await page.textContent('#sfx-cur-title'),/Cepat/);
   assert.match(await page.textContent('[data-key="points2"]'),/Pelan/);
+  const oldPoint=await readFile('SFX/Point1.wav');
   page.once('dialog',d=>d.accept());
   await pick('replace',resolve('SFX/Point2.wav'));
-  assert.deepEqual(await readFile('SFX/Point1.wav'),await readFile('SFX/Point2.wav'));
+  assert.ok((await readFile('SFX/clack-fast.wav')).equals(await readFile('SFX/Point2.wav')));
+  assert.ok((await readFile('SFX/Point1.wav')).equals(oldPoint));
   assert.match(await page.textContent('#sfx-time'),/00:02\.5/);
   assert.deepEqual(errors,[]);
   console.log('Passed custom audio, undo/redo, validation, cancel, MP3/WAV writes, backups and cached PA playback');

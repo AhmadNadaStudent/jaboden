@@ -7,6 +7,7 @@ import { weatherSurface, type Environment } from './surfaces';
 import { trainX as x, noseZ } from './driving';
 import { trackPoint } from './geometry';
 import { stops, carLength as length, carPitch } from './line';
+import { axleHalfSpacing } from './layout';
 import {reflectionLayer} from './reflections';
 import { trainGlass } from './glazing';
 
@@ -414,7 +415,7 @@ export function series205(env:Environment,mobile:boolean) {
       for(const end of [-1,1]){
         const pos=z+end*7.045;
         m.box(gear,[x+s*.891,-.187,pos],[.532,.395,2.41]);
-        for(const d of [-.73,.73]) {
+        for(const d of [-axleHalfSpacing,axleHalfSpacing]) {
           m.cylinder(gear,[x+s*.565,-.262,pos+d],.637,.192,[0,0,pi/2]);
           m.cylinder(seal,[x+s*1.103,-.188,pos+d],.276,.131,[0,0,pi/2]);
         }

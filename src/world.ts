@@ -1,4 +1,5 @@
 import {effects,focalPixels} from './graphics';
+import {trainAudio} from './audio';
 import * as T from 'three';
 import './world.css';
 import {cameraGestures} from './gestures';
@@ -11,7 +12,8 @@ import {corridor,networkLines,scheduledTrains} from './network';
 import {terrainHeight} from './spatial';
 import {withAlignment,selectLine,itinerary,lineName,type LineChoice} from './line';
 import {clockLabel} from './operations';
-import {trafficScene} from './fleet';
+import {trafficScene,project} from './fleet';
+import {signalSystem} from './signals';
 import {crossingScene} from './crossingScene';
 import {nightLighting} from './night';
 import {stationFilm,sunDir,updateDaylight} from './optics';
@@ -321,6 +323,8 @@ export function explore({fps,renderer,camera,scene,sun,hemi,line,train,place,sho
   const lights=nightLighting(scene,mobile),gates=crossingScene(scene);
   const p=new T.Vector2(),shift=new T.Vector2();
   scene.add(line.root);
+  const signals=signalSystem();
+  scene.add(signals.root);
   let focusLine=initial,stops=itinerary(initial);
   const ground=terrainTile(scene,mobile,()=>{dirty=true});
   const fog=scene.fog as T.Fog;
@@ -433,6 +437,28 @@ export function explore({fps,renderer,camera,scene,sun,hemi,line,train,place,sho
     getReturnHref:()=>panel.querySelector('a')?.getAttribute('href')||'/',
   });
   editBtn.onclick=()=>editor.toggle();
+  const audioBtn=document.createElement('button');
+  audioBtn.id='world-sound';editBtn.after(audioBtn);
+  const sound=trainAudio(audioBtn);
+  const editSound=app.querySelector<HTMLButtonElement>('#ed-sound')!;
+  let unlocked=false,muted=false;
+  function soundState(){
+    for(const btn of [audioBtn,editSound]){
+      btn.textContent=muted?'Suara: mati':unlocked?'Suara: aktif':'Suara';
+      btn.setAttribute('aria-pressed',String(unlocked&&!muted));
+      btn.setAttribute('aria-label',unlocked&&!muted?'Matikan suara':'Nyalakan suara');
+    }
+    sound.setActive(unlocked&&!muted&&!document.hidden);
+  }
+  function unlock(e:Event){
+    if(unlocked||!e.isTrusted||e.target instanceof Element&&e.target.closest('#world-sound,#ed-sound'))return;
+    unlocked=true;soundState();
+  }
+  window.addEventListener('pointerdown',unlock,true);
+  window.addEventListener('keydown',unlock,true);
+  document.addEventListener('visibilitychange',soundState);
+  audioBtn.onclick=editSound.onclick=()=>{muted=unlocked&&!muted;unlocked=true;soundState()};
+  soundState();
   function hint(){
     const action=locked()?'Esc  Lepas mouse':'Klik  Kunci mouse';
     help.textContent='WASD  Pindah   ·   Q / E  Turun / naik   ·   Shift  Cepat   ·   '+action+'   ·   Tab  Editor 3D   ·   Scroll  Zoom   ·   Home  Reset';
@@ -581,10 +607,19 @@ export function explore({fps,renderer,camera,scene,sun,hemi,line,train,place,sho
     updateCurves(camera.position);
     editor.syncAfterStream();
     const traffic=fleet.sample(clock);
+    selectLine(focusLine);
+    signals.update(null,traffic.flatMap(t=>{
+      const local=project(t,focusLine,z);
+      return local?[{...t,...local}]:[];
+    }),z);
     lastTraffic=fleet.update(camera.position,traffic,undefined,fog.far,focalPixels(camera));
     gates(camera.position,clock,traffic);
     withAlignment(focusLine,()=>lights(sunDir.y,undefined,z,z-600));
     const near=stops[nearestStop()];
+    if(unlocked&&!muted&&!document.hidden){
+      sound.platform(near.name,clock,camera.position.distanceTo(linePoint(focusLine,near.z)));
+      sound.spatialTraffic(camera,traffic,false);
+    }
     const {deg,dir,pDeg}=headingInfo(yaw,pitch);
     label.textContent=near.name;
     status.textContent=lineName(focusLine)+'   ·   '+Math.round(altitude-rail.y)+' m di atas rel   ·   '+clockLabel(clock)+' WIB';

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { signedCurvature } from './geometry';
-import { ease, switchSites, bogies } from './layout';
+import { ease, switchSites, cabAxleOffset } from './layout';
 import type { Driving } from './driving';
 
 export type MotionSetting = 'sway' | 'banking';
@@ -108,7 +108,7 @@ export function createTrainMotion(reducedMotion = false) {
 
     // Trigger crisp suspension jolt when crossing track switches (wesel)
     if (prevZ !== undefined && speed > 0.8 && Math.abs(run.position - prevZ) < 12) {
-      const offset=run.direction*bogies[run.gear<0?1:0];
+      const offset=cabAxleOffset(run.direction,run.gear);
       for (const point of switchSites()) {
         const at=point+offset;
         if ((prevZ < at && run.position >= at) || (prevZ > at && run.position <= at)) {

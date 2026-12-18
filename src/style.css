@@ -259,7 +259,7 @@ dialog li { margin-bottom: .85rem; }
 #signal[data-aspect="1"] {--lamp:#ffca54}
 #signal[data-aspect="0"] {--lamp:#ff5648}
 .cab-buttons button[aria-pressed=true] {background:#478ff344;color:#ffd380;border-radius:.25rem}
-.cab-buttons [data-control=Space] {touch-action:none;user-select:none}
+.cab-buttons [data-control=Space],.cab-buttons [data-control=KeyH] {touch-action:none;user-select:none}
 .cab-buttons [data-control=KeyQ] {color:#ff9f8b}
 .cab-buttons button {padding:.44rem .54rem;font-size:.82rem}
 @media(max-width:1110px){
@@ -687,6 +687,8 @@ dialog li { margin-bottom: .85rem; }
 #leave-cab button[value=leave],#atlas #atlas-trains[aria-pressed=true],#atlas #atlas-trains[aria-pressed=true]:hover {color:#062449;background:#97e6ff}
 #atlas-trains {display:flex;align-items:center;gap:.38rem;white-space:nowrap;font:600 .85rem system-ui;padding:.5rem .7rem}
 #atlas-trains svg {width:1.1rem;height:1.1rem;fill:none;stroke:currentColor;stroke-width:1.8}
+#atlas #atlas-switches {border:1px solid #6596bc87;border-radius:.45rem;color:#e3f3ff;background:#15416b;cursor:pointer;padding:.5rem .7rem;font:600 .85rem system-ui}
+#atlas #atlas-switches[aria-pressed=true] {background:#97e6ff;color:#062449}
 @media(max-width:700px){
   #cab-hud .readout {max-width:calc(100vw - 5.1rem)}
   #cab-hud .speed {display:grid;text-align:right}

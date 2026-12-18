@@ -226,6 +226,47 @@ export function createWorldEditor(
   let toastTimer = 0;
   let backups: BackupEntry[] = [];
   let rightMouseDown = false;
+  // If browser policy rejects pointer lock, continue turning at the viewport edge.
+  let edgeFrame=0,edgeTime=0;
+  function edgeLook(now:number){
+    edgeFrame=0;
+    if(!enabled||!rightMouseDown||document.pointerLockElement)return;
+    const x=lastNavX<=3?-1:lastNavX>=innerWidth-4?1:0;
+    const y=lastNavY<=3?-1:lastNavY>=innerHeight-4?1:0;
+    if(!x&&!y)return;
+    const delta=Math.min(50,now-edgeTime)*.52;edgeTime=now;
+    bridge.lookBy(x*delta,y*delta);
+    edgeFrame=requestAnimationFrame(edgeLook);
+  }
+  function endFly(){
+    cancelAnimationFrame(edgeFrame);edgeFrame=0;
+    if(!rightMouseDown)return;
+    rightMouseDown=false;
+    if(document.pointerLockElement===canvas)document.exitPointerLock();
+  }
+  window.addEventListener('blur',endFly);
+  window.addEventListener('pointercancel',endFly);
+  let flyRequested=false;
+  document.addEventListener('pointerlockerror',()=>{flyRequested=false});
+  document.addEventListener('pointerlockchange',()=>{
+    if(flyRequested&&document.pointerLockElement===canvas&&!rightMouseDown)document.exitPointerLock();
+    flyRequested=false;
+    if(enabled&&document.pointerLockElement!==canvas)rightMouseDown=false;
+  });
+  // Keep compatibility mouse events alive. Gecko may reject a lock until focus settles.
+  let retryFly=false;
+  function lockFly(){
+    flyRequested=true;
+    try{canvas.requestPointerLock?.()?.catch(()=>{flyRequested=false})}catch{flyRequested=false}
+  }
+  canvas.addEventListener('mousedown',e=>{
+    if(!enabled||!rightMouseDown||e.button!==2)return;
+    retryFly=true;
+    lockFly();
+  });
+  document.addEventListener('mousemove',e=>{
+    if(enabled&&rightMouseDown&&document.pointerLockElement===canvas)bridge.lookBy(e.movementX,e.movementY);
+  });
   let middleMouseDown = false;
   let lastNavX = 0;
   let lastNavY = 0;
@@ -246,6 +287,7 @@ export function createWorldEditor(
         <button type="button" class="ed-btn" id="ed-w-map" title="Buka peta jaringan (M)">Peta <kbd>M</kbd></button>
         <button type="button" class="ed-btn" id="ed-w-copy" title="Salin koordinat XYZ & tautan kamera">Salin XYZ</button>
         <button type="button" class="ed-btn" id="ed-w-glb" title="Ekspor area sekitar kamera ke file GLB">Ekspor GLB</button>
+        <button class="ed-btn" id="ed-sound" type="button">Suara</button>
         <a class="ed-btn" id="ed-w-back" href="/" title="Kembali ke Simulator KRL">Simulator</a>
       </div>
 
@@ -687,7 +729,6 @@ export function createWorldEditor(
   }
 
   function setGizmoMode(mode: ModalKind) {
-    if(kit.pointMode())mode='translate';
     controls.setMode(mode);
     for (const btn of toolsEl.querySelectorAll<HTMLButtonElement>('[data-mode]')) {
       btn.classList.toggle('active', btn.dataset.mode === mode);
@@ -776,7 +817,8 @@ export function createWorldEditor(
       modal.axis === 'Y' ? 1 : 0,
       modal.axis === 'Z' ? 1 : 0,
     );
-    if (modal.localAxis) dir.applyQuaternion(modal.startQuat).normalize();
+    if (modal.localAxis&&kit.pointMode()&&modal.kind==='translate'&&modal.axis==='X')dir.copy(kit.relativeAxis());
+    else if (modal.localAxis) dir.applyQuaternion(modal.startQuat).normalize();
     const color = modal.axis === 'X' ? 0xff4b5c : modal.axis === 'Y' ? 0x4ee44e : 0x4b9bff;
     axisLineMat.color.setHex(color);
     const pts = axisLineGeo.attributes.position as T.BufferAttribute;
@@ -794,7 +836,6 @@ export function createWorldEditor(
     const info = getTransformFor(selection);
     if (!info || info.hidden) return;
     if (modal?.active) cancelModal();
-    if(kit.pointMode()&&kind!=='translate'){toast('Gunakan G untuk menggeser titik');return}
     kit.begin();
     setGizmoMode(kind);
     controls.enabled = false;
@@ -827,6 +868,7 @@ export function createWorldEditor(
 
     const axisDir = (a: 'X' | 'Y' | 'Z') => {
       const v = new T.Vector3(a === 'X' ? 1 : 0, a === 'Y' ? 1 : 0, a === 'Z' ? 1 : 0);
+      if(modal!.localAxis&&kit.pointMode()&&modal!.kind==='translate'&&a==='X')return kit.relativeAxis();
       if (modal!.localAxis) v.applyQuaternion(modal!.startQuat).normalize();
       return v;
     };
@@ -872,7 +914,7 @@ export function createWorldEditor(
       const rotAxis =
         modal.axis === 'X' || modal.axis === 'Y' || modal.axis === 'Z'
           ? axisDir(modal.axis)
-          : new T.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
+          : kit.pointMode()?axisDir('Y'):new T.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
       let angleRad = Number.isFinite(numVal) ? numVal * DEG : (dx - dy * 0.4) * 0.008;
       if (doSnap && !Number.isFinite(numVal)) {
         const step = snapStepRotDeg * DEG;
@@ -1179,7 +1221,7 @@ export function createWorldEditor(
       return;
     }
     if(kit.pointMode()){
-      statusLeftEl.textContent=kit.curve()?.bind?'Rel aktif · G Geser titik · Enter Terapkan · Esc Batal':'G Geser titik · Ctrl + klik Sambung di tanah · Enter Terapkan · Esc Batal';
+      statusLeftEl.textContent='G Geser · G G Melintang relatif · R Putar tangen · S Skala gagang · Enter Terapkan · Esc Batal';
       return;
     }
     const selHint = selection
@@ -1849,7 +1891,6 @@ export function createWorldEditor(
       rightMouseDown = true;
       lastNavX = e.clientX;
       lastNavY = e.clientY;
-      e.preventDefault();
       return;
     }
 
@@ -1858,7 +1899,7 @@ export function createWorldEditor(
     }
     if (e.button === 0 && !controls.dragging && !controls.axis) {
       if((e.ctrlKey||e.metaKey)&&kit.extendAt(e.clientX,e.clientY))return;
-      if(kit.hit(e.clientX,e.clientY))return;
+      if(!e.altKey&&kit.hit(e.clientX,e.clientY,e.shiftKey))return;
       const sameSpot = Math.hypot(e.clientX - lastClickSpot.x, e.clientY - lastClickSpot.y) < 5;
       const cycle = e.altKey ? lastClickSpot.cycle + 1 : 0;
       lastClickSpot = { x: e.clientX, y: e.clientY, cycle };
@@ -1892,6 +1933,12 @@ export function createWorldEditor(
     }
 
     if (rightMouseDown) {
+      if(document.pointerLockElement===canvas)return;
+      if(!(e.buttons&2)){endFly();return}
+      if(!edgeFrame){edgeTime=performance.now();edgeFrame=requestAnimationFrame(edgeLook)}
+      if(retryFly&&!flyRequested&&document.hasFocus()){
+        retryFly=false;lockFly();
+      }
       const dx = e.clientX - lastNavX;
       const dy = e.clientY - lastNavY;
       lastNavX = e.clientX;
@@ -1921,8 +1968,9 @@ export function createWorldEditor(
 
   window.addEventListener('pointerup', e => {
     if (e.button === 1) middleMouseDown = false;
-    if (e.button === 2) rightMouseDown = false;
+    if (e.button === 2) endFly();
   });
+  window.addEventListener('mouseup',e=>{if(e.button===2)endFly()});
 
   canvas.addEventListener('wheel', e => {
     if (!enabled) return;
@@ -1994,6 +2042,10 @@ export function createWorldEditor(
       e.stopImmediatePropagation();
       if (e.code === 'Escape') { cancelModal(); return; }
       if (e.code === 'Enter' || e.code === 'NumpadEnter') { confirmModal(); return; }
+      if(e.code==='KeyG'&&!e.repeat&&kit.pointMode()&&modal.kind==='translate'){
+        modal.localAxis=!(modal.localAxis&&modal.axis==='X');modal.axis=modal.localAxis?'X':'';
+        updateAxisGuide();computeModalDelta(lastPointerClient.x,lastPointerClient.y,e.ctrlKey);return;
+      }
       if (e.code === 'KeyX' || e.code === 'KeyY' || e.code === 'KeyZ') {
         const ax = e.code.slice(3) as 'X' | 'Y' | 'Z';
         if (e.shiftKey) {
@@ -2146,7 +2198,7 @@ export function createWorldEditor(
       axisLine.visible = false;
       addMenuEl.hidden = true;
       pieMenuEl.hidden = true;
-      rightMouseDown = false;
+      endFly();
       middleMouseDown = false;
     }
     sfxManager.onEditorToggle(enabled);
@@ -2232,6 +2284,7 @@ export function createWorldEditor(
 
   function renderOverlay() {
     if (!enabled) return;
+    kit.updateGuides();
     sfxManager.updateSpatialAudio();
     const prevAutoClear = renderer.autoClear;
     renderer.autoClear = false;

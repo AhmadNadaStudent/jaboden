@@ -5,6 +5,8 @@ import {linePoint,sceneToMap} from './geometry';
 import {itinerary,loopStart,type LineChoice} from './line';
 import {scheduledCommuters} from './operations';
 import {scheduledExpress} from './intercity';
+import {revision} from './dispatch';
+let lastRevision=-1;
 
 // East/south metres relative to Jakarta Kota. One transform for the atlas,
 // the small HUD map and the streaming camera, including the Cikarang loop.
@@ -27,7 +29,8 @@ export const corridor=(id:LineChoice)=>networkLines.find(l=>l.id===id)!;
 export type Scheduled=Movement & {p:Vector2;angle:number};
 let cached:Scheduled[]=[],last=NaN,ignored:string|undefined;
 export function scheduledTrains(seconds:number,except?:string){
-  if(last===seconds&&ignored===except)return cached;
+  if(last===seconds&&ignored===except&&lastRevision===revision)return cached;
+  lastRevision=revision;
   const services:Movement[]=[...scheduledCommuters(seconds,except),...scheduledExpress(seconds),...scheduledAirport(seconds)];
   const seen=new Set<string>();
   cached=[];

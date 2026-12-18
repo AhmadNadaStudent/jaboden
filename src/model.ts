@@ -61,6 +61,8 @@ export function tagInstance(mesh:T.InstancedMesh,index:number,part:PartTag){
 export class Model {
   private assembly?:PartTag;
   private parts = new WeakMap<T.Matrix4,PartTag>();
+  private anchors=new WeakMap<T.Matrix4,number>();
+  buildingZ?:number;
   mark(name?:string,id='',slot=0){
     this.assembly=name?{name,id,slot}:undefined;
   }
@@ -111,6 +113,7 @@ export class Model {
     let instances = variants.get(shadow);
     if (!instances) variants.set(shadow, instances = []);
     const matrix=this.piece.matrix.clone();
+    if(this.buildingZ!==undefined)this.anchors.set(matrix,this.buildingZ);
     if(this.assembly){
       this.parts.set(matrix,{...this.assembly});
       this.assembly.slot++;
@@ -140,6 +143,8 @@ export class Model {
         const batch = new T.InstancedMesh(shadow&8 ? panel : shadow&4 ? cylinder : geometry, material, matrices.length);
         matrices.forEach((matrix, index) => {
           batch.setMatrixAt(index, matrix);
+          const anchor=this.anchors.get(matrix);
+          if(anchor!==undefined)(batch.userData.buildingZ??=[])[index]=anchor;
           const part=this.parts.get(matrix);
           if(part)tagInstance(batch,index,part);
         });

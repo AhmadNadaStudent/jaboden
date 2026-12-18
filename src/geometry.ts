@@ -292,35 +292,68 @@ reparam(loop.samples,Math.floor((join-start-3200)/2),Math.ceil((join-start)/2));
 }
 // Geometry, train axles and distant scenery share these chainage samples.
 // Restoring the original vectors avoids drift during editing and undo.
-import type {Curve} from './curveData';
+import {cubic,type Curve} from './curveData';
+import {compileBogor,bogorCurves,nativeRail} from './bogorCurves';
+import {resolveTurnouts} from './turnout';
+import {setTurnoutSites} from './layout';
+import {branchKey,editBranch,returnRail} from './railBranches';
+import {manual,roadX} from './dispatch';
+compileBogor(main.samples,start);
+compileBogor(spur.samples,start,branchStart);
+for(const id of ['cikarang','priuk','rangkas','tangerang'] as const){
+  compileBogor(alignmentSamples(id),start,itinerary(id)[0].z+(id==='cikarang'?-180:64),id,id==='cikarang'?physicalLoopEnd:undefined);
+}
+for(let i=0;start+i*2<branchStart;i++)spur.samples[i].copy(main.samples[i]);
 const patched=new Map<string,{signature:string;restore:()=>void}>();
 export const trackRevisions=new Map<string,number>();
 export let alignmentRevision=0;
+let previousSites:number[]=[];
 export function patchAlignment(curves:Curve[]){
+  const {resolved,sites}=resolveTurnouts(curves);
+  if(JSON.stringify(sites)!==JSON.stringify(previousSites)){
+    setTurnoutSites(sites);
+    for(const [key,c] of bogorCurves)if([...sites,...previousSites].some(z=>z>=c.bind!.start&&z<=c.bind!.end))trackRevisions.set(key,++alignmentRevision);
+    previousSites=sites;
+  }
   const next=new Map(curves.filter(c=>c.bind&&!c.hidden).map(c=>[c.bind!.key,c]));
   for(const key of new Set([...patched.keys(),...next.keys()])){
     const c=next.get(key),old=patched.get(key);
-    const signature=JSON.stringify(c?.points);
+    const signature=JSON.stringify([c?.points,c?.handles,c?.bezier]);
     if(old&&old.signature===signature)continue;
     old?.restore();
     patched.delete(key);
     trackRevisions.set(key,++alignmentRevision);
     if(!c?.bind)continue;
+    if(branchKey(key)){
+      editBranch(key,c);
+      patched.set(key,{signature,restore:()=>editBranch(key)});
+      continue;
+    }
     const {line,start:a,end:b,original}=c.bind;
     const offsets=original.map((p,i)=>new T.Vector3(...c.points[i]).sub(new T.Vector3(...p)).clampLength(0,3));
     offsets[0].setScalar(0);offsets.at(-1)!.setScalar(0);
     const samples=alignmentSamples(line);
     const saved=new Map<T.Vector3,T.Vector3>();
-    for(let i=Math.ceil((a-start+3)/2);i<samples.length&&start+2*i<b-3;i++){
+    const base=nativeRail(key);
+    const native=base&&base.points.length===c.points.length&&base.bind!.start===a&&base.bind!.end===b;
+    const arcs=native?c.points.slice(1).map((_,i)=>cubic(c,i)):null;
+    const margin=arcs?0:3;
+    for(let i=Math.ceil((a-start+margin)/2);i<samples.length&&start+2*i<b-margin;i++){
       if(i<0)continue;
       const u=(start+2*i-a)/(b-a)*(offsets.length-1);
       const j=Math.floor(u),t=T.MathUtils.smoothstep(u-j,0,1);
       const p=samples[i];
       saved.set(p,p.clone());
-      p.addScaledVector(offsets[j],1-t).addScaledVector(offsets[j+1],t);
+      if(arcs)arcs[j].getPoint(u-j,p);
+      else p.addScaledVector(offsets[j],1-t).addScaledVector(offsets[j+1],t);
+      if(line===false&&start+2*i<branchStart){
+        saved.set(spur.samples[i],spur.samples[i].clone());
+        spur.samples[i].copy(p);
+      }
     }
     patched.set(key,{signature,restore:()=>saved.forEach((p,target)=>target.copy(p))});
   }
+  return resolved;
 }
 function alignmentSamples(line:LineChoice){
   return (isWest(line)?western[line]:line==='priuk'?port:line==='cikarang'?loop:line?spur:main).samples;
@@ -359,6 +392,12 @@ export function bend(group:T.Group,offset:number,reusable=true,branch=isNambo){
     for(let i=0;i<mesh.count;i++){
       part.fromArray(matrices,i*16);
       const a=part.elements, x=a[12],y=a[13],z=a[14]+offset;
+      const anchor=mesh.userData.buildingZ?.[i];
+      if(anchor!==undefined){
+        part.setPosition(x-trainX,y,a[14]-anchor);
+        part.premultiply(pose(anchor+offset,frame,true,branch));
+        mesh.setMatrixAt(i,part);continue;
+      }
       const len=Math.abs(a[10]);
       const dx=a[8];
       const ribbon=len>1.5 && len<4 && (Math.abs(dx)<.01||Math.abs(len-3)<.014) &&
@@ -398,12 +437,19 @@ export function signedCurvature(z:number,dir=1){
 }
 
 const laneFrame=new T.Matrix4();
-const axleAt=(z:number,out:T.Vector3)=>out.set(parallelX(z)-trainX,0,0).applyMatrix4(pose(z,laneFrame));
+const axleAt=(z:number,out:T.Vector3)=>{
+  const x=parallelX(z);
+  const id=west??(isLoop?'cikarang':isPriuk?'priuk':isNambo&&z>=branchStart);
+  return out.set(returnRail(z,x,id)-trainX,0,0).applyMatrix4(pose(z,laneFrame));
+};
 const up=new T.Vector3(0,1,0);
 export function trackPoint(z:number,dir:number,out=new T.Vector3()){
+  const road=manual(west??(isLoop?'cikarang':isPriuk?'priuk':isNambo),z,dir);
+  if(road)return out.set(roadX(road,z)-trainX,0,0).applyMatrix4(pose(z,laneFrame));
   return dir===1?locationAt(z,out):axleAt(z,out);
 }
 export function trainPose(z:number,dir:number,out=new T.Matrix4()){
+  if(manual(west??(isLoop?'cikarang':isPriuk?'priuk':isNambo),z,dir))return out.lookAt(trackPoint(z+dir,dir),trackPoint(z-dir,dir),up).setPosition(trackPoint(z,dir));
   if(dir===1)return pose(z,out);
   const front=axleAt(z-1,new T.Vector3()),rear=axleAt(z+1,new T.Vector3());
   return out.lookAt(front,rear,up).setPosition(axleAt(z,new T.Vector3()));

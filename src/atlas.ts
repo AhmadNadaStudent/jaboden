@@ -1,4 +1,7 @@
-import {Vector2} from 'three';
+import {Vector2,Vector3} from 'three';
+import {roads,roadX,mode,setRoad,trunk,type Road} from './dispatch';
+import {lane} from './railPosition';
+import {sceneToMap,trackPoint} from './geometry';
 import {currentLine,dukuhOrigin,gambir,lineName,type LineChoice,type Stop} from './line';
 import {networkLines,scheduledTrains} from './network';
 
@@ -76,6 +79,15 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
   let tap:Vector2|undefined;
   const project=(p:Vector2)=>p.clone().sub(center).multiplyScalar(scale).add(new Vector2(width/2,height/2));
   const toggle=el('trains');
+  const switches=document.createElement('button');switches.type='button';switches.id='atlas-switches';
+  switches.textContent='Wesel';switches.setAttribute('aria-pressed','false');toggle.before(switches);
+  const points:{p:Vector2;r:Road}[]=[];
+  const switching=()=>switches.getAttribute('aria-pressed')==='true';
+  switches.onclick=()=>{
+    switches.setAttribute('aria-pressed',String(!switching()));
+    if(switching()){overview=false;scale=Math.max(scale,.43)}
+    render();info();
+  };
   type Train=ReturnType<typeof scheduledTrains>[number];
   let traffic:Train[]|undefined,chosen:Train|undefined;
   const pins:{x:number;y:number;train:Train}[]=[];
@@ -86,6 +98,10 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
     render();info();
   };
   function info(){
+    if(switching()){
+      el('tag').textContent='PENGATURAN WESEL';el('name').textContent='Klik Y di jalur masuk';
+      el('detail').textContent='Biru: otomatis · Hijau: utama · Jingga: cabang';return;
+    }
     if(chosen){
       el('tag').textContent=chosen.id+'  ·  '+(chosen.airport?'KA Bandara':chosen.stock??'KRL');
       el('name').textContent=chosen.end;
@@ -155,6 +171,17 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
     }
     c.restore();
 
+    points.length=0;
+    if(scale>.18||switching())for(const r of roads){
+      const at=(z:number)=>{const v=lane(r.line,z,roadX(r,z),new Vector3());return project(sceneToMap(new Vector2(v.x,v.z)))};
+      const p=at(r.dir>0?r.a:r.b);if(Math.abs(p.x-width/2)>width/2+scale*800||Math.abs(p.y-height/2)>height/2+scale*800)continue;
+      c.strokeStyle=mode(r)==='auto'?'#80d7ff':mode(r)==='main'?'#6de39d':'#ffad50';c.lineWidth=2;c.beginPath();
+      for(let i=0;i<=80;i++){const q=at(r.a+(r.b-r.a)*i/80);c.lineTo(q.x,q.y)}c.stroke();
+      if(switching()){
+        points.push({p,r});c.fillStyle='#071d41';c.beginPath();c.arc(p.x,p.y,11,0,Math.PI*2);c.fill();c.stroke();
+        c.fillStyle=c.strokeStyle;c.textAlign='center';c.font='bold 14px system-ui';c.fillText('Y',p.x,p.y+5);
+      }
+    }
     const marker=project(player);
     const focus=(s:Station)=>s===selected||s.name===pos.next?.name||s.name===pos.here.name;
     const score=(s:Station)=>s===selected?20:focus(s)?10:(s.hub?5:0)+(s.active?1:0);
@@ -180,10 +207,6 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
       for(const train of traffic){
         let {x,y}=project(train.p);
         if(x< -12||y< -12||x>width+12||y>height+12)continue;
-        // Offset a dweller just enough to keep the platform clickable.
-        if(visible.some(v=>Math.hypot(x-v.x,y-v.y)<10)){
-          x+=Math.cos(train.angle)*13;y+=Math.sin(train.angle)*13;
-        }
         pins.push({x,y,train});
         c.save();c.translate(x,y);c.rotate(train.angle);
         const r=train===chosen?10:scale<.02?4.7:7;
@@ -245,7 +268,7 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
   }
   function move(factor:number,x=width/2,y=height/2,dx=0,dy=0){
     overview=false;
-    const newScale=clamp(scale*factor,Math.min(width/140000,height/93000),2);
+    const newScale=clamp(scale*factor,Math.min(width/140000,height/93000),8);
     center.x=clamp(center.x+(x-width/2)/scale-(x+dx-width/2)/newScale,-72000,50500);
     center.y=clamp(center.y+(y-height/2)/scale-(y+dy-height/2)/newScale,-16000,59000);
     scale=newScale;
@@ -314,6 +337,16 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
     if(!fingers.delete(e.pointerId))return;
     if(tap&&tap.distanceTo(point(e))<6){
       const p=point(e);
+      if(switching()){
+        tap=undefined;canvas.style.cursor='grab';
+        const r=points.filter(v=>v.p.distanceTo(p)<16).sort((a,b)=>a.p.distanceTo(p)-b.p.distanceTo(p))[0]?.r;
+        if(!r)return;
+        const occupied=(line:LineChoice,z:number,dir:number)=>trunk(line,z)===r.line&&dir===r.dir&&z>=r.a-210&&z<=r.b+210;
+        const locked=(!pos.canVisit&&occupied(currentLine(),pos.z,pos.yaw?1:-1))||scheduledTrains(pos.seconds,pos.service).some(t=>occupied(t.line,t.front,t.dir));
+        if(!locked){setRoad(r,mode(r)==='auto'?'branch':mode(r)==='branch'?'main':'auto');traffic=undefined;render()}
+        el('name').textContent=r.name+' · '+(locked?'Terkunci':mode(r)==='auto'?'Otomatis':mode(r)==='main'?'Utama':'Cabang');
+        el('detail').textContent=locked?'Tunggu rangkaian keluar dari area wesel.':'Klik lagi untuk mengganti rute.';return;
+      }
       const pin=pins.filter(t=>Math.hypot(t.x-p.x,t.y-p.y)<=10)
         .sort((a,b)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y))[0];
       chosen=pin?.train;
@@ -364,6 +397,7 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
     const tangent=rail.at(pos.z+8).sub(rail.at(pos.z-8)).normalize();
     player.copy(rail.at(pos.z)).addScaledVector(new Vector2(tangent.y,-tangent.x),pos.offset);
     if(pos.world)player.copy(pos.world);
+    else if(!pos.canVisit){const v=trackPoint(pos.z,pos.yaw?1:-1);player.copy(sceneToMap(new Vector2(v.x,v.z)))}
     angle=pos.world?-pos.yaw:Math.atan2(-tangent.x,tangent.y)-pos.yaw;
     el('clock').textContent=pos.clock+' WIB';
     el('line').textContent=lineName();

@@ -63,9 +63,9 @@ function release(cell:Cell){
 
 export function syncCurves(scene:T.Scene){
   const {curves,prefabs}=getOverrideStore();
-  patchAlignment(curves);
+  const resolved=patchAlignment(curves);
   const keep=new Set<string>();
-  for(const c of curves){
+  for(const c of resolved){
     if(c.hidden||c.bind)continue;
     keep.add(c.id);
     const prefab=prefabs.find(p=>p.id===c.prefab);
@@ -109,9 +109,10 @@ export function updateCurves(eye:T.Vector3){
 function bake({curve:c,path,prefab,last}:Cell,far:boolean){
   const group=new T.Group();
   const start=path[0].s,end=path.at(-1)!.s;
-  type Shape=keyof typeof shapes|'light';
+  type Shape=keyof typeof shapes|'light'|'pad'|'sleeper'|'web';
   const bins=new Map<Shape,{m:T.Matrix4;color:T.Color}[]>();
-  const vertices:number[]=[],colors:number[]=[],indices:number[]=[];
+  type Sweep={vertices:number[];colors:number[];indices:number[]};
+  const sweeps=new Map<T.Material,Sweep>();
   const width=clamp(c.width,.3,100),h=clamp(c.height,.1,30),depth=clamp(c.depth,.08,12);
   const spacing=clamp(c.spacing,.25,200),offset=clamp(c.offset,-100,100);
   const rail=c.type==='rail',gauge=clamp(c.gauge,.4,3),tracks=clamp(Math.round(c.tracks),1,6);
@@ -140,11 +141,15 @@ function bake({curve:c,path,prefab,last}:Cell,far:boolean){
   }
   // Sweep a rectangular cross-section. Adjacent segments share the same
   // mitered positions, so even a wide road has no gaps on bends.
-  function strip(a:Station,b:Station,x:number,y:number,w:number,thickness:number,color:string,y2=y){
-    const tint=new T.Color(color);
+  function strip(a:Station,b:Station,x:number,y:number,w:number,thickness:number,color:string|T.Material,y2=y){
+    const material=typeof color==='string'?surface:color;
+    let batch=sweeps.get(material);
+    if(!batch)sweeps.set(material,batch={vertices:[],colors:[],indices:[]});
+    const {vertices,colors,indices}=batch;
+    const tint=typeof color==='string'?new T.Color(color):null;
     function quad(p:T.Vector3,q:T.Vector3,r:T.Vector3,s:T.Vector3){
       const i=vertices.length/3;
-      for(const v of [p,q,r,s]){vertices.push(v.x,v.y,v.z);colors.push(tint.r,tint.g,tint.b)}
+      for(const v of [p,q,r,s]){vertices.push(v.x,v.y,v.z);if(tint)colors.push(tint.r,tint.g,tint.b)}
       indices.push(i,i+1,i+2,i,i+2,i+3);
     }
     const l=at(a,x-w/2,y),r=at(a,x+w/2,y),L=at(b,x-w/2,y2),R=at(b,x+w/2,y2);
@@ -183,8 +188,16 @@ function bake({curve:c,path,prefab,last}:Cell,far:boolean){
     }
     if(rail)for(let j=0;j<tracks;j++){
       const x=j*4.6-half;
-      if(c.ballast)strip(a,b,x,-.23,gauge+2.65,.36,'#746f68');
-      if(c.rail)for(const sign of [-1,1])strip(a,b,x+sign*gauge/2,0,.087,far?0:.145,c.color);
+      // Curve datum is the rail crown; mainline model crown is at -.5695.
+      if(c.ballast)strip(a,b,x,-.3005,gauge+2.843,.192,trackFinish.ballast);
+      if(c.rail)for(const sign of [-1,1]){
+        const u=x+sign*(gauge+.003)/2;
+        strip(a,b,u,0,.096,far?0:.047,trackFinish.steel);
+        if(!far){
+          strip(a,b,u,-.0405,.075,.16,trackFinish.web);
+          strip(a,b,u,-.1305,.152,.024,trackFinish.web);
+        }
+      }
     }
     for(const x of fences){
       const height=rail?1.35:h;
@@ -206,7 +219,15 @@ function bake({curve:c,path,prefab,last}:Cell,far:boolean){
     }
   }
   if(rail&&c.sleepers&&!far)repeat(spacing,t=>{
-    for(let j=0;j<tracks;j++)box(t,j*4.6-half,-.19,gauge+1,.13,.25,'#aba49b');
+    for(let j=0;j<tracks;j++){
+      const x=j*4.6-half;
+      box(t,x,-.2295,gauge+.933,.13,.25,'#ffffff','sleeper');
+      if(c.rail)for(const sign of [-1,1]){
+        const u=x+sign*(gauge+.003)/2;
+        box(t,u,-.1545,.274,.032,.197,'#ffffff','pad');
+        for(const d of [-.102,.102])box(t,u+d,-.1225,.048,.06,.093,'#ffffff','web');
+      }
+    }
   });
   for(const x of fences)repeat(rail?clamp(c.fenceSpacing,.5,20):spacing,t=>{
     if(!gap(t.s)){const y=rail?1.35:h;box(t,x,y/2,.12,y+.08,.12,rail?'#868483':c.color)}
@@ -234,16 +255,17 @@ function bake({curve:c,path,prefab,last}:Cell,far:boolean){
     const matrix=place(t,0,0);
     for(const part of prefab.parts)if(!part.hidden)instance(part.geo,matrix.clone().multiply(composeWorldMatrix(part)),part.color);
   });
-  if(vertices.length){
+  for(const [material,{vertices,colors,indices}] of sweeps){
     const geometry=new T.BufferGeometry();
     geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
-    geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+    if(colors.length)geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
     geometry.setIndex(indices);geometry.computeVertexNormals();geometry.computeBoundingSphere();
-    group.add(new T.Mesh(geometry,surface));
+    group.add(new T.Mesh(geometry,material));
   }
   for(const [kind,parts] of bins){
-    const geometry=shapes[kind==='light'?'box':kind];
-    const mesh=new T.InstancedMesh(geometry,kind==='light'?glow:kind==='plane'?face:matte,parts.length);
+    const geometry=kind==='light'||kind==='web'||kind==='pad'||kind==='sleeper'?shapes.box:shapes[kind];
+    const material=kind==='web'||kind==='pad'||kind==='sleeper'?trackFinish[kind]:kind==='light'?glow:kind==='plane'?face:matte;
+    const mesh=new T.InstancedMesh(geometry,material,parts.length);
     parts.forEach(({m,color},i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,color)});
     mesh.computeBoundingSphere();group.add(mesh);
   }

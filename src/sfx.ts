@@ -11,9 +11,18 @@ import horn from '../SFX/Klaxon0.wav?url';
 import secondary from '../SFX/Klaxon1.wav?url';
 import openDoor from '../SFX/dooropn.wav?url';
 import closeDoor from '../SFX/doorcls.wav?url';
-import points from '../SFX/Point.wav?url';
-import points1 from '../SFX/Point1.wav?url';
-import points2 from '../SFX/Point2.wav?url';
+import points from '../SFX/clack-medium.wav?url';
+import points1 from '../SFX/clack-fast.wav?url';
+import points2 from '../SFX/clack-slow.wav?url';
+import pointRing from '../SFX/point-ring.wav?url';
+import runCrawl from '../SFX/crawl.wav?url';
+import runKnock from '../SFX/wheel-knock.wav?url';
+import hornCC206 from '../SFX/horn-cc206.wav?url';
+import semboyan41 from '../SFX/semboyan-41.wav?url';
+import semboyan35 from '../SFX/semboyan-35.wav?url';
+import hornKRL from '../SFX/horn-krl-reply.wav?url';
+import powerCoach from '../SFX/power-coach.wav?url';
+import singingRails from '../SFX/singing-rails.wav?url';
 import flange from '../SFX/Flange0.wav?url';
 import flange1 from '../SFX/Flange1.wav?url';
 import flange2 from '../SFX/Flange2.wav?url';
@@ -28,6 +37,7 @@ import run6 from '../SFX/Run6.wav?url';
 import motor0 from '../SFX/motor0.wav?url';
 import motor1 from '../SFX/motor1.wav?url';
 import motor2 from '../SFX/Motor2.wav?url';
+import motor3 from '../SFX/motor3.wav?url';
 import motor4 from '../SFX/motor4.wav?url';
 import motor5 from '../SFX/motor5.wav?url';
 import motor6 from '../SFX/motor6.wav?url';
@@ -45,7 +55,8 @@ import airUp from '../SFX/AirUp.wav?url';
 import cpStart from '../SFX/CpStart.wav?url';
 import cpLoop from '../SFX/CpLoop.wav?url';
 import cpEnd from '../SFX/CpEnd.wav?url';
-import shoe from '../SFX/hamulec.wav?url';
+import shoe from '../SFX/brake-shoe.wav?url';
+import brakeStop from '../SFX/brake-stop.wav?url';
 import forward from '../SFX/rev2.wav?url';
 import reverse from '../SFX/rev.wav?url';
 import pedalDown from '../SFX/pedal-down.wav?url';
@@ -63,23 +74,32 @@ import dataSpot from '../SFX/ads/ad-wifi-data.mp3?url';
 import adKrlAccess from '../SFX/ads/ad-krl-access.mp3?url';
 import adSarungAtlas from '../SFX/ads/ad-sarung-atlas.mp3?url';
 import adWifiKrl from '../SFX/ads/ad-wifi-krl.mp3?url';
+import lps from '../SFX/ads/ad-lps.mp3?url';
+import grabBike from '../SFX/ads/ad-grabbike.mp3?url';
+import qris from '../SFX/ads/ad-qris.mp3?url';
+import goFood from '../SFX/ads/ad-gofood.mp3?url';
+import shopee11 from '../SFX/ads/ad-shopee-11.mp3?url';
+import film from '../SFX/ads/ad-film.mp3?url';
+import bca from '../SFX/ads/ad-bca.mp3?url';
+import shopee12 from '../SFX/ads/ad-shopee-12.mp3?url';
 
 export const samples={
   crossingTetot,crossingBell,crossingPulse,
   station,envStation,envCity,ambCabin,ambPlatform,departure,horn,secondary,openDoor,closeDoor,idle,alarm,
-  points,points1,points2,flange,flange1,flange2,springL,springR,
+  points,points1,points2,pointRing,runCrawl,runKnock,hornCC206,hornKRL,brakeStop,flange,flange1,flange2,springL,springR,
   airUp,cpStart,cpLoop,cpEnd,
-  run0,run2,run4,run6,motor0,motor1,motor2,motor4,motor5,motor6,motor7,
+  run0,run2,run4,run6,motor0,motor1,motor2,motor3,motor4,motor5,motor6,motor7,
   controller,off,apply,release,full,brakeOff,air,airHigh,airZero,shoe,forward,reverse,
-  pedalDown,pedalUp,pedalReset,passbyWhoosh,passbyBody,
+  pedalDown,pedalUp,pedalReset,passbyWhoosh,passbyBody,powerCoach,singingRails,semboyan41,semboyan35,
 };
 export const ads={
   dialog,dataSpot,krlAccess:adKrlAccess,
   sarungAtlas:adSarungAtlas,
   wifiKrl:adWifiKrl,
+  lps,grabBike,qris,goFood,shopee11,film,bca,shopee12,
 } as const;
 export type AdId=keyof typeof ads;
-export const adList: readonly AdId[]=['sarungAtlas','dialog','wifiKrl','krlAccess','dataSpot'];
+export const adList=Object.keys(ads) as readonly AdId[];
 export const crossings={
   tetot:crossingTetot,
   bell:crossingBell,
@@ -88,7 +108,7 @@ export const crossings={
 export type CrossingVariant=keyof typeof crossings;
 export type Clip=keyof typeof samples;
 
-// Balance the clips independently. The four tables skip sample 3.
+// The four tables skip sample 3. The mixer uses it for starting effort.
 export const motors=[
   {index:0,id:'motor0',trim:.49},
   {index:1,id:'motor1',trim:.15},

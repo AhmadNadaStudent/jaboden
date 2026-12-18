@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {occupiedByOther} from './clearance';
-import {jatiRoutes,jatiCrossing,jatiFork,switchSites} from './layout';
+import {jatiCenters,jatiFork,switchSites} from './layout';
 import { Model, paint } from './model';
 import { currentLine, westBridge,openCountry,cikarangReach,dukuhOrigin,depotSites,isRegional,isLoop,isNambo, trainX, span, southJoin, stops, gambir } from './line';
 import {byCrossing} from './crossings';
@@ -29,7 +29,11 @@ export function trackMaterial(env:Environment) {
   ballast.onBeforeCompile = shader => {
     shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>', `
       #include <uv_vertex>
-      vMapUv=(modelMatrix*instanceMatrix*vec4(position,1.)).xz*.296;
+      vec4 stonePosition=vec4(position,1.);
+      #ifdef USE_INSTANCING
+        stonePosition=instanceMatrix*stonePosition;
+      #endif
+      vMapUv=(modelMatrix*stonePosition).xz*.296;
       vNormalMapUv=vMapUv;
     `);
   };
@@ -54,14 +58,8 @@ function strip(m:Model, mat:T.Material, ax:number, bx:number, a:number, b:number
 
 // Turnout roads share longer bearers. Stacking an independent set of
 // sleepers under each blade caused flicker and gaps at the crossings.
-function jatiBearers(m:Model,z:number,d:number){
-  const s=loopSection(z);
-  const xs=[...s.runningRight,trainX,s.other,...s.runningLeft];
-  if(d>=jatiCrossing[0]&&d<=jatiCrossing[1]){
-    const r=jatiRoutes(d);
-    xs.push(r.inbound,r.outbound,r.expressIn,r.expressOut);
-  }
-  xs.sort((a,b)=>a-b);
+function jatiBearers(m:Model,z:number){
+  const xs=jatiCenters(z);
   let start=xs[0],lastPad=-Infinity;
   for(let i=0;i<xs.length;i++){
     const x=xs[i];
@@ -98,7 +96,7 @@ export function track(m:Model,x:number,from:number,to:number,alignment?:(z:numbe
   for(let i=Math.ceil(from/.63);i<to/.63;i++){
     const z=i*.63, dx=pos(z);
     if(isLoop&&z>stops[11].z+73&&z<=jatiFork){
-      if(!alignment&&x===trainX)jatiBearers(m,z,z-stops[11].z);
+      if(!alignment&&x===trainX)jatiBearers(m,z);
       continue;
     }
     const angle=Math.atan(pos(z+.5)-pos(z-.5));
