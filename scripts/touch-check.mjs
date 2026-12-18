@@ -74,17 +74,13 @@ try{
  await p.mouse.up();
  await pressed(false);
  console.log('Horn hold, pointer capture, cancellation and Shift+H OK');
- for(const [id,notch] of [['power','P5'],['brake','B8']]){
-   const box=await p.locator('#'+id).boundingBox();
-   const x=box.x+box.width/2;
-   await touch('touchStart',[x,box.y+box.height-8]);
-   await touch('touchMove',[x,box.y+box.height*.5]);await touch('touchMove',[x,box.y+6]);
-   await touch('touchEnd');
-   await p.waitForFunction(n=>document.querySelector('#notch').textContent===n,notch);
- }
+ for(let i=0;i<5;i++)await p.locator('[data-control=KeyW]').tap();
+ await p.waitForFunction(()=>document.querySelector('#notch').textContent==='P5'&&document.querySelector('#handle-notch').textContent==='P5');
+ for(let i=0;i<13;i++)await p.locator('[data-control=KeyX]').tap();
+ await p.waitForFunction(()=>document.querySelector('#notch').textContent==='B8'&&document.querySelector('#handle-notch').textContent==='B8');
  await p.locator('[data-control=KeyS]').tap();
- await p.waitForFunction(()=>document.querySelector('#notch').textContent==='N');
- console.log('Touch P5, B8, neutral OK');
+ await p.waitForFunction(()=>document.querySelector('#notch').textContent==='N'&&document.querySelector('#handle-notch').textContent==='N');
+ console.log('Touch stepper P5, B8, neutral OK');
  await p.locator('[data-control=Digit2]').tap();
  await p.waitForFunction(()=>window.state().cam===2);
  await touch('touchStart',[133,311],[219,311]);

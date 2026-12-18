@@ -99,6 +99,12 @@ const pedalTime=document.querySelector<HTMLElement>('#pedal-time')!;
 const signalText=document.querySelector<HTMLElement>('#signal')!;
 const power=document.querySelector<HTMLInputElement>('#power')!;
 const brake=document.querySelector<HTMLInputElement>('#brake')!;
+const notchMeter=document.querySelector<HTMLElement>('.notch-meter')!;
+const handleNotch=document.querySelector<HTMLElement>('#handle-notch')!;
+const notchFillPower=document.querySelector<HTMLElement>('#notch-fill-power')!;
+const notchFillBrake=document.querySelector<HTMLElement>('#notch-fill-brake')!;
+const powerButton=document.querySelector<HTMLButtonElement>('.handles [data-control="KeyW"]')!;
+const brakeButton=document.querySelector<HTMLButtonElement>('.handles [data-control="KeyX"]')!;
 const forward=document.querySelector<HTMLButtonElement>('[data-control="KeyF"]')!;
 const backward=document.querySelector<HTMLButtonElement>('[data-control="KeyR"]')!;
 function syncHandles(run:Driving){
@@ -114,6 +120,17 @@ function syncHandles(run:Driving){
     input.value=String(value);
     input.disabled=run.emergency||run.arrived;
   }
+  const label=run.label;
+  if(handleNotch.textContent!==label)handleNotch.textContent=label;
+  const state=run.emergency?'emergency':run.notch>0?'power':run.notch<0?'brake':'neutral';
+  if(notchMeter.dataset.state!==state)notchMeter.dataset.state=state;
+  const pPct=(run.emergency?0:100*Math.max(0,run.notch)/5)+'%';
+  const bPct=(run.emergency?100:100*Math.max(0,-run.notch)/8)+'%';
+  if(notchFillPower.style.width!==pPct)notchFillPower.style.width=pPct;
+  if(notchFillBrake.style.width!==bPct)notchFillBrake.style.width=bPct;
+  const maxNotch=run.overrun&&run.gear>0?0:5;
+  powerButton.disabled=run.emergency||run.arrived||run.notch>=maxNotch;
+  brakeButton.disabled=run.emergency||run.arrived||run.notch<=-8;
   forward.setAttribute('aria-pressed',String(run.gear===1));
   backward.setAttribute('aria-pressed',String(run.gear===-1));
 }
@@ -701,6 +718,8 @@ async function start() {
       return;
     }
     run.control(code);
+    syncHandles(run);
+    notchText.textContent = run.label;
     sound.mix(run,liveTraffic,yaw);
     if (code === 'KeyC'||code.startsWith('Digit')) {
       zoom(0);
@@ -773,6 +792,7 @@ async function start() {
     button.addEventListener('pointerdown',event=>{
       if(event.pointerType!=='touch')return;
       event.preventDefault();
+      if(code==='KeyW'||code==='KeyX'||code==='KeyS')navigator.vibrate?.(10);
       activate();
     });
     button.addEventListener('click',event=>{

@@ -259,7 +259,7 @@ dialog li { margin-bottom: .85rem; }
 #signal[data-aspect="1"] {--lamp:#ffca54}
 #signal[data-aspect="0"] {--lamp:#ff5648}
 .cab-buttons button[aria-pressed=true] {background:#478ff344;color:#ffd380;border-radius:.25rem}
-.cab-buttons [data-control=Space],.cab-buttons [data-control=KeyH] {touch-action:none;user-select:none}
+.cab-buttons [data-control=KeyH],.handles [data-control=Space] {touch-action:none;user-select:none}
 .cab-buttons [data-control=KeyQ] {color:#ff9f8b}
 .cab-buttons button {padding:.44rem .54rem;font-size:.82rem}
 @media(max-width:1110px){
@@ -474,8 +474,8 @@ dialog li { margin-bottom: .85rem; }
 #cab-hud #route-map {background:radial-gradient(ellipse at center,#04162e2b,#07173272);border-color:#effbff45;box-shadow:none;bottom:max(2.05rem,env(safe-area-inset-bottom))}
 #cab-hud .cab-buttons {
   background:none;box-shadow:none;border:0;backdrop-filter:none;display:grid;
-  grid-template-columns:repeat(9,minmax(0,1fr));padding:0;gap:4px;
-  width:min(38rem,55vw);bottom:max(1.78rem,env(safe-area-inset-bottom));align-items:stretch;
+  grid-template-columns:repeat(8,minmax(0,1fr));padding:0;gap:4px;
+  width:min(34rem,55vw);bottom:max(1.78rem,env(safe-area-inset-bottom));align-items:stretch;
 }
 #cab-hud .cab-buttons button,#cab-hud .handles button {
   position:relative;border:var(--rim);background:var(--glass);border-radius:.58rem;text-shadow:inherit;
@@ -483,12 +483,12 @@ dialog li { margin-bottom: .85rem; }
   display:flex;min-height:3.78rem;padding:.4rem .08rem;font:600 .72rem/1 Bahnschrift,sans-serif;
   color:white;cursor:pointer;touch-action:none;user-select:none;backdrop-filter:blur(4px);
 }
-#cab-hud .cab-buttons button[aria-pressed=true] {border-color:#8feaffb0;background:linear-gradient(140deg,#095a88e8,#087bad88);box-shadow:inset 0 -3px var(--cyan)}
+#cab-hud .cab-buttons button[aria-pressed=true],#cab-hud .handles button[aria-pressed=true] {border-color:#8feaffb0;background:linear-gradient(140deg,#095a88e8,#087bad88);box-shadow:inset 0 -3px var(--cyan)}
 #cab-hud .cab-buttons [data-control=KeyQ] {color:#ffd3cf;background:linear-gradient(125deg,#a9253bbf,#740b2177)}
 #cab-hud .cab-buttons button:active,#cab-hud .handles button:active {background:#196fb5}
 #cab-hud button:hover {border-color:#ecfbff}
 #cab-hud .cab-buttons kbd,#cab-hud .handles kbd {position:absolute;right:.29rem;top:.22rem;padding:0;min-width:0;background:none;border:0;box-shadow:none;font-size:.56rem;line-height:1;color:#e4f5ffce}
-#cab-hud [data-control=Space] kbd {font-size:.5rem;right:.12rem;top:.06rem}
+#cab-hud [data-control=Space] kbd {font-size:.5rem;right:.24rem;top:.16rem}
 #cab-hud .handles {
   --travel:clamp(6.5rem,17dvh,10rem);position:absolute;pointer-events:auto;bottom:max(2.05rem,env(safe-area-inset-bottom));right:var(--inset);
   display:grid;grid-template-columns:repeat(2,4.32rem);padding:.36rem;gap:.32rem;border-radius:.84rem;
@@ -496,7 +496,10 @@ dialog li { margin-bottom: .85rem; }
 #cab-hud .handle {display:grid;justify-items:center;gap:.3rem;--color:var(--cyan)}
 #cab-hud .brake {--color:var(--amber)}
 #cab-hud .handles button {background:#d5efff14;min-height:2.42rem;width:100%;font-size:.8rem;backdrop-filter:none}
-#cab-hud .handles [data-control=KeyS] {grid-column:span 2}
+#cab-hud .notch-meter,#cab-hud .step-sign {display:none}
+#cab-hud .handles [data-control=KeyS],#cab-hud .handles [data-control=Space] {grid-column:span 2}
+#cab-hud .handles [data-control=Space] {flex-direction:row;gap:.34rem}
+#cab-hud .handles [data-control=Space] svg {width:1.05rem;height:1.05rem;flex:none}
 #cab-hud .handle button,#cab-hud .handle output {color:var(--color)}
 #cab-hud .handle output {font-weight:700;font-size:.94rem}
 .handle input {
@@ -519,7 +522,7 @@ dialog li { margin-bottom: .85rem; }
   #cab-hud .speed strong {font-size:2rem}
 }
 @media(max-width:960px) {
-  #cab-hud .cab-buttons {width:min(33rem,calc(100vw - 20.7rem))}
+  #cab-hud .cab-buttons {width:min(30rem,calc(100vw - 20.7rem))}
   #cab-hud .cab-buttons button {font-size:.63rem}
 }
 @media(max-width:748px) {
@@ -527,9 +530,8 @@ dialog li { margin-bottom: .85rem; }
   #cab-hud .handles,#cab-hud #route-map {bottom:max(5.7rem,calc(env(safe-area-inset-bottom) + 4.4rem))}
 }
 @media(max-width:520px) {
-  #cab-hud .cab-buttons {grid-template-columns:repeat(5,1fr);gap:3px}
+  #cab-hud .cab-buttons {grid-template-columns:repeat(4,1fr);gap:3px}
   #cab-hud .cab-buttons button {min-height:2.93rem;font-size:.68rem;padding:.25rem}
-  #cab-hud .cab-buttons button[data-control=Space] {grid-column:span 2}
   #cab-hud .handles,#cab-hud #route-map {bottom:max(8.15rem,calc(env(safe-area-inset-bottom) + 6.81rem))}
   #cab-hud .handles {--travel:clamp(4.4rem,15dvh,8.4rem)}
   #cab-hud .speed strong {font-size:1.78rem}
@@ -538,14 +540,64 @@ dialog li { margin-bottom: .85rem; }
 @media(orientation:landscape) and (max-height:560px) {
   #cab-hud .handles {--travel:clamp(3.9rem,24dvh,7rem);grid-template-columns:repeat(2,3.24rem);padding:.28rem;gap:.2rem}
   #cab-hud .handles button {min-height:2.18rem;font-size:.71rem}
+  #cab-hud .handles [data-control=Space] {min-height:2.28rem}
   #cab-hud .cab-buttons button {min-height:2.81rem;padding:.18rem 0}
   #cab-hud .handle output {font-size:.72rem}
   #cab-hud .cab-buttons {bottom:max(1.36rem,env(safe-area-inset-bottom))}
   #cab-hud .handles,#cab-hud #route-map {bottom:4.72rem}
-  #cab-hud .cab-buttons {width:min(32rem,94vw)}
+  #cab-hud .cab-buttons {width:min(29rem,94vw)}
   #cab-hud .readout {top:.55rem;padding:.35rem .63rem}
   #cab-hud .service-strip {top:4.79rem}
   #cab-hud #pedal-alert:not([hidden]) {top:7.1rem}
+}
+@media(orientation:landscape) and (max-height:560px) and (min-width:760px) {
+  #cab-hud .handles,#cab-hud #route-map {bottom:max(1.6rem,env(safe-area-inset-bottom))}
+}
+@media(pointer:coarse) {
+  #cab-hud .handles {width:7.65rem;grid-template-columns:1fr;padding:.34rem;gap:.26rem}
+  #cab-hud .handles .handle {display:contents}
+  #cab-hud .handles .handle input,#cab-hud .handles .handle output {display:none}
+  #cab-hud .handles [data-control=KeyS],#cab-hud .handles [data-control=Space] {grid-column:auto}
+  #cab-hud .handles .step-sign {display:inline-flex;align-items:center;justify-content:center;font-size:1.35rem;line-height:1;font-weight:700}
+  #cab-hud .handles [data-control=KeyW],#cab-hud .handles [data-control=KeyX] {
+    flex-direction:row;justify-content:space-between;padding:0 .72rem;min-height:3.15rem;font-size:.86rem;gap:.25rem;
+  }
+  #cab-hud .handles [data-control=KeyW] {
+    color:#d8f8ff;border-color:#6eeaff8c;background:linear-gradient(155deg,#0d5e8fcc,#073358aa);
+  }
+  #cab-hud .handles [data-control=KeyX] {
+    color:#ffe8c7;border-color:#ffb7598c;background:linear-gradient(155deg,#a35818cc,#5a2c08aa);
+  }
+  #cab-hud .handles [data-control=KeyW]:active {background:#1684c4;transform:translateY(1px)}
+  #cab-hud .handles [data-control=KeyX]:active {background:#c76f1c;transform:translateY(1px)}
+  #cab-hud .handles [data-control=KeyW]:disabled,#cab-hud .handles [data-control=KeyX]:disabled {opacity:.42;filter:grayscale(.35);cursor:default}
+  #cab-hud .notch-meter {
+    display:grid;justify-items:center;gap:.24rem;padding:.34rem .45rem .36rem;border-radius:.55rem;
+    background:#041326c8;border:1px solid #d5efff38;
+  }
+  #cab-hud #handle-notch {font:700 italic 1.25rem/1 Bahnschrift,Arial,sans-serif;letter-spacing:-.02em;color:#f3f9ff}
+  #cab-hud .notch-meter[data-state=power] #handle-notch {color:var(--cyan)}
+  #cab-hud .notch-meter[data-state=brake] #handle-notch {color:var(--amber)}
+  #cab-hud .notch-meter[data-state=emergency] {border-color:#ff6a5e99;background:#3e1414d9}
+  #cab-hud .notch-meter[data-state=emergency] #handle-notch {color:#ff8f85}
+  #cab-hud .notch-bar {display:grid;grid-template-columns:8fr 5fr;gap:1px;width:100%;height:6px}
+  #cab-hud .notch-half {display:flex;height:100%;overflow:hidden;background:#ffffff1f}
+  #cab-hud .brake-half {justify-content:flex-end;border-radius:3px 0 0 3px;border-right:1px solid #ffffffcc;background-image:repeating-linear-gradient(90deg,transparent 0 calc(12.5% - 1px),#04132699 calc(12.5% - 1px) 12.5%)}
+  #cab-hud .power-half {justify-content:flex-start;border-radius:0 3px 3px 0;border-left:1px solid #ffffffcc;background-image:repeating-linear-gradient(90deg,transparent 0 calc(20% - 1px),#04132699 calc(20% - 1px) 20%)}
+  #cab-hud .notch-half span {display:block;height:100%;width:0;transition:width .08s linear}
+  #cab-hud #notch-fill-brake {background:var(--amber)}
+  #cab-hud .notch-meter[data-state=emergency] #notch-fill-brake {background:#ff6659}
+  #cab-hud #notch-fill-power {background:var(--cyan)}
+  #cab-hud .handles [data-control=KeyS] {min-height:2.45rem;font-size:.8rem}
+  #cab-hud .handles [data-control=Space] {min-height:2.6rem;font-size:.8rem}
+}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:560px) {
+  #cab-hud .handles {width:7.45rem;grid-template-columns:1fr;padding:.28rem;gap:.2rem}
+  #cab-hud .handles [data-control=KeyW],#cab-hud .handles [data-control=KeyX] {min-height:3rem;padding:0 .65rem}
+  #cab-hud .notch-meter {padding:.26rem .38rem .3rem;gap:.2rem}
+  #cab-hud #handle-notch {font-size:1.12rem}
+  #cab-hud .handles [data-control=KeyS] {min-height:2.28rem}
+  #cab-hud .handles [data-control=Space] {min-height:2.4rem}
 }
 #routes.priuk #stops li {min-height:2rem;margin-bottom:0}
 #routes.priuk #stops li:not(:last-child)::after {left:1.14rem;top:72%;height:56%}
@@ -676,7 +728,7 @@ dialog li { margin-bottom: .85rem; }
 #cab-hud .destination strong {display:flex;align-items:baseline}
 #station-name {overflow:hidden;text-overflow:ellipsis}
 #remaining {flex:none}
-#cab-hud .cab-buttons button.ack {color:#062542;background:#7ef3ce;border-color:white;box-shadow:0 0 16px #36d3b476;transform:translateY(2px)}
+#cab-hud .cab-buttons button.ack,#cab-hud .handles button.ack {color:#062542;background:#7ef3ce;border-color:white;box-shadow:0 0 16px #36d3b476;transform:translateY(2px)}
 #cab-hud .ack kbd {color:inherit}
 #leave-cab {width:min(23rem,90vw);color:#f2f8ff;background:#092449;border:1px solid #618db9;border-radius:1rem;padding:1.4rem;max-width:90vw}
 #leave-cab::backdrop {background:#00112794;backdrop-filter:blur(3px)}
