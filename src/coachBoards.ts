@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {canvasTexture} from './model';
+import {canvasTexture,disposeTextureSafe} from './model';
 import {skin} from './stockParts';
 import type {Service} from './intercity';
 
@@ -65,7 +65,7 @@ export function updateBoards(model:T.Group,t:Service,clock:number){
     model.traverse(o=>{
       if(o instanceof T.Mesh&&o.material===previous)o.material=next;
     });
-    if(material){material.map?.dispose();material.dispose()}
+    if(material){disposeTextureSafe(material.map);material.dispose()}
     assigned.set(model,next);
     model.userData.service=t.id;
     material=next;

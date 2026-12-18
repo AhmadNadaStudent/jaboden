@@ -54,6 +54,7 @@ function stencil(words:string,light=false){
 // The origin is beneath the driver's head. +X is screen left when facing Depok.
 export function createCab(){
   const m=new Model();
+  m.castShadows=false;
   function housing(mat:T.Material,x:number,y:number,z:number,w:number,h:number,d:number,r=.012){
     const mesh=new T.Mesh(new RoundedBoxGeometry(w,h,d,3,r),mat);
     mesh.position.set(x,y,z);mesh.receiveShadow=true;m.root.add(mesh);

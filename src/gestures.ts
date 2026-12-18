@@ -66,6 +66,7 @@ export function cameraGestures(view:HTMLElement,active:()=>boolean,drag:(event:P
   return ()=>fingers.clear();
 }
 
+const orbitTarget=new T.Vector3();
 export function orbit(camera:T.PerspectiveCamera,axes:T.Matrix4,rear:boolean,yaw:number,pitch:number){
   const end=rear?-1:1;
   const angle=yaw-.36;
@@ -76,5 +77,5 @@ export function orbit(camera:T.PerspectiveCamera,axes:T.Matrix4,rear:boolean,yaw
   const lift=z*end<0?1-T.MathUtils.smoothstep(Math.abs(x),1.5,3.6):0;
   const height=Math.max(.38+3.71*lift,1.37-radius*Math.sin(pitch));
   camera.position.set(x,height,z).applyMatrix4(axes);
-  camera.lookAt(new T.Vector3(0,1.3,-1.15*end).applyMatrix4(axes));
+  camera.lookAt(orbitTarget.set(0,1.3,-1.15*end).applyMatrix4(axes));
 }

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {Model,canvasTexture,paint} from './model';
+import {Model,canvasTexture,paint,unbaked} from './model';
 import {chrome,coupler,glazing,finishVehicle,iron,lamp,logo,orange,plate,red,rubber,shell,skin,steel,tyre,wheelset} from './stockParts';
 
 const cc=paint(0xe6e4da),roof=paint(0x9c9e99),deck=paint(0x22252b),deepRed=paint(0x7c211d);
@@ -410,6 +410,6 @@ function build(running:boolean,detail:boolean){
 const cache=new Map<string,T.Group>();
 export function cc206(running:boolean,detail=true){
   const key=String(running)+detail;
-  if(!cache.has(key))cache.set(key,build(running,detail));
+  if(!cache.has(key))cache.set(key,unbaked(()=>build(running,detail)));
   return cache.get(key)!.clone();
 }

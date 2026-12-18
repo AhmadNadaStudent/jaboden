@@ -10,7 +10,7 @@ import {branchStart,ease} from './layout';
 import {scheduledTrains,type Scheduled} from './network';
 import {trainPoint,placeOfficer,type Movement} from './railPosition';
 import {radii} from './spatial';
-import {adaptive,noLod} from './graphics';
+import {adaptive,isIOS,noLod} from './graphics';
 import {releaseInstances} from './model';
 
 export type Player={line:LineChoice;dir:number;front:number;service?:string};
@@ -129,24 +129,27 @@ export function trafficScene(scene:T.Scene,train:T.Group,place:ReturnType<typeof
   }
   function release(id:string,node:T.Object3D){
     root.remove(node);active.delete(id);
-    const items=pool.get(node.userData.pool)!;
-    if(items.length<2)items.push(node);
+    const key=String(node.userData.pool);
+    const items=pool.get(key)!;
+    const cap=key==='proxy'?6:isIOS?2:3;
+    if(items.length<cap)items.push(node);
     else if(node instanceof T.InstancedMesh)node.dispose();
     else releaseInstances(node as T.Group);
   }
   let last=NaN,prev:Player|undefined,trains:Scheduled[]=[];
-  function sample(clock:number,player?:Player){
+  function sample(clock:number,player?:Player,focus?:T.Vector3){
     if(clock!==last||prev?.service!==player?.service||prev?.line!==player?.line||
       prev?.front!==player?.front||prev?.dir!==player?.dir){
-      trains=scheduledTrains(clock,player?.service);
+      trains=scheduledTrains(clock,player?.service,focus);
       if(player)trains=trains.filter(t=>free(t,player));
       last=clock;prev=player;
     }
     return trains;
   }
+  const keep=new Set<string>(),full:Scheduled[]=[],visible:string[]=[];
   function update(camera:T.Vector3,traffic:Scheduled[],roll?:(z:number,car:number,dir:number)=>number,range=1100,pixels=900){
-    const keep=new Set<string>(),full:Scheduled[]=[],tiers=[0,0,0];
-    const visible:string[]=[];
+    keep.clear();full.length=0;visible.length=0;
+    const tiers=[0,0,0];
     for(const t of traffic){
       const distance=camera.distanceTo(linePoint(t.line,middle(t),a))-length(t)/2;
       // All services remain in the timetable and maps, including those
@@ -200,7 +203,7 @@ export function trafficScene(scene:T.Scene,train:T.Group,place:ReturnType<typeof
     }
     for(let i=used;i<officers.length;i++)officers[i].root.visible=false;
     for(const [id,model] of active)if(!keep.has(id))release(id,model);
-    root.userData={tiers,visible,total:traffic.length};
+    root.userData={tiers,visible:[...visible],total:traffic.length};
     return tiers[0]+tiers[1]>0;
   }
   return {root,sample,update};

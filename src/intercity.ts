@@ -96,11 +96,12 @@ function position(slot:Slot,seconds:number){
 }
 
 // One physical location per KA. The second DDT projection is for 3D only.
-export function scheduledExpress(seconds:number){
+export function scheduledExpress(seconds:number,onlyIds?:Set<string>){
   const result=[];
   const seen=new Set<string>();
   for(const slot of [...bogorRuns,...canonical]){
     if(seen.has(slot.id))continue;
+    if(onlyIds&&!onlyIds.has(slot.id))continue;
     const p=position(slot,seconds);
     if(!p)continue;
     const bogor=slot.points.some(point=>point.at<0);

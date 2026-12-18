@@ -151,13 +151,14 @@ function reserve(){
     }
   }
 }
-export function scheduledCommuters(seconds:number,except?:string){
+export function scheduledCommuters(seconds:number,except?:string,onlyIds?:Set<string>){
   if(!reservations.size)reserve();
   const seen=new Set<string>(),services=[];
   for(const [line,trips] of tables){
     const stations=itinerary(line);
     for(const trip of trips){
       if(seen.has(trip.id)||trip.id===except)continue;
+      if(onlyIds&&!onlyIds.has('KA '+trip.id))continue;
       // Each southern timetable also contains shortened projections of
       // the other branch. Only use the complete, original working.
       if(typeof line==='boolean'&&line!==(trip.end==='Nambo'||Number(trip.id)>=1500&&Number(trip.id)<1600))continue;

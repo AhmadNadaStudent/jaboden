@@ -1,3 +1,4 @@
+import {isIOS} from './graphics';
 import {trainLength} from './line';
 import {trafficAudio} from './trafficAudio';
 import {passengerDemand} from './demand';
@@ -408,10 +409,20 @@ export function trainAudio(
     return source;
   }
 
+  function configureAudioSession(){
+    if(typeof navigator!=='undefined'&&'audioSession' in navigator){
+      try{
+        (navigator as Navigator & {audioSession?:{type:string}}).audioSession!.type='playback';
+      }catch{/* Browser forbids audioSession override */}
+    }
+  }
+
   function start(){
-    if(!window.AudioContext){button.disabled=true;return}
+    const AudioCtx=window.AudioContext||(window as Window & {webkitAudioContext?:typeof AudioContext}).webkitAudioContext;
+    if(!AudioCtx){button.disabled=true;return}
+    configureAudioSession();
     if(!context){
-      context=new AudioContext();
+      context=new AudioCtx();
       master=context.createGain();
       master.gain.value=enabled?mixVol.master:0;
       const limiter=context.createDynamicsCompressor();
@@ -457,7 +468,18 @@ export function trainAudio(
       announcer.attach(context,paBus);
     }
     applyBusGains();
-    void context.resume();
+    if(context.state==='suspended')void context.resume();
+  }
+
+  // Safari/iOS requires AudioContext.resume() synchronously inside a user gesture.
+  if(typeof document!=='undefined'){
+    const unlock=()=>{
+      configureAudioSession();
+      if(context&&context.state==='suspended'&&enabled)void context.resume();
+    };
+    document.addEventListener('pointerdown',unlock,{capture:true,passive:true});
+    document.addEventListener('touchend',unlock,{capture:true,passive:true});
+    document.addEventListener('keydown',unlock,{capture:true,passive:true});
   }
 
   function controls(run:Driving){
@@ -795,12 +817,30 @@ export function trainAudio(
     if(playing&&enabled){
       start();
       if(!context)return;
-      for(const id of ['passbyWhoosh','passbyBody','powerCoach','singingRails','runCrawl','semboyan41','semboyan35'] as const)void load(id);
-      if(run)for(const id of [
+      const basePreload=['passbyWhoosh','passbyBody','powerCoach','singingRails','runCrawl','semboyan41','semboyan35'] as const;
+      const cabPreload=[
         'horn','secondary','alarm','openDoor','closeDoor','pedalDown','pedalUp','pedalReset',
         'crossingTetot','crossingBell','crossingPulse','points','points1','points2','springL','springR',
         'airUp','cpStart','cpLoop','cpEnd','pointRing','runKnock','shoe','brakeStop','hornCC206','hornKRL','motor3',
-      ] as const)void load(id);
+      ] as const;
+      if(isIOS){
+        // Stagger decoding on iOS Safari to avoid a Jetsam RAM spike.
+        const queue:Clip[]=run?['horn','pedalDown','pedalUp','openDoor','closeDoor','alarm',...basePreload,...cabPreload]:[...basePreload];
+        const unique=[...new Set(queue)];
+        const stamp=generation;
+        for(const id of unique.slice(0,6))void load(id);
+        let idx=6;
+        const pump=()=>{
+          if(stamp!==generation||!active||!enabled||idx>=unique.length)return;
+          for(const id of unique.slice(idx,idx+4))void load(id);
+          idx+=4;
+          if(idx<unique.length)window.setTimeout(pump,120);
+        };
+        if(idx<unique.length)window.setTimeout(pump,120);
+      }else{
+        for(const id of basePreload)void load(id);
+        if(run)for(const id of cabPreload)void load(id);
+      }
       mix(run);
     }else if(context)void context.suspend();
   }

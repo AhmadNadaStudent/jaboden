@@ -1,8 +1,8 @@
-import {packPaint} from './batches';
+import {packBoards,packPaint} from './batches';
 import {applyOverridesToContainer,unregisterContainer} from './overrides';
 import {bukitDuri,bukitStart,bukitEnd} from './bukitDuri';
 import {overpasses,roadSpace,wooded} from './roads';
-import {adaptive,fullNetwork,worldMode} from './graphics';
+import {adaptive,fullNetwork,isIOS,worldMode} from './graphics';
 import {lightCanal} from './canal';
 import * as T from 'three';
 import { Model, paint, random, releaseInstances, bakeBlock } from './model';
@@ -213,7 +213,7 @@ function forkPortal(m:Model,z:number){
   catenary(m,z,trainX-2.34,span(z),trainX-2.34,span(z+18));
 }
 
-export function createRun(env?:Environment,compact=false) {
+export function createRun(env?:Environment,compact=false,multiDraw=false) {
   if(env)finishPlatforms(env);
   const root=new T.Group();
   function section(at:number,limit:number) {
@@ -461,7 +461,7 @@ export function createRun(env?:Environment,compact=false) {
     requestAnimationFrame(preload);
   }
   const sharedFocus=new T.Vector3(8,-7,-66);
-  let lastRange=0,lastDetail=0;
+  let lastRange=0,lastDetail=0,pendingStream=false;
   let revision=alignmentRevision;
   function update(z:number,camera=locationAt(z),range=1100,pixels=900){
     if(revision!==alignmentRevision){
@@ -492,6 +492,7 @@ export function createRun(env?:Environment,compact=false) {
       }
       revision=alignmentRevision;
       lastRange=-Infinity;
+      pendingStream=false;
     }
     // Keep a 55 cm detail until it projects to less than one pixel.
     const detail=adaptive&&!worldMode?T.MathUtils.clamp(pixels*.55,370,range+130):0;
@@ -499,7 +500,10 @@ export function createRun(env?:Environment,compact=false) {
     // A deck change shifts the eye ~180 m between opposite train ends.
     // Keep one residency centre for both platforms on compact devices.
     const origin=compact&&!worldMode&&camera.distanceToSquared(sharedFocus)<125**2?sharedFocus:camera;
-    if(Math.abs(lastDetail-detail)<16&&previous.distanceToSquared(origin)<12**2&&Math.abs(range-lastRange)<48&&atHub===insideInterchange(previous))return;
+    if(!pendingStream&&Math.abs(lastDetail-detail)<16&&previous.distanceToSquared(origin)<12**2&&Math.abs(range-lastRange)<48&&atHub===insideInterchange(previous))return false;
+    const smoothMove=Number.isFinite(previous.x)&&!worldMode&&origin.distanceToSquared(previous)<150**2;
+    const deadline=smoothMove?performance.now()+4:Infinity;
+    let built=0,morePending=false;
     lastRange=range;lastDetail=detail;
     previous.copy(origin);
     const keep=new Set<string>();
@@ -526,9 +530,16 @@ export function createRun(env?:Environment,compact=false) {
       // distant block beyond the horizon and the streaming margin.
       const visible=d<range+180;
       if(prev&&old===level){prev.visible=visible;return}
-      if(prev)detach(item.key,prev);
       const key=item.key+':'+level;
-      const node=cached.get(key)??withAlignment(item.id,()=>level?build(item,level):bakeBlock(()=>build(item,0)));
+      const fromCache=cached.get(key);
+      if(smoothMove&&!fromCache&&d>240&&(built>=2||performance.now()>=deadline)){
+        morePending=true;
+        if(prev)prev.visible=visible;
+        return;
+      }
+      if(prev)detach(item.key,prev);
+      const node=fromCache??withAlignment(item.id,()=>level?build(item,level):bakeBlock(()=>build(item,0)));
+      if(!fromCache)built++;
       cached.delete(key);
       if(!level)packPaint(node);
       node.name=(item.stop?.name??'Track')+' · '+item.key;
@@ -537,11 +548,18 @@ export function createRun(env?:Environment,compact=false) {
       node.userData.physical=item.key;
       node.visible=visible;
       node.updateMatrixWorld(true);
-      if(!level)applyOverridesToContainer(node,item.key);
+      if(!level){
+        applyOverridesToContainer(node,item.key);
+        if(multiDraw&&!worldMode&&item.stop&&!node.userData.boardsPacked){
+          packBoards(node);
+          node.userData.boardsPacked=true;
+        }
+      }
       node.matrixWorldAutoUpdate=false;
       active.set(item.key,node);
       root.add(node);
     });
+    pendingStream=morePending;
     for(const [key,node] of active)if(!keep.has(key))detach(key,node);
     if(depotAt!==undefined){
       if(!yard.children.length){
@@ -567,6 +585,7 @@ export function createRun(env?:Environment,compact=false) {
       }
     }else if(mriPoints.parent)root.remove(mriPoints);
     root.userData={staticScenery:true,tiers,lines:[...lines],resident:active.size,cached:cached.size};
+    return pendingStream;
   }
   const bukitCenter=withAlignment(false,()=>locationAt((bukitStart+bukitEnd)/2));
   let bukit:T.Group|undefined;
@@ -576,7 +595,7 @@ export function createRun(env?:Environment,compact=false) {
     root.remove(node);active.delete(key);
     if(node.userData.tier>0){releaseInstances(node);return}
     cached.set(key+':0',node);
-    while(!fullNetwork&&cached.size>(worldMode?72:compact?8:16)){
+    while(!fullNetwork&&cached.size>(worldMode?72:isIOS?4:compact?8:16)){
       const [key,old]=cached.entries().next().value!;
       releaseInstances(old);cached.delete(key);
     }

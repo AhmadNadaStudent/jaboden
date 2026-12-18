@@ -1,3 +1,4 @@
+import { isIOS } from './graphics';
 import { isNambo } from './line';
 import { resolveClipUrl, sfxIsMuted, sfxPitchScale, sfxVolumeScale } from './sfxOverrides';
 import type { Driving } from './driving';
@@ -139,7 +140,7 @@ export function createAnnouncer() {
       if (cache.get(url) === promise) cache.delete(url);
     });
     // Decoded audio can otherwise grow to hundreds of MB over multiple routes.
-    if (cache.size >= 32) cache.delete(cache.keys().next().value!);
+    if (cache.size >= (isIOS ? 14 : 32)) cache.delete(cache.keys().next().value!);
     cache.set(url, promise);
     return promise;
   }

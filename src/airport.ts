@@ -41,9 +41,10 @@ for(let i=0;i<timetable.length;i++){
   leg('cikarang',1,[call(interchangeZ-50,mri,bogor?at(9):mri-dir*180),
     call(c[15].z-52.5,sudb-30,sudb+30),call(c[16].z-52.5,thb),call(duri,du,du+180*dir)]);
 }
-export function scheduledAirport(seconds:number){
+export function scheduledAirport(seconds:number,onlyIds?:Set<string>){
   const t=seconds%86400,result=[];
   for(const {id,end,line,dir,calls} of legs){
+    if(onlyIds&&!onlyIds.has(id))continue;
     if(t<calls[0].arr||t>=calls.at(-1)!.dep)continue;
     for(let i=0;i<calls.length;i++){
       const b=calls[i];

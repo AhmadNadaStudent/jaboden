@@ -5,7 +5,8 @@ import * as T from 'three';
 const palette=new Map<string,T.MeshStandardMaterial>();
 const packed=new WeakSet<T.Object3D>();
 
-import {partTags,tagInstance} from './model';
+import {graphics,isIOS} from './graphics';
+import {disposeTextureSafe,partTags,tagInstance} from './model';
 export function packPaint(root:T.Object3D){
   if(packed.has(root))return;
   packed.add(root);
@@ -140,6 +141,8 @@ export function packBoards(root:T.Object3D){
     if(!bins.has(key))bins.set(key,[]);
     bins.get(key)!.push(o as Panel);
   });
+  const replacedMats=new Set<T.Material>();
+  const replacedTexs=new Set<T.Texture>();
   for(const boards of bins.values()){
     const height=(board:Panel)=>(board.material.map!.image as HTMLCanvasElement).height;
     boards.sort((a,b)=>height(b)-height(a));
@@ -149,6 +152,7 @@ export function packBoards(root:T.Object3D){
       let x=0,y=0,row=0,w=0,n=0;
       for(;next<boards.length;next++){
         const mesh=boards[next],im=mesh.material.map!.image as HTMLCanvasElement;
+        if(!im||!im.width||!im.height)continue;
         if(x+im.width+8>2048){x=0;y+=row;row=0}
         if(y+im.height+8>2048)break;
         slots.push({mesh,im,x:x+4,y:y+4});
@@ -160,10 +164,11 @@ export function packBoards(root:T.Object3D){
       sheet.width=w;sheet.height=y+row;
       const c=sheet.getContext('2d')!;
       const texture=new T.CanvasTexture(sheet);
-      texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;
+      texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=isIOS||graphics.compact?2:4;
       const mat=slots[0].mesh.material.clone();
       mat.map=texture;
       if(mat instanceof T.MeshStandardMaterial&&mat.emissiveMap)mat.emissiveMap=texture;
+      mat.userData.ownedAtlas=true;
       const batch=new T.BatchedMesh(n,slots.length*4,slots.length*6,mat);
       batch.name='Papan peron';batch.sortObjects=false;
       const frame=new T.Matrix4();
@@ -182,9 +187,23 @@ export function packBoards(root:T.Object3D){
           mesh.getMatrixAt(i,frame);
           batch.setMatrixAt(batch.addInstance(geo),frame.premultiply(mesh.matrixWorld).premultiply(inverse));
         }
+        if(mesh.material.userData?.ownedSign)replacedMats.add(mesh.material);
+        if(mesh.material.map?.userData?.baked)replacedTexs.add(mesh.material.map);
         g.dispose();mesh.removeFromParent();mesh.dispose();
       }
       batch.computeBoundingSphere();root.add(batch);
     }
+  }
+  if(replacedMats.size||replacedTexs.size){
+    root.traverse(o=>{
+      if(!(o instanceof T.Mesh))return;
+      const mats=Array.isArray(o.material)?o.material:[o.material];
+      for(const m of mats){
+        replacedMats.delete(m);
+        if('map' in m&&m.map instanceof T.Texture)replacedTexs.delete(m.map);
+      }
+    });
+    for(const tex of replacedTexs)disposeTextureSafe(tex);
+    for(const oldMat of replacedMats)oldMat.dispose();
   }
 }

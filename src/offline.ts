@@ -2,16 +2,32 @@
 export function setupDisplay(){
   const full=document.querySelector<HTMLButtonElement>('#fullscreen')!;
   const status=document.querySelector<HTMLElement>('#offline-status')!;
+  const doc=document as Document & {
+    webkitFullscreenElement?:Element|null;
+    webkitFullscreenEnabled?:boolean;
+    webkitExitFullscreen?:()=>Promise<void>|void;
+  };
+  const rootEl=document.documentElement as HTMLElement & {
+    webkitRequestFullscreen?:()=>Promise<void>|void;
+  };
+  const isFullscreen=()=>Boolean(document.fullscreenElement||doc.webkitFullscreenElement);
   function sync(){
-    full.textContent=document.fullscreenElement?'Keluar dari layar penuh':'Layar penuh';
-    full.setAttribute('aria-pressed',String(Boolean(document.fullscreenElement)));
+    const active=isFullscreen();
+    full.textContent=active?'Keluar dari layar penuh':'Layar penuh';
+    full.setAttribute('aria-pressed',String(active));
   }
-  full.hidden=!document.fullscreenEnabled;
+  full.hidden=!(document.fullscreenEnabled||doc.webkitFullscreenEnabled);
   document.addEventListener('fullscreenchange',sync);
+  document.addEventListener('webkitfullscreenchange',sync);
   full.onclick=async()=>{
     try{
-      if(document.fullscreenElement)await document.exitFullscreen();
-      else await document.documentElement.requestFullscreen({navigationUI:'hide'});
+      if(isFullscreen()){
+        if(document.exitFullscreen)await document.exitFullscreen();
+        else await doc.webkitExitFullscreen?.();
+      }else{
+        if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen({navigationUI:'hide'});
+        else await rootEl.webkitRequestFullscreen?.();
+      }
     }catch{full.textContent='Coba layar penuh lagi'}
   };
   sync();

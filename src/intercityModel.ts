@@ -1,5 +1,6 @@
 import * as T from 'three';
-import {Model,paint,canvasTexture} from './model';
+import {isIOS} from './graphics';
+import {Model,paint,canvasTexture,unbaked} from './model';
 import {pose} from './geometry';
 import {trainX} from './line';
 import {cc206} from './cc206';
@@ -13,8 +14,9 @@ const strip=new T.MeshBasicMaterial({color:0xffefd4});
 // 100 drawing units per metre. Cut through the entire skin at both
 // vestibules and in the saloon to show the seats beyond the tinted glass.
 function panel(ng:boolean,power:boolean,dining:boolean){
-  return skin(canvasTexture(4096,512,c=>{
-    c.scale(2.048,2.048);
+  const scale=isIOS?1.024:2.048;
+  return skin(canvasTexture(isIOS?2048:4096,isIOS?256:512,c=>{
+    c.scale(scale,scale);
     const metal=c.createLinearGradient(0,0,0,250);
     const colours=ng?['#93999e','#e9e9e9','#b2b7bd','#e4e2df','#a4a8ae']:['#deddd7','#f6f4eb','#f3f2ed','#eae9e3','#c7c7c0'];
     colours.forEach((v,i)=>metal.addColorStop(i/4,v));
@@ -180,7 +182,7 @@ function buildCoach(ng:boolean,power:boolean,dining:boolean){
 const cars=new Map<string,T.Group>();
 export function coach(ng:boolean,power=false,dining=false){
   const key=String(ng)+power+dining;
-  if(!cars.has(key))cars.set(key,buildCoach(ng,power,dining));
+  if(!cars.has(key))cars.set(key,unbaked(()=>buildCoach(ng,power,dining)));
   return cars.get(key)!.clone();
 }
 
