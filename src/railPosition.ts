@@ -7,8 +7,8 @@ import {loopStops as c,trainX,withAlignment,westStops,type LineChoice} from './l
 import {loopSection,ease,parallelX,airportSpacing} from './layout';
 import {interchangeZ} from './airport';
 
-import {roadX,works,type Road} from './dispatch';
-import {worksPoint} from './geometry';
+import {roadX,yardRoads,type Road} from './dispatch';
+import {yardPoint} from './yardRoutes';
 export type Movement=Service & {line:LineChoice; speed:number;road?:Road};
 const fwd=new T.Vector3(),prev=new T.Vector3(),other=new T.Vector3();
 export function lane(line:LineChoice,z:number,x:number,out:T.Vector3){
@@ -61,12 +61,18 @@ export function approach(z:number,dir:number,airport:boolean,out:T.Vector3){
   // Reach the upper level before crossing the electric lines below.
   // Coach axles and deck geometry must use the very same ramp.
   const ty=1-ease(d,start,airport?555:760);
-  const tx=1-ease(d,airport?867:760,1170);
+  // One turnout joins the near rail, then a separate crossover leads
+  // to the far rail. Both directions share the same toe at Tebet.
+  if(airport&&d>=867){
+    const crossing=dir<0?4.25*ease(d,1040,1170):0;
+    return lane(false,z,trainX-airportSpacing(d)+crossing,out);
+  }
+  const tx=airport?1:1-ease(d,760,1170);
   lane(false,z,base,out);
   if(!ty&&!tx)return out;
   // Climb beside the viaduct first, then merge laterally once level with
   // the Bogor deck so the lead never slices through the concrete slab.
-  const inner=airport?trainX-airportSpacing(Math.min(d,867)):dir>0?18.5:22.75;
+  const inner=airport?trainX-airportSpacing(d):dir>0?18.5:22.75;
   lane(false,z,inner,other);
   out.x=T.MathUtils.lerp(out.x,other.x,tx);
   out.z=T.MathUtils.lerp(out.z,other.z,tx);
@@ -95,8 +101,9 @@ export function trainPoint(t:Movement,z:number,out=new T.Vector3()){
     const tracks=loopSection(at,'cikarang').runningRight;
     return lane(line,at,tracks[dir>0?0:1],out);
   }
-  if(line==='cikarang'&&z>=returnJoin){z=mirrorZ(z);dir=-dir}
-  if(t.road&&z>=t.road.a&&z<=t.road.b)return t.road===works?worksPoint(z,out):lane(line,z,roadX(t.road,z),out);
+  const reverse=line==='cikarang'&&z>=returnJoin;
+  if(reverse){z=mirrorZ(z);dir=-dir}
+  if(t.road&&z>=t.road.a&&z<=t.road.b)return yardRoads.includes(t.road)?yardPoint(t.road,z,out):lane(line,z,roadX(t.road,z,reverse),out);
   if(t.airport){
     if(line==='tangerang'){
       const d=z-westStops.tangerang[0].z;

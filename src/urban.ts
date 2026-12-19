@@ -101,7 +101,8 @@ function palm(m:Model,x:number,y:number,z:number,rand:()=>number){
 }
 
 function district(m:Model) {
-  for (const [x,z,w,height] of [[39,-53,13,17],[60,-35,16,21],[34,23,9,11],[-65,-37,11,15],[-64,8,14,8]]){
+  // Keep Manggarai East heritage frontage & forecourt open; only flank outside the station plaza.
+  for (const [x,z,w,height] of [[52,-158,14,17],[66,-142,16,21],[42,46,11,13],[-88,-148,13,16],[-86,42,14,11]]){
     m.box(cement,[x,(height-12.5)*.5,z],[w,height+12.5,14],2);
     m.box(trim,[x,height+.24,z],[w+.42,.48,14.58],2);
     m.box(cement,[x-2,height+1.06,z],[4.83,2.12,6.25],2);
@@ -115,8 +116,8 @@ function district(m:Model) {
     for(let j=-6.74;j<6.9;j+=1.951)m.box(trim,[x-Math.sign(x)*(w*.5+.14),(height-11)*.5,z+j],[.22,height+11,.128],2,[0,0,0]);
     for(let j=-w*.5+.21;j<w*.5;j+=2.131)m.box(trim,[x+j,(height-11)*.5,z+7.12],[.187,height+11,.36],2);
   }
-  // A small neighbourhood prayer hall and a slender tower behind the shop roofs.
-  const x=29,z=-19;
+  // A small neighbourhood prayer hall and a slender tower south of the Manggarai East forecourt.
+  const x=34,z=44;
   m.box(trim,[x,-4.5,z],[9.1,16.4,8.26],2);
   m.cylinder(jade,[x,3.797,z],7.21,.526);
   const dome=new T.Mesh(new T.SphereGeometry(2.67,28,14,0,pi*2,0,pi/2),jade);
@@ -133,6 +134,8 @@ export function neighborhood(m:Model,env:Environment) {
   district(m);
   for(let i=0;i<36;i++){
     const z=-117+i*6.25;
+    // Leave Manggarai East heritage station & forecourt plaza (z = -112..26) clear of obstructing shophouses.
+    if(z>-112&&z<26)continue;
     const level=-.35+roll()*4.91;
     const w=5.44+roll()*2;
     const px=15.94+roll()*3.28;

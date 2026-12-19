@@ -934,7 +934,7 @@ async function start() {
     const x=run?(run.direction<0?parallelX(z):trainX):(local?camera.position.x:walkPos.x);
     locked=false;
     if(document.pointerLockElement)document.exitPointerLock();
-    atlas.open({canVisit:!run,z,offset:x-trainX,yaw:run?(run.direction>0?Math.PI:0):yaw,
+    atlas.open({canVisit:!run,dir:run?.direction,z,offset:x-trainX,yaw:run?(run.direction>0?Math.PI:0):yaw,
       seconds:run?.clock??worldClock,service:run?.service,clock:clockLabel(run?.clock??worldClock),here:run?.last??stops[visit],
       next:run&&!run.finished?run.target:undefined,remaining:run?.remaining});
   }

@@ -5,7 +5,8 @@ import {intercityFleet} from './intercityModel';
 import {coachPitch,locoLength,departureCues,type Service} from './intercity';
 import {departureOfficer} from './commuters';
 import {trainLength,carPitch,withAlignment,loopStops,type LineChoice} from './line';
-import {linePoint,mirrorZ,returnJoin} from './geometry';
+import {linePoint,mirrorZ,returnJoin,trackPoint} from './geometry';
+import {revision} from './dispatch';
 import {branchStart,ease} from './layout';
 import {scheduledTrains,type Scheduled} from './network';
 import {trainPoint,placeOfficer,type Movement} from './railPosition';
@@ -38,10 +39,9 @@ function free(t:Scheduled,player:Player){
   const tail=d-length(t)*p.dir*player.dir;
   const lo=Math.max(-trainLength,Math.min(d,tail)),hi=Math.min(0,Math.max(d,tail));
   if(lo>hi+12)return true;
-  const observer={...player,id:'',end:'',speed:0};
   for(let i=0;i<=4;i++){
     const x=(lo+(hi-lo)*i/4)*player.dir;
-    trainPoint(observer,player.front+x,a);
+    withAlignment(player.line,()=>trackPoint(player.front+x,player.dir,a));
     trainPoint(t,t.front+(player.front+x-p.front)*t.dir/p.dir,b);
     if(a.distanceToSquared(b)<3.37**2)return false;
   }
@@ -134,13 +134,13 @@ export function trafficScene(scene:T.Scene,train:T.Group,place:ReturnType<typeof
     else if(node instanceof T.InstancedMesh)node.dispose();
     else releaseInstances(node as T.Group);
   }
-  let last=NaN,prev:Player|undefined,trains:Scheduled[]=[];
+  let last=NaN,lastRevision=-1,prev:Player|undefined,trains:Scheduled[]=[];
   function sample(clock:number,player?:Player){
-    if(clock!==last||prev?.service!==player?.service||prev?.line!==player?.line||
+    if(lastRevision!==revision||clock!==last||prev?.service!==player?.service||prev?.line!==player?.line||
       prev?.front!==player?.front||prev?.dir!==player?.dir){
       trains=scheduledTrains(clock,player?.service);
       if(player)trains=trains.filter(t=>free(t,player));
-      last=clock;prev=player;
+      last=clock;prev=player;lastRevision=revision;
     }
     return trains;
   }
@@ -177,7 +177,7 @@ export function trafficScene(scene:T.Scene,train:T.Group,place:ReturnType<typeof
       });
       else withAlignment(t.line,()=>{
         serviceBoard(model as T.Group,t.end);
-        place(t.front,model as T.Group,0,t.dir,roll?(z,i)=>roll(z,i,t.dir):undefined);
+        place(t.front,model as T.Group,0,t.dir,roll?(z,i)=>roll(z,i,t.dir):undefined,(z,_,out)=>trainPoint(t,z,out));
       });
     }
     express(full,trainPoint,last);

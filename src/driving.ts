@@ -1,6 +1,6 @@
-import { isRegional,isPriuk,isLoop,passes,stops, noseZ, trainLength, manggarai, dukuhOrigin, gambir, marker } from './line';
+import { currentLine,isRegional,isPriuk,isLoop,passes,stops, noseZ, trainLength, manggarai, dukuhOrigin, gambir, marker } from './line';
 import { elevation } from './geometry';
-import {works,mode} from './dispatch';
+import {yardRoads,mode} from './dispatch';
 import { platformSide, ease } from './layout';
 import { departures,speedLimit } from './operations';
 export { trainX, noseZ, stopDistance } from './line';
@@ -166,8 +166,12 @@ export class Driving {
   }
 
   protected stopAtBuffer(before:number){
-    if(isLoop&&this.direction<0&&mode(works)==='branch'&&before>=works.a+6&&this.position<=works.a+6){
-      this.distance=works.a+6-noseZ;this.notch=this.speed=0;
+    for(const road of yardRoads){
+      if(currentLine()!==road.line||this.direction!==road.dir||mode(road)!=='branch')continue;
+      const stop=road.dir>0?road.b-6:road.a+6;
+      if((before-stop)*road.dir<=0&&(this.position-stop)*road.dir>=0){
+        this.distance=stop-noseZ;this.notch=this.speed=0;
+      }
     }
   }
   get guidance(){

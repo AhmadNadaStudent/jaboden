@@ -1,5 +1,5 @@
-import {itinerary,trainX,gambir,withAlignment,type LineChoice,type Stop} from './line';
-import {branchStart,ease,layout,loopSection,parallelX,returnJoin} from './layout';
+import {itinerary,trainX,trainLength,gambir,withAlignment,type LineChoice,type Stop} from './line';
+import {branchStart,ease,layout,loopSection,parallelX,returnJoin,mirrorZ,platforms,jatiRoutes} from './layout';
 import {running} from './railBranches';
 import {serviceYards,serviceX} from './serviceYards';
 
@@ -11,6 +11,23 @@ export let revision=0;
 export const mode=(r:Road)=>settings.get(r.key)??'auto';
 export function setRoad(r:Road,value:Mode){settings.set(r.key,value);revision++}
 export const trunk=(line:LineChoice,z:number)=>line===true&&z<branchStart?false:line;
+export type Occupant={line:LineChoice;front:number;dir:number;length?:number};
+export function physical(line:LineChoice,z:number,dir:number){
+  return line==='cikarang'&&z>=returnJoin?{z:mirrorZ(z),dir:-dir}:{z,dir};
+}
+// Clip each end separately: a consist can straddle the loop handoff.
+export function spansRoad(r:Road,t:Occupant,margin=0){
+  const nose=t.front+t.dir*margin,tail=t.front-t.dir*(t.length??trainLength);
+  const lo=Math.min(nose,tail),hi=Math.max(nose,tail);
+  if(r===citayam)return typeof t.line==='boolean'&&t.dir>0&&lo<=branchStart&&hi>=branchStart;
+  if(trunk(t.line,r.z)!==r.line)return false;
+  if(r.line!=='cikarang')return r.dir===t.dir&&lo<=r.b&&hi>=r.a;
+  if(r.dir===t.dir)return lo<=r.b&&Math.min(hi,returnJoin)>=r.a;
+  return hi>=returnJoin&&mirrorZ(hi)<=r.b&&mirrorZ(Math.max(lo,returnJoin))>=r.a;
+}
+export function isRoadLocked(r:Road,trains:readonly Occupant[],player?:Occupant){
+  return !!player&&spansRoad(r,player,30)||trains.some(t=>spansRoad(r,t,30));
+}
 function add(line:LineChoice,s:Stop,dir:number,a:number,b:number,label:string,offset:(z:number)=>number){
   roads.push({line,key:line+'/'+s.code+'/'+dir,name:s.name,dir,z:s.z,a:s.z+a,b:s.z+b,label,offset});
 }
@@ -23,7 +40,10 @@ add(false,kota,-1,-179,190,'Jakarta Kota · cabang '+bay,z=>{
 });
 export const citayam:Road={line:false,key:'fork:citayam',name:'Citayam',dir:1,z:branchStart,a:branchStart,b:branchStart+360,label:'Nambo',offset:()=>trainX};
 export const terminalRoad=(r:Road)=>r.name==='Jakarta Kota';
-export const works:Road={line:'cikarang',key:'service:Balai Yasa',name:'Balai Yasa Manggarai',dir:-1,a:35820,b:36530,z:36140,label:'Balai Yasa',offset:()=>trainX};
+export const works:Road={line:'cikarang',key:'service:Balai Yasa',name:'Balai Yasa Manggarai',dir:-1,a:35790,b:36780,z:36285,label:'Balai Yasa',offset:()=>trainX};
+export const dipoJakk:Road={line:'priuk',key:'service:Dipo Kereta Jakarta Kota',name:'Dipo Kereta Jakarta Kota',dir:1,a:2380,b:3270,z:2825,label:'Dipo JAKK',offset:()=>trainX};
+export const gudang:Road={line:'cikarang',key:'service:Jakarta Gudang',name:'Jakarta Gudang',dir:-1,a:50280,b:51110,z:50695,label:'Jakarta Gudang',offset:()=>trainX};
+export const yardRoads=[works,dipoJakk,gudang];
 for(const site of serviceYards){
   const {a,b,name}=site;
   roads.push({line:'cikarang',key:'service:'+name,name,z:(a+b)/2,dir:1,a,b,label:name+' 0',offset:z=>serviceX(site,z)});
@@ -59,12 +79,17 @@ for(const line of ['cikarang','rangkas','tangerang','priuk'] as const){
       const x=offset(s.z);
       if(rails.length<=2||Math.abs(x-main(s.z))<4||[s.z-379,s.z+269].some(z=>Math.abs(offset(z)-main(z))>.01))continue;
       const j=rails.findIndex(v=>Math.abs(v-x)<.01);
-      if(j<0||![rails[j-1],rails[j+1]].some(v=>Math.abs(v-x)>7)&&!(line==='cikarang'&&(i===11||i===5)))continue;
+      if(j<0||!platforms(s).some(p=>Math.abs(p.x-x)<4.5))continue;
       add(line,s,dir,-379,269,side+' 0',offset);
     }
   });
 }
-export function roadX(r:Road,z:number){
+export function inboundX(d:number){
+  const x=jatiRoutes(d).inbound;
+  return x+(18.5-x)*(1-ease(d,5,153));
+}
+export function roadX(r:Road,z:number,reverse=false){
+  if(reverse&&r.name==='Jatinegara'&&z>r.z+5)return inboundX(z-r.z);
   const fallback=r.offset(z);
   for(const p of running.get(r.line)?.values()??[])if(z>=p.a&&z<=p.b&&p.name.startsWith(r.label)){
     if(r.label.endsWith('cabang ')&&Math.abs(p.at(z)-fallback)>3.1)continue;
@@ -74,7 +99,9 @@ export function roadX(r:Road,z:number){
 }
 export function manual(line:LineChoice,z:number,dir:number){
   if(!settings.size)return;
-  if(line==='cikarang'&&dir===works.dir&&mode(works)==='branch'&&z>=works.a&&z<=works.b)return works;
+  ({z,dir}=physical(line,z,dir));
+  const yard=yardRoads.find(r=>line===r.line&&dir===r.dir&&z>=r.a&&z<=r.b&&mode(r)==='branch');
+  if(yard)return yard;
   return roads.find(r=>r.line===trunk(line,z)&&r.dir===dir&&z>=r.a&&z<=r.b&&mode(r)==='branch');
 }
-roads.push(works);
+roads.push(...yardRoads);

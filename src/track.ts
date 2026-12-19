@@ -20,6 +20,7 @@ const slab = paint(0x746f65);
 const ballast = paint(0xafa295);
 const trim = paint(0xa09885);
 
+export const railHead={offset:.535,y:-.593,width:.096,height:.047};
 export const trackFinish={steel,web,pad,sleeper,ballast};
 export function trackMaterial(env:Environment) {
   ballast.map=env.stones;
@@ -73,6 +74,63 @@ function jatiBearers(m:Model,z:number){
   }
 }
 
+// The same cross-section is used in the chainage frame and on world-space
+// Beziers. The origin is the vehicle datum, 569.5 mm above the rail crown.
+function railPanel(m:Model,ax:number,bx:number,a:number,b:number,id:string,electrified:boolean){
+  strip(m,slab,ax,bx,a,b,-2.02,3.84,1.88);
+  strip(m,ballast,ax,bx,a,b,-.966,3.91,.192);
+  for(const sign of [-1,1]){
+    const dx=sign*railHead.offset;
+    strip(m,web,ax+dx,bx+dx,a,b,-.69,.075,.16);
+    m.mark('Rel',`rail/${id}/${sign}`);
+    strip(m,steel,ax+dx,bx+dx,a,b,railHead.y,railHead.width,railHead.height);
+    m.mark();
+    strip(m,web,ax+dx,bx+dx,a,b,-.712,.152,.024);
+  }
+  if(electrified)for (const y of [6.13,6.67]) strip(m,wire,ax,bx,a,b,y,.024,.024,0);
+}
+
+function bearer(m:Model,dx:number,z:number,angle:number,distant:boolean,clips=false){
+  m.box(sleeper,[dx,-.799,z],[2,.13,.25],2,[0,angle,0]);
+  if(!distant) for(const s of [-1,1]){
+    m.box(pad,[dx+s*.535,-.724,z-s*.535*angle],[.274,.032,.197],2,[0,angle,0]);
+    if(clips) for(const d of [-.102,.102])
+      m.box(web,[dx+s*.535+d,-.692,z-s*.535*angle],[.048,.06,.093],2,[0,angle,0]);
+  }
+}
+
+const up=new T.Vector3(0,1,0);
+export type PathPoint=(distance:number,out:T.Vector3)=>T.Vector3;
+
+// Keep the longitudinal sleeper phase through tile seams, even on grades.
+export function curveTrack(m:Model,id:string,from:number,to:number,at:PathPoint,
+  {wire:live=false,far=false,gap}:{
+    wire?:boolean;far?:boolean;gap?:(s:number,p:T.Vector3)=>number;
+  }={}){
+  const previous=m.frame,frame=new T.Matrix4(),a=new T.Vector3(),b=new T.Vector3(),p=new T.Vector3();
+  m.frame=frame;
+  const step=far?9:3;
+  for(let s=from;s<to-.0001;s+=step){
+    const end=Math.min(s+step,to);
+    at(s,a);at(end,b);
+    const length=a.distanceTo(b);
+    p.lerpVectors(a,b,.5);
+    if(length<.001||gap&&gap(s,a)<.028&&gap(end,b)<.028)continue;
+    frame.lookAt(b,a,up).setPosition(p);
+    railPanel(m,0,0,-length/2,length/2,`${id}/${s}`,live);
+  }
+  if(!far)for(let i=Math.ceil(from/.63);i<to/.63;i++){
+    const s=i*.63;
+    at(s,p);
+    // At a turnout the host track already owns the sleepers at the toe.
+    if(gap&&gap(s,p)<.95)continue;
+    at(Math.max(from,s-.25),a);at(Math.min(to,s+.25),b);
+    frame.lookAt(b,a,up).setPosition(p);
+    bearer(m,0,0,0,false);
+  }
+  m.frame=previous;
+}
+
 export function track(m:Model,x:number,from:number,to:number,alignment?:(z:number)=>number, spur=false,electrified=true) {
   const distant=x < 0 || spur;
   const pos=alignment??((v:number)=>centre(x,v));
@@ -80,17 +138,7 @@ export function track(m:Model,x:number,from:number,to:number,alignment?:(z:numbe
   for(let a=from; a<to-.0001; a+=step){
     const b=Math.min(a+step,to);
     const ax=pos(a), bx=pos(b);
-    strip(m,slab,ax,bx,a,b,-2.02,3.84,1.88);
-    strip(m,ballast,ax,bx,a,b,spur?-.974:-.966,3.91,.192);
-    for(const sign of [-1,1]){
-      const dx=sign*.535;
-      strip(m,web,ax+dx,bx+dx,a,b,-.69,.075,.16);
-      m.mark('Rel',`rail/${x}/${a}/${sign}`);
-      strip(m,steel,ax+dx,bx+dx,a,b,spur?-.590:-.593,.096,.047);
-      m.mark();
-      strip(m,web,ax+dx,bx+dx,a,b,-.712,.152,.024);
-    }
-    if(electrified)for (const y of [6.13,6.67]) strip(m,wire,ax,bx,a,b,y,.024,.024,0);
+    railPanel(m,ax,bx,a,b,`${x}/${a}`,electrified);
   }
   // Global sleeper spacing avoids a pair of ties or a missing sleeper at a join.
   for(let i=Math.ceil(from/.63);i<to/.63;i++){
@@ -100,12 +148,7 @@ export function track(m:Model,x:number,from:number,to:number,alignment?:(z:numbe
       continue;
     }
     const angle=Math.atan(pos(z+.5)-pos(z-.5));
-    m.box(sleeper,[dx,spur?-.803:-.799,z],[2,.13,.25],2,[0,angle,0]);
-    if(!distant) for(const s of [-1,1]){
-      m.box(pad,[dx+s*.535,-.724,z-s*.535*angle],[.274,.032,.197],2,[0,angle,0]);
-      if(z<220 && z>-105) for(const d of [-.102,.102])
-        m.box(web,[dx+s*.535+d,-.692,z-s*.535*angle],[.048,.06,.093],2,[0,angle,0]);
-    }
+    bearer(m,dx,z,angle,distant,z<220&&z>-105);
   }
   if(electrified)for(let z=from;z<to;z+=4.5) {
     const dx=pos(z);

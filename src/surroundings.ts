@@ -1,4 +1,4 @@
-import {occupied} from './clearance';
+import {occupied,reservedWorld} from './clearance';
 import {worldMode} from './graphics';
 import * as T from 'three';
 import { Model, paint } from './model';
@@ -19,8 +19,13 @@ export function addNeighborhood(model: Model, roll: Roll) {
   const skylineGlass = paint(0x50616b, .51, .23);
   const pick = <V,>(items: V[]) => items[Math.floor(roll() * items.length)];
 
-  if (!worldMode) model.box(pavers, [0, -11.55, -40], [420, .8, 420], 2);
-  for (const x of [-75, -46, 29, 62]) model.box(road, [x, -10.55, -32], [5.8, .08, 221], 2);
+  if (!worldMode) model.box(pavers, [0, -12.25, -40], [420, .8, 420], 2);
+  for (const x of [-75, -46, 29, 62]) {
+    // The station container is translated down five metres in the scene.
+    for (let z=-136; z<79; z+=13) {
+      if (!reservedWorld(x,-15.55,z,2.9,6.5,-.1,.1)) model.box(road,[x,-10.55,z],[5.8,.08,13],2);
+    }
+  }
   for (const side of [-1, 1]) {
     for (let row = 0; row < 6; row++) {
       for (let column = 0; column < 22; column++) {
@@ -29,6 +34,10 @@ export function addNeighborhood(model: Model, roll: Roll) {
         const width = 4 + roll() * 4;
         const depth = 5.9 + roll() * 3;
         const height = 3.25 + roll() * 5.9;
+        // Keep Manggarai East heritage building + forecourt roundabout, West modern wing,
+        // and the Balai Yasa Manggarai yard completely clear of generic filler houses.
+        if (x > -88 && x < 98 && z > -136 && z < 36) continue;
+        if (x < 92 && z > 42) continue;
         if(occupied(x,z,width/2+.55,depth/2+.45))continue;
         const top = -10.17 + height;
         const base = -12.8;
@@ -64,6 +73,7 @@ export function addNeighborhood(model: Model, roll: Roll) {
     const width = 8 + roll() * 18;
     const height = 10 + Math.pow(roll(), 2.4) * 63;
     const depth = 8 + roll() * 14;
+    if (Math.abs(x) < 95 && z > -150) continue;
     if(occupied(x,z,width/2+.25,depth/2+.25))continue;
     const body = pick(towers);
     const tBase = -12.8, tTop = -10 + height;

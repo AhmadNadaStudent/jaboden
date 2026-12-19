@@ -297,20 +297,10 @@ import {compileBogor,bogorCurves,nativeRail} from './bogorCurves';
 import {resolveTurnouts} from './turnout';
 import {setTurnoutSites} from './layout';
 import {branchKey,editBranch,returnRail} from './railBranches';
-import {manual,roadX,works} from './dispatch';
-import {sidings} from './manggarai-yard.json';
-let lead:T.CurvePath<T.Vector3>|undefined;
-export function worksPoint(z:number,out=new T.Vector3()){
-  if(!lead){
-    const start=withAlignment('cikarang',()=>axleAt(works.b,new T.Vector3()));
-    const tangent=withAlignment('cikarang',()=>axleAt(works.b-1,new T.Vector3())).sub(start).normalize();
-    const points=sidings[25].map(([x,y])=>{const p=mapToScene(new T.Vector2(x,y));return new T.Vector3(p.x,-15.7605,p.y)});
-    const forward=points[1].clone().sub(points[0]).normalize();
-    lead=new T.CurvePath();lead.add(new T.CubicBezierCurve3(start,start.clone().addScaledVector(tangent,58),points[0].clone().addScaledVector(forward,-62),points[0]));
-    for(let i=1;i<points.length;i++)lead.add(new T.LineCurve3(points[i-1],points[i]));
-  }
-  return lead.getPoint(T.MathUtils.clamp((works.b-z)/(works.b-works.a),0,1),out);
-}
+import {manual,roadX,works,dipoJakk,yardRoads} from './dispatch';
+import {yardPoint} from './yardRoutes';
+export const worksPoint=(z:number,out=new T.Vector3())=>yardPoint(works,z,out);
+export const dipoJakkPoint=(z:number,out=new T.Vector3())=>yardPoint(dipoJakk,z,out);
 compileBogor(main.samples,start);
 compileBogor(spur.samples,start,branchStart);
 for(const id of ['cikarang','priuk','rangkas','tangerang'] as const){
@@ -458,7 +448,11 @@ const axleAt=(z:number,out:T.Vector3)=>{
 const up=new T.Vector3(0,1,0);
 export function trackPoint(z:number,dir:number,out=new T.Vector3()){
   const road=manual(west??(isLoop?'cikarang':isPriuk?'priuk':isNambo),z,dir);
-  if(road===works)return worksPoint(z,out);
+  if(road&&yardRoads.includes(road))return yardPoint(road,z,out);
+  if(road&&isLoop&&z>=returnJoin){
+    const at=mirrorZ(z);
+    return out.set(roadX(road,at,true)-trainX,0,0).applyMatrix4(pose(at,laneFrame));
+  }
   if(road)return out.set(roadX(road,z)-trainX,0,0).applyMatrix4(pose(z,laneFrame));
   return dir===1?locationAt(z,out):axleAt(z,out);
 }

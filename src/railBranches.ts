@@ -8,20 +8,35 @@ import {pose} from './geometry';
 export const branches=new Map<string,{curve:Curve;owner:string;local:Curve;parallel:boolean}>();
 const edits=new Map<string,Curve>();
 export const workshopRails=new Map<string,Curve>();
-export function workshopRail(index:number,points:T.Vector3[]){
+const connected=new Set<string>();
+// The Balai Yasa approach joins siding 25 at its far end as well.
+const workshopLink='lane:workshop:42';
+export const fixedYardPoint=(key:string,i:number,count:number)=>
+  (i===0&&connected.has(key))||(key===workshopLink&&i===count-1);
+export function currentWorkshopRail(c:Curve){
+  const edited=edits.get(c.id);
+  if(!edited)return c;
+  if(!connected.has(c.id))return edited;
+  // Follow the current parent curve, even for previously saved edits.
+  const points=[c.points[0],...edited.points.slice(1)];
+  if(c.id===workshopLink)points[points.length-1]=c.points.at(-1)!;
+  return {...edited,points};
+}
+export function workshopRail(index:number,points:T.Vector3[],label?:string,line:LineChoice='cikarang',sampled=false){
   const key='lane:workshop:'+index;
   let c=workshopRails.get(key);
-  if(!c){
+  if(sampled)connected.add(key);
+  if(!c||sampled){
     const knots=[points[0]];
     for(let i=1;i<points.length;i++){
-      const a=points[i-1],b=points[i],n=Math.max(2,Math.ceil(a.distanceTo(b)/24));
+      const a=points[i-1],b=points[i],n=sampled?1:Math.max(2,Math.ceil(a.distanceTo(b)/24));
       for(let j=1;j<=n;j++)knots.push(a.clone().lerp(b,j/n));
     }
-    c=newCurve('rail',knots.map(p=>p.toArray()));c.id=key;c.label='Balai Yasa · '+(index+1);
-    c.bind={key,line:false,start:0,end:1,original:structuredClone(c.points)};
+    c=newCurve('rail',knots.map(p=>p.toArray()));c.id=key;c.label=label??'Balai Yasa · '+(index+1);
+    c.bind={key,line,start:0,end:1,original:structuredClone(c.points)};
     workshopRails.set(key,c);
   }
-  return edits.get(key)??c;
+  return currentWorkshopRail(c);
 }
 export const branchKey=(key:string)=>key.startsWith('lane:');
 export function editBranch(key:string,c?:Curve){

@@ -1,8 +1,8 @@
 import {Driving} from './driving';
 import {itinerary,currentLine,noseZ,stops,type LineChoice} from './line';
-import {citayam,mode,roads,setRoad,trunk,manual} from './dispatch';
+import {citayam,mode,roads,setRoad,trunk,manual,isRoadLocked,physical} from './dispatch';
 import {trackPoint} from './geometry';
-import {setTraffic} from './network';
+import {setTraffic,scheduledTrains} from './network';
 
 class TestDrive extends Driving {
   unlimited=false;
@@ -63,8 +63,10 @@ export function devMenu(initial:Driving,install:(id:LineChoice,make:()=>Driving)
   }
   get('go').onclick=()=>{
     const z=get('z').valueAsNumber,choice=+get('track').value,dir=Math.sign(choice);if(!Number.isFinite(z))return;
-    const r=roads.find(r=>r.line===trunk(line(),z)&&r.dir===dir&&z>=r.a&&z<=r.b);
+    const at=physical(line(),z,dir);
+    const r=roads.find(r=>r.line===trunk(line(),z)&&r.dir===at.dir&&at.z>=r.a&&at.z<=r.b);
     if(!r&&Math.abs(choice)===2){menu.querySelector('small')!.textContent='Tidak ada belokan di titik ini';return}
+    if(r&&isRoadLocked(r,scheduledTrains(ride.clock,ride.service))){menu.querySelector('small')!.textContent='Wesel terkunci oleh NPC';return}
     if(r)setRoad(r,Math.abs(choice)===2?'branch':'main');jump(line(),z,dir);
   };
   get('reverse').onclick=()=>jump(currentLine(),ride.position,-ride.direction);
@@ -76,8 +78,17 @@ export function devMenu(initial:Driving,install:(id:LineChoice,make:()=>Driving)
   get('reset').onclick=()=>{setTraffic(false);get('npc').checked=true;setTraffic(true)};
   get('time').onchange=()=>{const t=get('time').valueAsNumber;if(Number.isFinite(t))ride.elapsed=t/1000-ride.startTime};
   get('orbit').onclick=()=>{state.far=!state.far;ride.camera=state.far?2:1};get('map').onclick=map;
-  const ahead=()=>[...roads,citayam].filter(r=>r.line===trunk(currentLine(),r.a)&&r.dir===ride.direction&&(r.dir>0?r.a>ride.position:r.b<ride.position)).sort((a,b)=>Math.abs(a.z-ride.position)-Math.abs(b.z-ride.position))[0];
-  get('next').onclick=()=>{const r=ahead();if(r)setRoad(r,mode(r)==='branch'?'main':'branch')};
+  const ahead=()=>{
+    const {z,dir}=physical(currentLine(),ride.position,ride.direction);
+    const distance=(r:typeof citayam)=>dir>0?r.a-z:z-r.b;
+    return [...roads,citayam].filter(r=>r.line===trunk(currentLine(),z)&&r.dir===dir&&distance(r)>=0).sort((a,b)=>distance(a)-distance(b))[0];
+  };
+  get('next').onclick=()=>{
+    const r=ahead();if(!r)return;
+    const locked=isRoadLocked(r,scheduledTrains(ride.clock,ride.service),{line:currentLine(),front:ride.position,dir:ride.direction});
+    menu.querySelector('small')!.textContent=locked?'Wesel terkunci':'';
+    if(!locked)setRoad(r,mode(r)==='branch'?'main':'branch');
+  };
   function update(now:number){
     if(typeof currentLine()==='boolean'&&ride.direction===1&&ride.position>=citayam.a-20&&ride.position<citayam.a+200&&mode(citayam)!=='auto'&&currentLine()!==(mode(citayam)==='branch'))jump(mode(citayam)==='branch',ride.position,1,true);
     frames++;if(now-last<300)return;

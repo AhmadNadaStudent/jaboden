@@ -1,9 +1,11 @@
-import {intercityTraffic,type Service} from './intercity';
-import {stops, marker, gambir,itinerary,passes,type LineChoice} from './line';
+import {intercityTraffic,scheduledExpress,type Service} from './intercity';
+import {scheduledAirport} from './airport';
+import {lane,trainPoint} from './railPosition';
+import {stops, marker, gambir,itinerary,passes,trainLength,type LineChoice} from './line';
 import data from './timetable.json';
 import namboData from './timetable-nambo.json';
-import {branchStart} from './layout';
-import {mode,roads,trunk,type Road} from './dispatch';
+import {branchStart,mirrorZ,returnJoin} from './layout';
+import {mode,roads,trunk,physical,roadX,spansRoad,type Road} from './dispatch';
 import workings from './traffic-cikarang.json';
 import priukData from './timetable-priuk.json';
 import loopData from './timetable-cikarang.json';
@@ -127,33 +129,59 @@ export function stationCalls(name:string){
   }
   return calls.get(name);
 }
-// Allocate once per timetable call so rear bogies retain their path on departure.
-const reservations=new Map<Trip,Map<Road,boolean>>();
+type Visit={trip:Trip;road:Road;start:number;end:number;fixed?:boolean};
+const reservations=new Map<Trip,Visit[]>();
+let committed=new Map<Visit,boolean>(),previousTime=-Infinity;
+export function resetReservations(){committed.clear();previousTime=-Infinity}
+// A fixed service blocks a platform only if it uses that rail, not a parallel DDT track.
+function fixedConflict(v:Visit){
+  if(v.fixed!==undefined)return v.fixed;
+  const r=v.road;
+  for(let time=v.start;time<=v.end;time+=5){
+    for(const t of [...scheduledExpress(time),...scheduledAirport(time)]){
+      if(trunk(t.line,r.z)!==r.line)continue;
+      for(let d=0;d<=t.length;d+=25){
+        const z=t.front-t.dir*d,p=physical(t.line,z,t.dir);
+        if(p.z<r.z-160||p.z>r.z+55)continue;
+        const actual=trainPoint(t,z);
+        if(actual.distanceToSquared(lane(r.line,p.z,roadX(r,p.z),actual.clone()))<3.35**2)return v.fixed=true;
+      }
+    }
+  }
+  return v.fixed=false;
+}
 function reserve(){
-  const calls=new Map<Road,{trip:Trip;start:number;end:number}[]>();
   for(const [line,trips] of tables)for(const trip of trips){
     if(typeof line==='boolean'&&line!==(trip.end==='Nambo'||Number(trip.id)>=1500&&Number(trip.id)<1600))continue;
     const list=itinerary(line);
     trip.times.forEach((min,i)=>{
       const s=list[trip.start+trip.dir*i];if(!s||passes(s,trip.dir)||trip.dwell[i]===0&&i>0&&i<trip.times.length-1)return;
-      const r=roads.find(v=>v.dir===trip.dir&&v.line===trunk(line,s.z)&&v.z===s.z);if(!r)return;
-      if(!calls.has(r))calls.set(r,[]);
-      calls.get(r)!.push({trip,start:min*60-(trip.dwell[i]??.5)*60-55,end:min*60+55});
+      const at=physical(line,s.z,trip.dir);
+      // Mirror the platform centre, not the directional stopping board (105 m apart).
+      const r=roads.find(v=>v.dir===at.dir&&v.line===trunk(line,at.z)&&v.name===s.name&&Math.abs(v.z-at.z)<=106);if(!r)return;
+      const mirrored=line==='cikarang'&&s.z>=returnJoin;
+      const entry=r.dir>0?r.a:r.b,exit=r.dir>0?r.b:r.a;
+      function crossing(x:number,lo:number,hi:number){
+        const target=mirrored?mirrorZ(x):x;
+        for(let j=0;j<13;j++){
+          const mid=(lo+hi)/2,pos=servicePosition(trip,mid,line,list);
+          if(pos!==undefined&&(pos-target)*trip.dir<0)lo=mid;else hi=mid;
+        }
+        return hi;
+      }
+      const start=i?crossing(entry,trip.times[i-1]*60,min*60):(min-(trip.dwell[0]??.5))*60;
+      const end=i===trip.times.length-1?min*60+30:crossing(exit+r.dir*trainLength,min*60,trip.times[i+1]*60);
+      if(!reservations.has(trip))reservations.set(trip,[]);
+      reservations.get(trip)!.push({trip,road:r,start,end});
     });
-  }
-  for(const [r,items] of calls){
-    let branch=-Infinity;
-    for(const {trip,start,end} of items.sort((a,b)=>a.start-b.start)){
-      const divert=start>=branch;
-      if(divert)branch=end;
-      if(!reservations.has(trip))reservations.set(trip,new Map());
-      reservations.get(trip)!.set(r,divert);
-    }
   }
 }
 export function scheduledCommuters(seconds:number,except?:string){
   if(!reservations.size)reserve();
-  const seen=new Set<string>(),services=[];
+  if(seconds<previousTime||seconds-previousTime>86400)resetReservations();
+  previousTime=seconds;
+  const seen=new Set<string>(),services:import('./railPosition').Movement[]=[];
+  const active=new Map<Visit,typeof services[number]>();
   for(const [line,trips] of tables){
     const stations=itinerary(line);
     for(const trip of trips){
@@ -165,14 +193,20 @@ export function scheduledCommuters(seconds:number,except?:string){
       if(front===undefined)continue;
       seen.add(trip.id);
       const next=servicePosition(trip,seconds+.5,line,stations)??front;
-      let road:Road|undefined;
-      for(const [r,divert] of reservations.get(trip)??[]){
-        if(front<r.a+(trip.dir<0?-210:0)||front>r.b+(trip.dir>0?210:0))continue;
-        if(divert&&mode(r)!=='main')road=r;
-      }
-      services.push({line,id:'KA '+trip.id,end:trip.end,dir:trip.dir,front,speed:Math.abs(next-front)*2,stock:undefined,road});
+      const train={line,id:'KA '+trip.id,end:trip.end,dir:trip.dir,front,speed:Math.abs(next-front)*2};
+      services.push(train);
+      for(const v of reservations.get(trip)??[])if(spansRoad(v.road,train))active.set(v,train);
     }
   }
+  const next=new Map<Visit,boolean>(),busy=new Set<Road>();
+  for(const [v,branch] of committed)if(active.has(v)&&branch)busy.add(v.road);
+  for(const [v,t] of [...active].sort(([a],[b])=>a.start-b.start)){
+    const r=v.road;
+    const branch=committed.get(v)??(mode(r)!=='main'&&!busy.has(r)&&!fixedConflict(v));
+    if(branch){busy.add(r);t.road=r}
+    next.set(v,branch);
+  }
+  committed=next;
   return services;
 }
 

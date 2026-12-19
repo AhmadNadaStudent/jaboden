@@ -6,6 +6,7 @@ import {linePoint} from './geometry';
 import {trainX,isRegional,openCountry,stops} from './line';
 import {platforms,parallelX,loopSection} from './layout';
 import {random} from './model';
+import {railHead,trackFinish} from './track';
 
 const box=new T.BoxGeometry(),paint=new T.MeshLambertMaterial();
 const basis=new T.Matrix4(),matrix=new T.Matrix4();
@@ -25,6 +26,13 @@ export function landscape(block:Block,tier:number){
     matrix.makeScale(w,h,length).setPosition(x-trainX,y,z).premultiply(basis);
     matrix.toArray(data,data.length);colors.push(tint);
   }
+  // Retain the running surface even when only a distant silhouette is drawn.
+  function distantTrack(x:number,length:number){
+    part(0x504849,x,-.966,3.91,.192,length);
+    if(tier===1)for(const side of [-1,1]){
+      part(trackFinish.steel.color.getHex(),x+side*railHead.offset,railHead.y,railHead.width,railHead.height,length);
+    }
+  }
   const middle=(block.start+block.end)/2;
   const rand=random(Math.round(start*41));
   const urban=block.center.length()<15600;
@@ -36,10 +44,7 @@ export function landscape(block:Block,tier:number){
       // visible when the full shared precinct drops out at altitude.
       at(-64);
       part(0x8d8c86,7.675,-1.78,32,1.33,360);
-      for(const x of [-5.55,5.55,9.8,20.9]){
-        part(0x5c544b,x,-.97,2.88,.49,360);
-        if(tier===1)for(const s of [-1,1])part(0xb8b4ad,x+s*.535,-.62,.11,.18,360);
-      }
+      for(const x of [-5.55,5.55,9.8,20.9])distantTrack(x,360);
       part(0xadaba1,3,-6.27,56,1.25,169);
       for(const x of [-13.9,-.5,12.85])part(0x948e7f,x,-14.65,5.36,1.3,224);
       for(const x of [-13.9,-.5,12.85])for(let z=-96;z<=97;z+=24)part(0xb9b6a9,x,-7.42,1.11,13.16,1.07,z);
@@ -82,10 +87,7 @@ export function landscape(block:Block,tier:number){
       const xs=section?[...section.rightTracks,trainX,other,...section.leftTracks]:[trainX,other];
       const left=Math.min(...xs),right=Math.max(...xs);
       part(0x7d786e,(left+right)/2,-2.15,right-left+5.4,2,b-a+.6);
-      for(const x of xs){
-        part(0x504849,x,-.92,2.85,.43,b-a+.35);
-        if(tier===1)for(const d of [-.545,.545])part(0xbfc3bf,x+d,-.62,.105,.16,b-a+.1);
-      }
+      for(const x of xs)distantTrack(x,b-a+.1);
       if(tier===1&&(a-start)%36===0){
         const okL=!occupiedByOther(id,z,left-2.41,1.45,1.45,-1.2,7.8);
         const okR=!occupiedByOther(id,z,right+2.41,1.45,1.45,-1.2,7.8);

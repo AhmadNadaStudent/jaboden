@@ -1,3 +1,4 @@
+import {interchangeZ} from './airport';
 import {overpasses,roadSpace,wooded,trees} from './roads';
 import {canalSection,groundBlocked,occupiedByOther,reserved} from './clearance';
 import {worldMode} from './graphics';
@@ -13,6 +14,7 @@ import {jatiFork,jatiRoutes,jatiCrossing,jatiEquipment,layout,loopSection,parall
 import {track,secondX,viaduct,limitsAt} from './track';
 import {branchPath} from './railBranches';
 import {serviceX,serviceYards} from './serviceYards';
+import {inboundX} from './dispatch';
 import {waysideLamp} from './night';
 import {catenary,foliage} from './details';
 import {byCrossing} from './crossings';
@@ -223,7 +225,7 @@ type Neighborhood=(m:Model,z:number,rand:()=>number,station:boolean,ground:boole
 export function loopScenery(alongLine:Neighborhood){
   return (at:number,limit:number)=>{
     const m=new Model(),rand=random(at*29+19),end=limit;
-    const elevated=west?false:isPriuk?Math.abs(at+54-stops[1].z)<378:at>stops[12].z-960&&at<stops[12].z+390;
+    const elevated=west?false:isPriuk?at+54>2660&&at+54<stops[1].z+378:at>stops[12].z-960&&at<stops[12].z+390;
     viaduct(m,at,end,false,!elevated);
     const first=isPriuk?Math.max(at,stops[0].z-180):at;
     const last=isPriuk||west==='tangerang'?Math.min(end,stops.at(-1)!.z+74):end;
@@ -231,32 +233,10 @@ export function loopScenery(alongLine:Neighborhood){
     const owner=currentLine()+'/'+at;
     const branch=(name:string,a:number,b:number,fn:(z:number)=>number,other=false)=>branchPath(owner,name,a,b,fn,other);
     if(isLoop)for(const site of serviceYards){
-      const cargo=site.name==='Jakarta Gudang',cp=site.name==='Depo Cipinang';
-      for(let i=0;i<(cp?1:3);i++){
-        const a=Math.max(at,site.a+i*18),b=Math.min(end,site.b-i*18);if(b<=a)continue;
-        const fn=branch(site.name+' '+i,a,b,z=>serviceX(site,z,i));
-        track(m,fn(a),a,b,fn,true,false);
-        for(let z=a;z<b;z+=3)m.box(concrete,[fn(z),-1.57,z+1.5],[4.5,.94,3.03]);
-      }
-      if(cp)continue;
-      const mid=(site.a+site.b)/2;
-      for(let j=-6;j<=6;j++){
-        const z=mid+j*13;if(z<at||z>=end)continue;
-        if(cargo){
-          for(let k=0;k<3;k++)for(let h=0;h<(j%2?2:3);h++){
-            const x=-24-k*3.1,y=.2+h*2.61;
-            m.box([rust,accentBlue,brick,glass][(j+8+k+h)%4],[x,y,z],[2.44,2.58,12.16]);
-            for(let n=-5;n<=5;n++)m.box(frame,[x+1.23,y,z+n],[.06,2.42,.055]);
-          }
-          if(j%4===0){for(const x of [-37,-21])m.box(rust,[x,4.8,z],[.65,12,.8]);m.box(rust,[-29,11,z],[19,.8,1.1])}
-        }else{
-          for(const x of [-21,-10])m.box(frame,[x,3.2,z],[.3,8.8,.4]);
-          for(const side of [-1,1])m.box(roof,[-15.5+side*3,8,z],[6.25,.2,13.02],2,[0,0,-side*.14]);
-          m.box(light,[-15.5,7.3,z],[.24,.1,10]);
-        }
-        m.box(ceramic,[-47,3,z],[15,8.4,12.98]);m.box(roof,[-47,7.3,z],[16,.3,13]);
-        m.box(glass,[-39.45,4,z],[.1,1.7,11.8]);
-      }
+      const a=Math.max(at,site.a),b=Math.min(end,site.b);if(b<=a)continue;
+      const fn=branch(site.name+' 0',a,b,z=>serviceX(site,z,0));
+      track(m,fn(a),a,b,fn,true,false);
+      for(let z=a;z<b;z+=3)m.box(concrete,[fn(z),-1.57,z+1.5],[4.5,.94,3.03]);
     }
     track(m,trainX,duri?Math.max(first,stops[0].z-173):first,last);
     if(duri){
@@ -281,8 +261,14 @@ export function loopScenery(alongLine:Neighborhood){
           if(i<intervals&&Math.max(sections[i][side].length,sections[i+1][side].length)>lane)continue;
           if((west||isPriuk)&&at<stops[0].z+280)continue;
           const fork=isLoop&&side==='runningRight'&&at<=jatiFork&&a>=jatiFork;
-          const until=Math.min(a,last,fork?jatiFork:Infinity);
-          const lo=Math.max(start,first);
+          let until=Math.min(a,last,fork?jatiFork:Infinity);
+          let lo=Math.max(start,first);
+          // The graded ramps take over these three platform roads. Do
+          // not also taper a flat copy back into the commuter tracks.
+          if(isLoop&&Math.abs(at-stops[13].z)<520){
+            if(side==='runningRight')until=Math.min(until,interchangeZ+180);
+            if(side==='runningLeft'&&lane===3)lo=Math.max(lo,interchangeZ-55);
+          }
           if(until>lo)track(m,offset(lo),lo,until,branch(side+' '+lane,lo,until,offset),true);
           start=a+3;
         }
@@ -306,6 +292,8 @@ export function loopScenery(alongLine:Neighborhood){
     // same frame. No separate sections, walls or lamp posts inside the yard.
     if(isLoop){
       const jng=stops[11].z;
+      const lo=Math.max(at,jng+5),hi=Math.min(end,jng+153);
+      if(hi>lo)track(m,inboundX(lo-jng),lo,hi,branch('Jatinegara · Pondok Jati',lo,hi,v=>inboundX(v-jng)),true);
       const a=Math.max(at,jng+jatiCrossing[0]),b=Math.min(end,jng+jatiCrossing[1]);
       if(b>a){
         for(const dir of [-1,1]){
@@ -503,14 +491,15 @@ export function loopScenery(alongLine:Neighborhood){
           }
         }
       }else if(isLoop||Math.abs(z-stops[3].z)>186){
-        const base=isLoop&&z>33300&&z<36480?loopGrade(z)-locationAt(z).y:undefined;
+        const base=isLoop&&z>33300&&z<36480?loopGrade(z)-locationAt(z).y:
+          isPriuk&&z<3850?-25.55-locationAt(z).y:undefined;
         alongLine(m,z,rand,station,!elevated,station?7:1,z,false,base);
       }
-      const groundY=elevated&&isLoop?loopGrade(z)-locationAt(z).y:-6.13;
+      const groundY=elevated&&(isLoop||isPriuk)?(isPriuk?-25.55:loopGrade(z))-locationAt(z).y:-6.13;
       const lift=groundY+6.13;
-      if(elevated&&isLoop&&z%27===0&&groundY<-5.4){
+      if(elevated&&(isLoop||isPriuk)&&z%27===0&&groundY<-5.4){
         const center=(left+right)/2;
-        if(!occupiedByOther('cikarang',z,center,1.65,1.3,groundY-1,-3)){
+        if(!occupiedByOther(currentLine(),z,center,1.65,1.3,groundY-1,-3)){
           const height=-4-groundY+1;
           m.box(concrete,[center,-4-height/2,z],[2.16,height,2.06],2);
           m.box(concrete,[center,-3.94,z],[right-left-.42,1.12,2.41],2);

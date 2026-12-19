@@ -1,13 +1,13 @@
 import * as T from 'three';
 import {jpl14} from './crossings';
-import {azimuth,linePoint,mapToScene,worksPoint} from './geometry';
-import {works} from './dispatch';
+import {azimuth,linePoint,mapToScene,sceneToMap} from './geometry';
+import {curveTrack} from './track';
 import {sheds,sidings,homes} from './manggarai-yard.json';
 import {workshopRail} from './railBranches';
-import {polyline} from './curveData';
+import {measuredPath,yardPaths,type YardPath} from './yardRoutes';
 import {packPaint} from './batches';
 import {worldMode} from './graphics';
-import {Model,paint,random} from './model';
+import {canvasTexture,Model,paint,random} from './model';
 import {occupied} from './clearance';
 import {foliage} from './details';
 import {airUnit,rooftop} from './urban';
@@ -18,8 +18,20 @@ const cement=paint(0x99958b),metal=paint(0x505859),roof=paint(0x42736c),rust=pai
 const silver=paint(0xb7b8b4,.44,.53),ivory=paint(0xe3dfd3);
 const glass=paint(0x31434a,.27),trunk=paint(0x584535),asphalt=paint(0x66615a);
 const verge=paint(0x667343),drain=paint(0x434441);
+const kaiBlue=paint(0x194775),kaiOrange=paint(0xe07524),krlRed=paint(0xb72930),krlYellow=paint(0xebc034);
+const darkBogie=paint(0x2b2f33),coachWhite=paint(0xeae8e0),coachSteel=paint(0xc4cacd,.38,.52);
 const walls=[0xc5b9a4,0xe4d5b6,0xb7ad9d,0xabb7aa,0xe1c698,0xbaa090,0xdedacf].map(c=>paint(c));
 const tiles=[0x95513a,0xac6748,0x804b38,0xa46042,0x8c7664,0x827975,0x536d66].map(c=>paint(c));
+
+function inWorkshopArea(wx:number,wz:number,pad=6){
+  const mp=sceneToMap(new T.Vector2(wx,wz));
+  const e=mp.x,s=mp.y;
+  for(const [left,top,w,l] of sheds){
+    if(e>=left-pad&&e<=left+w+pad&&s>=top-pad&&s<=top+l+pad)return true;
+  }
+  if(e>=3650-pad&&e<=3930+pad&&s>=8182-pad&&s<=8808+pad&&e<=3724+0.78*(s-8182)+pad)return true;
+  return false;
+}
 
 // This strip is shared by the lower Matraman curve and both viaducts.
 // Build it once in world space, independently of the currently driven route.
@@ -38,7 +50,7 @@ export function bukitDuri(lit=glass,signs:T.Texture[]=[]){
       Math.abs((z-p.z)*p.u+(x-p.x)*p.v)<p.d+r);
   }
   function tree(x:number,z:number,h:number){
-    if(nearWall(x,z,1.8)||occupied(x,z,2.55,2.55))return;
+    if(inWorkshopArea(x,z,4)||nearWall(x,z,1.8)||occupied(x,z,2.55,2.55))return;
     frame(x,z,0);
     m.box(trunk,[0,h*.5-1,0],[.3,h+2,.29],2);
     const size=3.7+rand()*2.85;
@@ -49,7 +61,7 @@ export function bukitDuri(lit=glass,signs:T.Texture[]=[]){
     }
   }
   function house(x:number,z:number,w:number,d:number,yaw:number,front=false){
-    if(occupied(x,z,w/2+.55,d/2+.55,Math.cos(yaw),-Math.sin(yaw)))return;
+    if(inWorkshopArea(x,z,Math.max(w,d)*.5+3)||occupied(x,z,w/2+.55,d/2+.55,Math.cos(yaw),-Math.sin(yaw)))return;
     plots.push({x,z,u:Math.cos(yaw),v:Math.sin(yaw),w:w/2,d:d/2});
     frame(x,z,yaw);
     const floors=front?2+Math.floor(rand()*2):1+Math.floor(rand()*2.25);
@@ -184,9 +196,16 @@ function workshop(){
   const m=new Model();
   const ox=3800,oy=8500;
   if(!worldMode){
-    m.box(cement,[-58,-1.19,65],[246,2.32,524],2);
-    m.box(cement,[139,-1.19,163],[149,2.32,330],2);
+    m.box(cement,[-58,-1.38,65],[246,2.32,524],2);
+    m.box(cement,[139,-1.38,163],[149,2.32,330],2);
   }
+  const byBanner=canvasTexture(1024,160,c=>{
+    c.fillStyle='#123256';c.fillRect(0,0,1024,160);
+    c.fillStyle='#e57724';c.fillRect(0,142,1024,18);
+    c.fillStyle='#ffffff';c.textAlign='center';
+    c.font='bold 74px Arial';c.fillText('BALAI YASA MANGGARAI',512,86,960);
+    c.fillStyle='#ffe2a8';c.font='bold 34px Arial';c.fillText('PT KERETA API INDONESIA (PERSERO)',512,130,920);
+  });
   for(const [i,[left,top,width,length]] of sheds.entries()){
     // Leave expansion joints between adjacent bays, even where the outlines
     // of the slightly skewed sheds share their long walls.
@@ -199,7 +218,7 @@ function workshop(){
     const n=Math.max(1,Math.round((hi-lo)/14)),bay=(hi-lo-.7)/n;
     const x=(lo+hi)/2-ox,z=top+length*.5-oy;
     const h=6.6+i%3*.44;
-    m.box(cement,[x,-.65,z],[bay*n,1.32,length],2);
+    m.box(cement,[x,-.87,z],[bay*n,1.32,length],2);
     for(let j=0;j<n;j++){
       const cx=x+(j-(n-1)/2)*bay;
       for(const s of [-1,1]){
@@ -218,29 +237,130 @@ function workshop(){
       m.box(glass,[side+s*.12,h*.7,z],[.05,1.45,length-1],2);
       for(let dz=1;dz<length;dz+=11)m.box(metal,[side+s*.17,h*.5,z-length*.5+dz],[.19,h,.28],2);
     }
+    // Mount prominent BALAI YASA MANGGARAI fascia signs on major northern gables.
+    if(bay*n>=24&&top<8520){
+      const northEnd=z-length/2-.24;
+      const sw=Math.min(18,bay*n-4);
+      m.box(kaiBlue,[x,h-.75,northEnd],[sw+.5,2.2,.24],2);
+      m.sign(byBanner,[x,h-.75,northEnd-.15],[sw,2.04],Math.PI,true);
+    }
   }
-  // Approach the western receiving road from the lower station alignment.
   const p=mapToScene(new T.Vector2(ox,oy));
   const frame=new T.Matrix4().makeRotationY(-azimuth).setPosition(p.x,-16.53,p.y),inverse=frame.clone().invert();
-  for(let z=works.b;z>works.a;z-=2){
-    const a=worksPoint(z).applyMatrix4(inverse),b=worksPoint(z-2).applyMatrix4(inverse);
-    if(a.z>=sidings[25][0][1]-oy)break;
-    const dir=b.clone().sub(a).normalize(),cross=new T.Vector3(dir.z,0,-dir.x);
-    a.y-=.615;b.y-=.615;
-    for(const side of [-.54,.54])m.beam(silver,a.clone().addScaledVector(cross,side).toArray(),b.clone().addScaledVector(cross,side).toArray(),.095,.095);
-    a.y-=.12;b.y-=.12;m.beam(metal,a.toArray(),b.toArray(),2.2,.14);
+  const {approach,road}=yardPaths().south;
+  const lanes=new Map<number,YardPath>();
+  function lay(path:YardPath){
+    curveTrack(m,path.curve.id,0,path.length,(s,out)=>path.at(s,out).applyMatrix4(inverse));
   }
-  for(const [index,source] of sidings.entries()){
-    const curve=workshopRail(index,source.map(([x,z])=>new T.Vector3(x-ox,.7695,z-oy).applyMatrix4(frame)));
-    const path=polyline(curve,.025).map(v=>{v.applyMatrix4(inverse);return [v.x+ox,v.z+oy]});
-    for(let j=1;j<path.length;j++){
-    const [a,b]=path[j-1],[c,d]=path[j],length=Math.hypot(c-a,d-b);
-    if(length<.001)continue;
-    const angle=Math.atan2(c-a,d-b),x=(a+c)/2-ox,z=(b+d)/2-oy;
-    m.box(metal,[x,.087,z],[2.2,.07,length+.08],2,[0,angle,0]);
-    for(const sign of [-1,1])m.box(silver,[x+sign*.54*Math.cos(angle),.155,z-sign*.54*Math.sin(angle)],
-      [.095,.09,length+.08],2,[0,angle,0]);
+  function layTrack(pts:number[][],index:number,label?:string){
+    const path=index===25?road:measuredPath(workshopRail(index,
+      pts.map(([x,z])=>new T.Vector3(x-ox,.7695,z-oy).applyMatrix4(frame)),label));
+    lanes.set(index,path);
+    lay(path);
   }
+  lay(approach);
+  sidings.forEach((points,i)=>layTrack(points,i));
+  // Curved throat ladder tracks connecting ALL 33 Balai Yasa sidings seamlessly to the receiving lead.
+  layTrack([
+    [3692,8190],[3695,8194],[3722,8230],[3733,8245],[3755,8274],
+    [3774,8299],[3790,8320],[3805,8340],[3825,8367],[3843,8391],
+    [3861,8415],[3873,8431],[3896,8462],[3915,8487]
+  ],40,'Balai Yasa · Ladder Timur');
+  layTrack([
+    [3695,8260],[3693,8305],[3687,8383],[3685,8408],[3681,8432]
+  ],41,'Balai Yasa · Ladder Barat');
+  // Iconic Balai Yasa Manggarai traverser pit (Meja Geser) at south=8576 uniting the overhaul bays.
+  const pitZ=8576-oy,pitX=(3740+3924)/2-ox,pitW=184;
+  m.box(drain,[pitX,-.12,pitZ],[pitW,.38,14.6],2);
+  for(const dz of [-4.6,0,4.6])m.box(silver,[pitX,.11,pitZ+dz],[pitW,.09,.12],2);
+  // Traverser transfer bridge deck (yellow-steel) carrying a passenger coach across bays.
+  const bridgeX=3818-ox;
+  m.box(krlYellow,[bridgeX,.24,pitZ],[11.5,.28,13.6],2);
+  m.box(metal,[bridgeX,.36,pitZ],[3.2,.16,13.4],2);
+  curveTrack(m,'traverser',-6.7,6.7,(s,out)=>out.set(bridgeX,1.34,pitZ+s));
+  // Helper to park detailed overhaul rolling stock (KAJJ, KRL, Shunting Loco) cleanly along a siding.
+  const parkCoach=(e:number,s:number,ang:number,style:'kajj'|'ss'|'krl'|'loco')=>{
+    const x=e-ox,z=s-oy;
+    const len=style==='loco'?14.6:19.6,w=2.92,bodyH=style==='loco'?2.55:2.72;
+    const bodyMat=style==='ss'?coachSteel:style==='krl'?coachWhite:coachWhite;
+    m.frame=new T.Matrix4().makeRotationY(ang).setPosition(x,.18,z);
+    // Underframe & twin bogies.
+    m.box(darkBogie,[0,.58,0],[2.56,.46,len-.6],2);
+    for(const bz of [-len*.34,len*.34])m.box(metal,[0,.38,bz],[2.2,.52,2.8],2);
+    // Main carbody shell & roof with AC pods.
+    m.box(bodyMat,[0,.82+bodyH*.5,0],[w,bodyH,len],3);
+    m.box(silver,[0,.82+bodyH+.14,0],[w-.16,.28,len-.25],3);
+    if(style!=='loco'){
+      for(const az of [-len*.25,len*.25])m.box(ivory,[0,.82+bodyH+.38,az],[1.65,.34,2.8],2);
+    }
+    // Livery stripes & dark window ribbon.
+    if(style==='krl'){
+      m.box(krlRed,[0,1.26,0],[w+.04,.58,len+.02],2);
+      m.box(krlYellow,[0,1.62,0],[w+.05,.18,len+.02],2);
+      m.box(krlRed,[0,2.85,0],[w+.04,.22,len+.02],2);
+      for(const end of [-1,1])m.box(krlRed,[0,1.95,end*(len*.5+.02)],[w-.08,2.1,.06],2);
+      for(const end of [-1,1])m.box(krlYellow,[0,1.22,end*(len*.5+.04)],[w-.14,.55,.06],2);
+    }else if(style==='loco'){
+      m.box(kaiBlue,[0,1.18,0],[w+.05,.52,len+.02],2);
+      m.box(kaiOrange,[0,1.56,0],[w+.06,.34,len+.02],2);
+      m.box(kaiBlue,[0,2.45,0],[w+.04,.22,len*.55],2);
+      m.box(ivory,[0,2.25,len*.28],[w-.18,2.1,4.2],3);
+      m.box(glass,[0,2.75,len*.48],[2.1,.68,.12],2);
+    }else{
+      m.box(kaiBlue,[0,1.15,0],[w+.04,.42,len+.02],2);
+      m.box(kaiOrange,[0,1.46,0],[w+.05,.24,len+.02],2);
+    }
+    if(style!=='loco'){
+      m.box(glass,[0,2.28,0],[w+.03,.92,len-1.6],2);
+    }
+    m.frame=undefined;
+  };
+  function sampleSiding(idx:number,targetS:number){
+    const path=lanes.get(idx)!;
+    const local=(s:number)=>path.at(s).applyMatrix4(inverse);
+    let lo=0,hi=path.length;
+    const increasing=local(hi).z>local(0).z;
+    for(let i=0;i<18;i++){
+      const mid=(lo+hi)/2;
+      if((local(mid).z<targetS-oy)===increasing)lo=mid;else hi=mid;
+    }
+    const pos=local(lo),dir=local(lo+7).sub(local(lo-7));
+    return {e:pos.x+ox,s:pos.z+oy,ang:Math.atan2(dir.x,dir.z)};
+  }
+  // Park overhaul sets on open yard tracks (leaving siding 25 completely clear for player works lead).
+  const parkedSets:[number,number[],'kajj'|'ss'|'krl'|'loco'][]=[
+    [26,[8248],'loco'],
+    [0,[8292,8313,8334],'kajj'],
+    [28,[8274,8295],'ss'],
+    [1,[8306,8327],'kajj'],
+    [29,[8298,8319],'ss'],
+    [27,[8304,8325],'kajj'],
+    [19,[8472,8493,8514],'krl'],
+    [20,[8458,8479,8500],'krl'],
+    [21,[8445,8466],'krl'],
+  ];
+  for(const [idx,sList,style] of parkedSets){
+    for(const targetS of sList){
+      const pt=sampleSiding(idx,targetS);
+      parkCoach(pt.e,pt.s,pt.ang,style);
+    }
+  }
+  // Red-white buffer stops at south dead-ends & yard floodlight towers.
+  for(const idx of [0,19,20,21,25,26]){
+    const path=lanes.get(idx)!;
+    const z=(s:number)=>path.at(s).applyMatrix4(inverse);
+    const forward=z(path.length).z>z(0).z;
+    const end=z(forward?path.length:0),before=z(forward?path.length-1:1);
+    m.frame=new T.Matrix4().lookAt(end,before,new T.Vector3(0,1,0)).setPosition(end);
+    m.box(metal,[0,-.15,0],[2.3,.95,.42],2);
+    m.box(krlRed,[0,.15,-.22],[2.1,.34,.12],2);
+    m.box(coachWhite,[0,.15,-.24],[.7,.34,.13],2);
+    m.frame=undefined;
+  }
+  for(const [fe,fs] of [[3708,8238],[3768,8296],[3835,8392],[3712,8612],[3938,8568]]){
+    m.box(metal,[fe-ox,7.5,fs-oy],[.32,15,.32],2);
+    m.box(silver,[fe-ox,15.1,fs-oy],[2.4,.42,.55],2);
+    m.box(coachWhite,[fe-ox,14.9,fs-oy],[2.1,.22,.62],0);
   }
   const group=m.finish();
   group.name='Balai Yasa Manggarai';

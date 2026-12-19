@@ -3,12 +3,12 @@ import {trainPoint,type Movement} from './railPosition';
 import {Vector2} from 'three';
 import {linePoint,sceneToMap} from './geometry';
 import {itinerary,loopStart,type LineChoice} from './line';
-import {scheduledCommuters} from './operations';
+import {scheduledCommuters,resetReservations} from './operations';
 import {scheduledExpress} from './intercity';
 import {revision} from './dispatch';
 let lastRevision=-1;
 let enabled=true;
-export function setTraffic(on:boolean){enabled=on;last=NaN;cached=[]}
+export function setTraffic(on:boolean){enabled=on;last=NaN;cached=[];resetReservations()}
 
 // East/south metres relative to Jakarta Kota. One transform for the atlas,
 // the small HUD map and the streaming camera, including the Cikarang loop.

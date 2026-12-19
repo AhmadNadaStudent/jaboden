@@ -9,6 +9,7 @@ import {ease, layout, loopSection, platforms} from './layout';
 import {secondX, track} from './track';
 import {passengers} from './commuters';
 import {stoneFloor, tactile} from './concourse';
+import {foliage} from './details';
 import type {Environment} from './surfaces';
 
 // The two local survey frames run in opposite directions. Both platform
@@ -253,12 +254,14 @@ function rider(roll:()=>number){
   return style===6?7:style;
 }
 
-// One shallow barrel over the centre, with two narrower platform roofs
-// projecting from either end. Dimensions inferred from photographs.
+// Wide silver-white arched barrel-vault over the upper Bogor platforms with
+// transverse ribs, open white space-frame trusses, and airy glazed flanks (IRL 2025–2026).
 export function trainHall(m:Model,compact:boolean,clear:(x:number,z:number)=>boolean){
   const center=(trainX+secondX)/2;
-  const h=(x:number)=>8.04+2.85*Math.cos(Math.PI*x/36);
-  const zinc=paint(0x9fa9ae,.54,.36);
+  const h=(x:number)=>8.15+3.15*Math.cos(Math.PI*x/38);
+  const roofSilver=paint(0xd8dfe3,.38,.42);
+  const whiteFrame=paint(0xf1f3ef,.48,.14);
+  const skylight=new T.MeshStandardMaterial({color:0xd2e7f0,roughness:.18,transparent:true,opacity:.48,depthWrite:false});
   const crowd=passengers(m,stop.name),roll=random(911);
   for(const x of [0,center*2]){
     for(let z=-159;z<60;z+=compact?6:3){
@@ -286,13 +289,13 @@ export function trainHall(m:Model,compact:boolean,clear:(x:number,z:number)=>boo
         m.box(aluminium,[x+dx,(top+7.64)/2,z],[.05,top-7.64,.054],2);
       }
     }
-    // Purlins tie the Y-shaped supports to the roof trusses.
+    // Purlins tie the Y-shaped supports to the white space-frame trusses.
     for(const dx of [-3.73,-.9,.9,3.73]){
       const y=Math.abs(dx)>3?8.43:8.97;
-      m.box(bone,[x+dx,y,mid],[.24,.22,132]);
+      m.box(whiteFrame,[x+dx,y,mid],[.22,.2,132]);
       for(let z=-116;z<=16;z+=6){
         const top=h(x+dx-center)-.24;
-        m.box(aluminium,[x+dx,(top+y)/2,z],[.111,top-y,.126]);
+        m.box(whiteFrame,[x+dx,(top+y)/2,z],[.1,top-y,.11]);
       }
     }
   }
@@ -300,22 +303,25 @@ export function trainHall(m:Model,compact:boolean,clear:(x:number,z:number)=>boo
   for(let x=-18;x<18;x+=1.5){
     const y=h(x),next=h(x+1.5);
     const angle=Math.atan2(next-y,1.5);
-    const strip=Math.abs(Math.abs(x+.75)-7.5)<1;
-    m.box(strip?glass:zinc,[center+x+.75,(y+next)/2,mid],[1.516/Math.cos(angle),.17,132],3,[0,0,angle]);
-    if(!compact&&!strip)for(const offset of [.25,.75,1.25]){
-      m.box(aluminium,[center+x+offset,y+(next-y)*offset/1.5+.103,mid],[.064,.052,132],2);
+    const strip=Math.abs(Math.abs(x+.75)-8.25)<1.0||Math.abs(x+.75)<.9;
+    m.box(strip?skylight:roofSilver,[center+x+.75,(y+next)/2,mid],[1.52/Math.cos(angle),.16,134],3,[0,0,angle]);
+    if(!compact&&!strip)for(const offset of [.35,1.15]){
+      m.box(whiteFrame,[center+x+offset,y+(next-y)*offset/1.5+.1,mid],[.05,.045,134],2);
     }
-    m.box(aluminium,[center+x,y-.12,mid],[.112,.218,132]);
+    m.box(whiteFrame,[center+x,y-.11,mid],[.09,.18,132]);
     for(let z=-116;z<=16;z+=6){
       const a=center+x,b=a+1.5;
-      m.beam(bone,[a,y-.24,z],[b,next-.24,z],.151,.14);
-      m.beam(bone,[a,y-.94,z],[b,next-.94,z],.146,.14);
+      // Transverse exterior roof rib arches giving the segmented white-silver barrel silhouette.
+      m.box(whiteFrame,[a+.75,(y+next)/2+.16,z],[1.54/Math.cos(angle),.22,.28],3,[0,0,angle]);
+      // Open white tubular space-frame truss chords & web diagonals.
+      m.beam(whiteFrame,[a,y-.22,z],[b,next-.22,z],.13,.13);
+      m.beam(whiteFrame,[a,y-.96,z],[b,next-.96,z],.13,.13);
       if(!compact&&z<16&&x%6===0){
-        m.beam(bone,[a,y-.3,z],[b,next-.94,z+3],.083);
-        m.beam(bone,[b,next-.94,z+3],[a,y-.3,z+6],.083);
+        m.beam(whiteFrame,[a,y-.28,z],[b,next-.96,z+3],.075);
+        m.beam(whiteFrame,[b,next-.96,z+3],[a,y-.28,z+6],.075);
       }
-      m.beam(aluminium,[a,y-(x%3?.24:.94),z],[b,next-(x%3?.94:.24),z],.073,.077);
-      if(z===-116||z===16)m.box(bone,[a+.75,(y+next)/2-.48,z],[1.53/Math.cos(angle),1.18,.27],3,[0,0,angle]);
+      m.beam(aluminium,[a,y-(x%3?.22:.96),z],[b,next-(x%3?.96:.22),z],.065,.068);
+      if(z===-116||z===16)m.box(whiteFrame,[a+.75,(y+next)/2-.42,z],[1.55/Math.cos(angle),1.05,.32],3,[0,0,angle]);
     }
   }
   // Architectural gable signage on both ends of Manggarai's upper train hall.
@@ -325,19 +331,25 @@ export function trainHall(m:Model,compact:boolean,clear:(x:number,z:number)=>boo
     c.fillStyle='#f6f7f2';c.font='bold 92px Arial';c.textAlign='center';
     c.fillText('STASIUN MANGGARAI',768,108);
   });
-  for(const [z,rot] of [[-116.25,Math.PI],[16.25,0]] as const){
-    m.box(navy,[center,9.25,z],[19.4,2.04,.28],2);
-    m.sign(hallBanner,[center,9.25,z+(rot?-.16:.16)],[18.8,1.9],rot,true);
+  for(const [z,rot] of [[-116.3,Math.PI],[16.3,0]] as const){
+    m.box(navy,[center,9.55,z],[19.4,2.04,.28],2);
+    m.sign(hallBanner,[center,9.55,z+(rot?-.16:.16)],[18.8,1.9],rot,true);
   }
+  // Open airy white-framed glazed sides with slim silver eave sunshades (no heavy opaque blue louvers).
   for(const side of [-1,1]){
-    const x=center+side*17.57;
-    m.box(glass,[x,4.09,mid],[.094,7.58,132],2);
-    for(let i=0;i<11;i++)m.box(blue,[x+side*.23,1.1+i*.573,mid],[.45,.278,132],2,[0,0,.23*side]);
+    const x=center+side*17.85;
+    // Lower safety parapet & clear glass windscreen.
+    m.box(stone,[x-side*.85,-.58,mid],[2.55,1.46,134]);
+    m.box(glass,[x,2.65,mid],[.08,4.6,132],2);
+    m.box(whiteFrame,[x,5.05,mid],[.18,.14,134],2);
+    // Slim overhanging white eave fascia + 3 subtle silver sun-fins at top only.
+    m.box(roofSilver,[x+side*.55,8.02,mid],[1.45,.18,134],2,[0,0,-side*.16]);
+    for(let i=0;i<3;i++)m.box(aluminium,[x+side*.24,6.75+i*.34,mid],[.32,.08,132],2,[0,0,.18*side]);
     for(let z=-116;z<=16;z+=6){
-      m.box(aluminium,[x,3.86,z],[.23,8.34,.28]);
-      m.beam(bone,[x,4.53,z],[x-side*3.06,7.98,z],.21,.18);
+      m.box(whiteFrame,[x,3.95,z],[.2,8.1,.24]);
+      m.beam(whiteFrame,[x,4.7,z],[x-side*3.2,8.1,z],.16,.16);
+      m.beam(whiteFrame,[x,6.2,z],[x-side*1.5,8.2,z],.11,.11);
     }
-    m.box(stone,[x-side,-.62,mid],[2.63,1.53,132]);
   }
 }
 
@@ -347,23 +359,57 @@ export function interchange(precinct:T.Group,env:Environment,compact:boolean){
   concourse(m,compact);
   structure(m);
   m.box(concrete,[9,-2.02,mid],[94,1.0,716],2);
-  // West entrance (Jl. Dr. Saharjo / KA Bandara) access street & covered drop-off.
-  const asphalt=paint(0x565859),terracotta=paint(0x9a5539),workshopGreen=paint(0x3f6556);
-  m.box(asphalt,[46,-1.36,mid],[10,.57,336],2);
-  m.box(stone,[39.88,-.91,mid],[3.6,.65,230]);
-  for(let z=-214;z<115;z+=6)m.box(bone,[46,-1.065,z],[.119,.018,2.83],2);
+  // West entrance (Jl. Dr. Saharjo / KA Bandara) — modern dark-glazed wing, cantilevered canopy & plaza.
+  const asphalt=paint(0x565859),terracotta=paint(0xb85832),heritageWall=paint(0xeae4d6);
+  const darkGlass=paint(0x1f3644,.22,.44),verge=paint(0x556c3b),trunk=paint(0x5b4634);
+  const westClear=(lx:number,lz:number,hw:number,hd:number)=>{
+    const wx=trainX+secondX-lx,wz=2*mid-lz;
+    return !reservedWorld(wx,-rise,wz,hw,hd,-2,14);
+  };
+  m.box(asphalt,[47,-1.36,mid],[11.5,.57,336],2);
+  m.box(stone,[39.88,-.91,mid],[3.8,.65,230]);
+  for(let z=-214;z<115;z+=6)m.box(bone,[47,-1.065,z],[.119,.018,2.83],2);
+  // Modern dark-glazed curtain wall wing & vertical aluminum fins along the west concourse face.
+  m.box(darkGlass,[40.35,4.15,mid],[.32,7.8,136],2);
+  m.box(bone,[40.42,8.12,mid],[1.25,.52,138],2);
+  for(let z=-116;z<=16;z+=4)m.box(aluminium,[40.62,4.15,z],[.26,7.9,.11],2);
   for(let z=-114;z<=14;z+=8){
-    m.box(steel,[41.16,1.24,z],[.19,3.96,.19]);
-    m.beam(steel,[41.16,2.34,z],[43.4,3.19,z],.13,.15);
-    m.box(tube,[41.4,3.18,z],[.112,.071,4.76],0);
+    m.box(steel,[41.25,1.24,z],[.2,4.2,.2]);
+    m.beam(steel,[41.25,2.45,z],[44.6,3.45,z],.14,.16);
+    m.box(tube,[42.2,3.42,z],[.112,.071,4.76],0);
   }
-  m.box(aluminium,[41.22,3.36,mid],[5.7,.22,137]);
+  m.box(aluminium,[42.85,3.58,mid],[6.4,.22,138]);
+  m.box(navy,[46.02,3.54,mid],[.18,.48,138],2);
+  const westBanner=canvasTexture(1024,144,c=>{
+    c.fillStyle='#102e50';c.fillRect(0,0,1024,144);
+    c.fillStyle='#e57724';c.fillRect(0,128,1024,16);
+    c.fillStyle='#ffffff';c.font='bold 56px Arial';c.textAlign='center';
+    c.fillText('STASIUN MANGGARAI  •  PINTU BARAT',512,72,960);
+    c.fillStyle='#a8d8f0';c.font='bold 30px Arial';
+    c.fillText('KRL COMMUTER LINE  |  KA BANDARA SOEKARNO-HATTA',512,114,920);
+  });
+  m.box(navy,[46.18,4.35,mid],[.22,1.65,16.4],2);
+  m.sign(westBanner,[46.32,4.35,mid],[15.9,1.52],Math.PI/2,true);
   for(const z of [-101,-25]){
-    m.box(pane,[39.96,3.62,z],[2.97,8.61,4.12]);
+    m.box(darkGlass,[39.96,3.62,z],[2.97,8.61,4.12]);
     for(const dz of [-2,2])m.box(bone,[41.51,3.62,z+dz],[.19,8.61,.18]);
   }
-  // East entrance (Jl. Manggarai Utara) pedestrian walk & slim shelter, clear of street poles & shops.
-  m.box(asphalt,[-16.4,-1.36,mid],[4.4,.55,240],2);
+  // West commuter drop-off plaza & retail/ticket pavilion across the driveway (Jl. Dr. Saharjo).
+  if(westClear(60,mid,8.5,48)){
+    m.box(stone,[60,-1.28,mid],[15,.46,96],2);
+    m.box(verge,[54.4,-1.0,mid],[2.2,.24,82],2);
+    m.box(heritageWall,[62.5,2.2,mid],[8.2,6.4,54],2);
+    m.box(darkGlass,[58.36,2.1,mid],[.14,4.2,48],2);
+    m.box(aluminium,[62.5,5.55,mid],[9.4,.32,56],2);
+    m.box(navy,[57.82,5.5,mid],[.2,.44,56],2);
+    for(let z=-92;z<=-8;z+=14){
+      m.box(trunk,[54.4,2.1,z],[.32,6.2,.32],2);
+      for(let k=0;k<4;k++)m.plane(foliage[k%foliage.length],[54.4,5.4,z],[4.6,4.6],[0,k*.8,0]);
+    }
+  }
+  // East entrance (Jl. Manggarai Utara) — heritage colonial old station building (orange tile roof)
+  // + open forecourt plaza & landscaped roundabout.
+  m.box(asphalt,[-16.4,-1.36,mid],[5.6,.55,240],2);
   m.box(stone,[-13.1,-.92,mid],[2.4,.62,165],2);
   for(let z=-120;z<=24;z+=10){
     m.box(steel,[-12.9,1.4,z],[.16,4.2,.16],2);
@@ -372,31 +418,56 @@ export function interchange(precinct:T.Group,env:Environment,compact:boolean){
   }
   m.box(aluminium,[-13.35,3.54,mid],[2.5,.18,144],2);
   m.box(blue,[-14.62,3.5,mid],[.14,.42,144],2);
-  // Balai Yasa Manggarai (west-south railway workshop complex along Jl. Dr. Saharjo).
-  const bySign=canvasTexture(1024,128,c=>{
-    c.fillStyle='#133458';c.fillRect(0,0,1024,128);
-    c.fillStyle='#e57724';c.fillRect(0,114,1024,14);
-    c.fillStyle='#ffffff';c.font='bold 64px Arial';c.textAlign='center';
-    c.fillText('BALAI YASA MANGGARAI',512,84,960);
-  });
-  for(const [bx,bz,bw,bl,mat] of [
-    [68,-265,20,126,workshopGreen],
-    [92,-285,22,144,terracotta],
-    [68,-390,18,86,concrete],
-  ] as const){
-    const wx=trainX+secondX-bx,wz=2*mid-bz;
-    if(reservedWorld(wx,-rise,wz,bw*.5+2.5,bl*.5+2.5,-2,12,1,0,'cikarang',loopStops[13].z))continue;
-    m.box(bone,[bx,3.6,bz],[bw,9.6,bl],2);
-    m.box(mat,[bx-bw*.26,9.5,bz],[bw*.54,.28,bl+1.5],3,[0,0,.22]);
-    m.box(mat,[bx+bw*.26,9.5,bz],[bw*.54,.28,bl+1.5],3,[0,0,-.22]);
-    m.box(glass,[bx,10.65,bz],[2.2,.45,bl-4],2);
-    for(let dz=-bl*.45;dz<=bl*.45;dz+=12){
-      m.box(steel,[bx-bw*.5-.08,3.6,bz+dz],[.16,9.4,.28],2);
-      m.box(pane,[bx-bw*.5-.06,5.8,bz+dz+6],[.12,2.1,9.5],2);
+  if(westClear(-26.5,mid,7.5,42)){
+    const hx=-25.5,hl=76,hw=10.2,wh=5.8;
+    // Plinth & main Dutch-Indies colonial cream-ivory stucco hall.
+    m.box(stone,[hx,-1.02,mid],[hw+4.2,.68,hl+4],2);
+    m.box(heritageWall,[hx,wh*.5-.72,mid],[hw,wh,hl],3);
+    // Steep pitched orange terracotta tiled roof + ridge cap.
+    const rh=3.2,slope=Math.atan2(rh,hw*.55);
+    const roofW=Math.hypot(hw*.55,rh)+.7;
+    m.box(terracotta,[hx-hw*.27,wh-.72+rh*.5,mid],[roofW,.24,hl+1.8],3,[0,0,slope]);
+    m.box(terracotta,[hx+hw*.27,wh-.72+rh*.5,mid],[roofW,.24,hl+1.8],3,[0,0,-slope]);
+    m.box(terracotta,[hx,wh-.72+rh+.08,mid],[.52,.36,hl+1.9],2);
+    // Central heritage entrance pavilion & projecting pediment gable facing the East forecourt.
+    m.box(heritageWall,[hx-hw*.5-1.4,3.05,mid],[3.6,7.5,18.5],3);
+    m.box(terracotta,[hx-hw*.5-1.4,7.65,mid],[4.6,2.1,19.4],3,[0,0,.32]);
+    m.box(sill,[hx-hw*.5-3.24,6.45,mid],[.22,.32,19.2],2);
+    const heritageSign=canvasTexture(1024,144,c=>{
+      c.fillStyle='#f4efe3';c.fillRect(0,0,1024,144);
+      c.strokeStyle='#8f4224';c.lineWidth=10;c.strokeRect(8,8,1008,128);
+      c.fillStyle='#163459';c.font='bold 72px Georgia, serif';c.textAlign='center';
+      c.fillText('STASIUN MANGGARAI',512,96,940);
+    });
+    m.sign(heritageSign,[hx-hw*.5-3.32,5.35,mid],[11.5,1.55],-Math.PI/2,true);
+    // Front arched verandah colonnade & tall mullioned heritage windows.
+    m.box(terracotta,[hx-hw*.5-1.55,3.55,mid],[3.4,.2,hl+.6],2,[0,0,.22]);
+    for(let z=mid-hl*.46;z<=mid+hl*.46;z+=5.8){
+      m.box(heritageWall,[hx-hw*.5-2.85,1.35,z],[.44,4.2,.44],2);
+      m.box(stone,[hx-hw*.5-2.85,-.56,z],[.64,.52,.64],2);
+      if(Math.abs(z-mid)>9.5){
+        m.box(darkGlass,[hx-hw*.5-.06,2.05,z+2.9],[.12,2.6,1.65],2);
+        m.box(sill,[hx-hw*.5-.1,3.42,z+2.9],[.22,.16,1.95],2);
+        m.box(darkGlass,[hx+hw*.5+.06,2.05,z+2.9],[.12,2.6,1.65],2);
+      }
     }
-    if(bx===68&&bz===-265){
-      m.box(navy,[bx-bw*.5-.2,7.6,bz+15],[.24,1.9,16.5],2);
-      m.sign(bySign,[bx-bw*.5-.34,7.6,bz+15],[16,1.76],-Math.PI/2,true);
+  }
+  // Open East Forecourt Plaza & landscaped roundabout (Jl. Manggarai Utara).
+  if(westClear(-47,mid,14,48)){
+    m.box(asphalt,[-46.5,-1.44,mid],[28,.42,98],2);
+    m.box(stone,[-33.2,-1.18,mid],[3.2,.42,88],2);
+    // Pedestrian zebra stripes across east drop-off lane.
+    for(let dz=-6;dz<=6;dz+=2.2)m.box(bone,[-36.8,-1.21,mid+dz],[2.8,.03,1.0],2);
+    // Circular landscaped roundabout island at centre of East forecourt.
+    m.cylinder(stone,[-46.5,-1.14,mid],13.6,.44);
+    m.cylinder(verge,[-46.5,-.96,mid],11.8,.22);
+    m.cylinder(stone,[-46.5,-.82,mid],3.4,.36);
+    m.box(trunk,[-46.5,2.4,mid],[.45,6.4,.45],2);
+    for(let k=0;k<6;k++)m.plane(foliage[k%foliage.length],[-46.5,6.2,mid],[6.4,5.8],[.15,k*.55,0]);
+    for(const [tx,tz] of [[-56,-84],[-56,-62],[-56,-38],[-56,-16],[-34,-86],[-34,-14]]){
+      if(!westClear(tx,tz,2.5,2.5))continue;
+      m.box(trunk,[tx,1.9,tz],[.32,5.8,.32],2);
+      for(let k=0;k<4;k++)m.plane(foliage[k%foliage.length],[tx,5.1,tz],[4.5,4.4],[0,k*.85,0]);
     }
   }
   const lower=m.finish();

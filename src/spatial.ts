@@ -1,7 +1,7 @@
 import {jpl14} from './crossings';
 import {graphics} from './graphics';
 import * as T from 'three';
-import {linePoint,physicalLoopEnd} from './geometry';
+import {linePoint,physicalLoopEnd,sceneToMap} from './geometry';
 import {branchStart} from './layout';
 import {networkLines} from './network';
 import {gambir,span,southJoin,northJoin,type LineChoice,type Stop} from './line';
@@ -87,6 +87,13 @@ export function terrainHeight(x:number,z:number){
   // Both decks share the same street level. A simple average lifts the
   // ground through the lower track beside the Bogor and airport viaducts.
   const h=-8*Math.log(sum/weight);
+  // The rising Priuk flyover must not lift the map surface over the
+  // lower Cikarang pair, freight apron or depot floor at Kampung Bandan.
+  if(z< -7400&&x>1100&&x<4200){
+    const p=sceneToMap(new T.Vector2(x,z));
+    const edge=Math.max(-370-p.x,p.x-1550,-820-p.y,p.y+90);
+    if(edge<180)return T.MathUtils.lerp(Math.min(h,-25.36),h,T.MathUtils.smoothstep(edge,0,180));
+  }
   const a=1-T.MathUtils.smoothstep(Math.max(Math.abs(x),Math.abs(z-180)-350),530,940);
   const street=T.MathUtils.lerp(h,-16.65,a);
   if(z<=702||z>=1420)return street;

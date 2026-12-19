@@ -14,7 +14,7 @@ try{
   l.selectLine(false);const atlas=a.createAtlas(()=>{},()=>{});
   const r=d.roads.find(r=>r.name==='Manggarai'&&r.dir===1&&r.line===false);
   window.mode=()=>d.mode(r);
-  window.openMap=canVisit=>atlas.open({canVisit,z:0,offset:0,yaw:Math.PI,clock:'02:00',seconds:7200,here:l.stops[7]});
+  window.openMap=canVisit=>atlas.open({canVisit,z:0,offset:0,dir:1,yaw:0,clock:'02:00',seconds:7200,here:l.stops[7]});
   window.openMap(true);
  });
  await p.click('#atlas-switches');

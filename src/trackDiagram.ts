@@ -1,12 +1,13 @@
 import {Vector2,Vector3} from 'three';
-import {roads,mode,roadX,trunk,citayam,type Road} from './dispatch';
+import {roads,mode,roadX,spansRoad,isRoadLocked,citayam,type Road} from './dispatch';
 import {networkLines,type Scheduled} from './network';
 import {lane} from './railPosition';
-import {sceneToMap,worksPoint} from './geometry';
-import {works} from './dispatch';
+import {sceneToMap} from './geometry';
+import {yardRoads} from './dispatch';
+import {yardPoint} from './yardRoutes';
 import {trainX,withAlignment,type LineChoice} from './line';
-import {parallelX,branchStart,returnJoin,mirrorZ} from './layout';
-import {returnRail,running,workshopRails} from './railBranches';
+import {parallelX,branchStart,returnJoin} from './layout';
+import {returnRail,running,workshopRails,currentWorkshopRail} from './railBranches';
 import {polyline} from './curveData';
 
 type Pick={r:Road;divert:boolean;locked:boolean};
@@ -63,15 +64,13 @@ export function trackDiagram(c:CanvasRenderingContext2D){
         }
         for(const r of roads){
           if(r.line!==id||!spans.some(([a,b])=>r.a<=b&&r.b>=a))continue;
-          const occupies=(t:{line:LineChoice;front:number;dir:number})=>{
-            const reverse=t.line==='cikarang'&&t.front>=returnJoin;
-            const z=reverse?mirrorZ(t.front):t.front,dir=reverse?-t.dir:t.dir;
-            return trunk(t.line,z)===id&&dir===r.dir&&z>=r.a-210&&z<=r.b+210;
-          };
-          const nearby=trains.filter(occupies),locked=!!(player&&occupies(player))||nearby.length>0;
-          const diverted=mode(r)==='branch'||mode(r)==='auto'&&nearby.some(t=>t.road===r);
+          const locked=isRoadLocked(r,trains,player);
+          const occupying=trains.find(t=>spansRoad(r,t));
+          const diverted=occupying?occupying.road===r:mode(r)==='branch'||mode(r)==='auto'&&trains.some(t=>t.road===r);
           for(const divert of [false,true]){
-            const points=r===works&&divert?Array.from({length:143},(_,i)=>map(worksPoint(r.a+5*i))):sample(id,r.a,r.b,z=>divert?roadX(r,z):r.dir>0?trainX:main(id,z));
+            const n=Math.ceil((r.b-r.a)/5);
+            const points=divert&&yardRoads.includes(r)?Array.from({length:n+1},(_,i)=>map(yardPoint(r,r.a+(r.b-r.a)*i/n)))
+              :sample(id,r.a,r.b,z=>divert?roadX(r,z):r.dir>0?trainX:main(id,z));
             if(r.dir<0)points.reverse();
             lines.push({r,points,divert,active:divert===diverted,locked});
             if(divert===diverted)nodes.push({p:points[0],r,locked,divert:!divert});
@@ -80,8 +79,8 @@ export function trackDiagram(c:CanvasRenderingContext2D){
       });
     }
     if(visible(at(false,branchStart,trainX),400*scale)){
-      const near=trains.filter(t=>typeof t.line==='boolean'&&Math.abs(t.front-branchStart)<210);
-      const locked=near.length>0||!!player&&typeof player.line==='boolean'&&player.front>=branchStart-20&&player.front<branchStart+210;
+      const near=trains.filter(t=>spansRoad(citayam,t,30));
+      const locked=isRoadLocked(citayam,trains,player);
       const selected=mode(citayam)==='auto'?(near[0]?.line??player?.line)===true:mode(citayam)==='branch';
       for(const divert of [false,true]){
         const points=sample(divert,branchStart,citayam.b,()=>trainX);
@@ -89,7 +88,9 @@ export function trackDiagram(c:CanvasRenderingContext2D){
         if(selected===divert)nodes.push({p:points[0],r:citayam,locked,divert:!divert});
       }
     }
-    if(allow('cikarang'))for(const curve of workshopRails.values()){
+    for(const base of workshopRails.values()){
+      if(!allow(base.bind!.line))continue;
+      const curve=currentWorkshopRail(base);
       if(curve.points.some(([x,,z])=>visible(project(sceneToMap(new Vector2(x,z))),30*scale)))stroke(polyline(curve,.1).map(map),grey,1.8);
     }
     c.textAlign='center';c.textBaseline='middle';c.font='bold 12px system-ui';

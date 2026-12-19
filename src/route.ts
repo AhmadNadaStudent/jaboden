@@ -1,6 +1,7 @@
 import {packPaint} from './batches';
 import {applyOverridesToContainer,unregisterContainer} from './overrides';
 import {bukitDuri,bukitStart,bukitEnd} from './bukitDuri';
+import {jakartaNorth,jakartaNorthCenter} from './jakartaNorth';
 import {overpasses,roadSpace,wooded} from './roads';
 import {adaptive,fullNetwork,worldMode} from './graphics';
 import {lightCanal} from './canal';
@@ -208,7 +209,6 @@ function alongLine(m: Model, z: number, rand: () => number, station:boolean, gro
 
 // Only the nearby spans around the camera are active. Reuse section objects
 // between stations, without recreating mesh buffers as the train travels.
-const malls=['HARCO','ITC','WTC'].map((name,i)=>roofSign(name,'M A N G G A   D U A',['#245e91','#a53340','#17736c'][i]));
 function forkPortal(m:Model,z:number){
   const span=(d:number)=>secondX+3.2+Math.max(0,d-branchStart-50)*.13;
   catenary(m,z,trainX-2.34,span(z),trainX-2.34,span(z+18),limitsAt(z));
@@ -326,26 +326,9 @@ export function createRun(env?:Environment,compact=false) {
       const world=at+z-z0;
       if(byCrossing(world,13))continue;
       const d=world-stops[0].z;
-      const shopping=d>540&&d<1140;
-      if(shopping){
-        const n=Math.floor((d-540)/9),i=Math.floor(n/22)%3;
-        const mall=n%22<12,x=mall?-52:-39,depth=mall?33:15;
-        const height=mall?[22,30,39][i]:10+n%4*3;
-        if(!reserved(currentLine(),world,x,depth/2+1,5)){
-          m.box(facade[mall?i%facade.length:n%facade.length],[x,gy+height/2,z],[depth,height,8.97],2);
-          m.box(paving,[x,gy+height+.24,z],[depth+.48,.46,8.98],2);
-          const front=x+depth/2;
-          for(let y=3;y<height-1;y+=3.4)m.box(windows,[front+.08,gy+y,z],[.14,1.82,8.4],2);
-          if(n%22===6)m.sign(malls[i],[front+.27,gy+height-4,z],[16,4.5],Math.PI/2,true);
-          if(!mall)m.box(tiles[n%tiles.length],[front+1,gy+3.4,z],[2.1,.19,8.8],2);
-        }
-        if(!reserved(currentLine(),world,-20,7,5)){
-          m.box(paving,[-20,gy+.56,z],[14,.2,9.02]);
-          m.box(steel,[-20,gy+.68,z],[.14,.035,4]);
-          m.box(trunk,[-27,gy+3,z],[.35,5,.35]);
-          for(let k=0;k<4;k++)m.plane(foliage[k%foliage.length],[-27,gy+6,z],[5,5],[0,k*.8,0]);
-        }
-      }else if(!kota&&!isPark&&(!green||rand()<.27))alongLine(m,z,rand,Boolean(station||yard),ground,local?23:yard?13:0,at+z-z0,false,gy);
+      // Map-anchored Mangga Dua commercial blocks live in jakartaNorth.ts; avoid generic fill over that corridor.
+      const manggaDuaCorridor=d>420&&d<1140;
+      if(!kota&&!isPark&&!manggaDuaCorridor&&(!green||rand()<.27))alongLine(m,z,rand,Boolean(station||yard),ground,local?23:yard?13:0,at+z-z0,false,gy);
       if(kota||isPark||yard===stops[19]||yard===stops[12]||yard===stops[18]){
         // Low cover behind retaining walls and the western edge of the park.
         const broad=isPark||kota;
@@ -498,8 +481,17 @@ export function createRun(env?:Environment,compact=false) {
           for(const {owner,curve} of branches.values())if(String(curve.bind!.line)===id&&curve.bind!.start<=at+110&&curve.bind!.end>=at-2)dirty.add(owner);
         }
       }
-      if(bukit&&[...dirty].some(key=>key.startsWith('lane:workshop:'))){
+      // The service curves inherit their turnout positions from the main lines.
+      const affectsYard=(line:string,from:number,to:number)=>[...dirty].some(key=>{
+        const [id,z]=key.split('/');
+        return id===line&&Number(z)+110>=from&&Number(z)<=to;
+      });
+      const editedYard=[...dirty].some(key=>key.startsWith('lane:workshop:'));
+      if(bukit&&(editedYard||affectsYard('cikarang',35790,36780))){
         unregisterContainer(bukit);bukit.removeFromParent();releaseInstances(bukit);bukit=undefined;
+      }
+      if(north&&(editedYard||affectsYard('cikarang',49900,51900)||affectsYard('priuk',2000,3700)||affectsYard('false',-9600,-8600))){
+        unregisterContainer(north);north.removeFromParent();releaseInstances(north);north=undefined;
       }
       if(dirty.has('depot')){
         unregisterContainer(yard);releaseInstances(yard);yard.clear();depot=depotScenery();
@@ -583,6 +575,14 @@ export function createRun(env?:Environment,compact=false) {
       }
       if(!bukit.parent)root.add(bukit);
     }else if(bukit?.parent)root.remove(bukit);
+    const northDistSq=(camera.x-jakartaNorthCenter.x)**2+(camera.z-jakartaNorthCenter.y)**2;
+    if(northDistSq<(worldMode?2200:compact?1150:1650)**2){
+      if(!north){
+        north=jakartaNorth();
+        applyOverridesToContainer(north,'jakartaNorth');
+      }
+      if(!north.parent)root.add(north);
+    }else if(north?.parent)root.remove(north);
     if(camera.distanceToSquared(mriPoints.position)<(worldMode?1200:530)**2){
       if(!mriPoints.parent){
         applyOverridesToContainer(mriPoints,'mriPoints');
@@ -593,6 +593,7 @@ export function createRun(env?:Environment,compact=false) {
   }
   const bukitCenter=withAlignment(false,()=>locationAt((bukitStart+bukitEnd)/2));
   let bukit:T.Group|undefined;
+  let north:T.Group|undefined;
   const yard=new T.Group();
   function detach(key:string,node:T.Group){
     unregisterContainer(node);

@@ -1,7 +1,8 @@
 import {Vector2,Vector3} from 'three';
-import {azimuth,trackPoint,sceneToMap,worksPoint,mirrorZ,returnJoin} from './geometry';
+import {azimuth,trackPoint,sceneToMap,mirrorZ,returnJoin} from './geometry';
 import {running,returnRail} from './railBranches';
-import {trunk,roads,roadX,works} from './dispatch';
+import {yardPoint} from './yardRoutes';
+import {trunk,roads,roadX,yardRoads} from './dispatch';
 import {lane,approach} from './railPosition';
 import {currentLine,dukuhOrigin,gambir,isRegional,trainX,stops,passes,west,isPriuk,isLoop,marker,withAlignment,type LineChoice} from './line';
 import {crossings,type Movement} from './crossings';
@@ -139,10 +140,10 @@ export function routeMap(canvas:HTMLCanvasElement){
           for(const r of roads){
             if(r.line!==trunk(id,r.z)||r.a>sb||r.b<sa||seenRoads.has(r))continue;
             seenRoads.add(r);
-            if(r!==works)traceOn(id,sa,sb,r.a,r.b,v=>roadX(r,v));
+            if(!yardRoads.includes(r))traceOn(id,sa,sb,r.a,r.b,v=>roadX(r,v));
             else{
               c.beginPath();for(let v=r.a;v<=r.b;v+=5){
-                worksPoint(v,point).sub(center);c.lineTo(ox+(point.z*heading.x-point.x*heading.z)/metres,oy-point.dot(heading)/metres);
+                yardPoint(r,v,point).sub(center);c.lineTo(ox+(point.z*heading.x-point.x*heading.z)/metres,oy-point.dot(heading)/metres);
               }c.stroke();
             }
           }

@@ -1,12 +1,12 @@
 import {Vector2} from 'three';
-import {mode,setRoad,type Road} from './dispatch';
+import {mode,setRoad,isRoadLocked,type Road} from './dispatch';
 import {trackDiagram} from './trackDiagram';
 import {sceneToMap,trackPoint} from './geometry';
 import {currentLine,dukuhOrigin,gambir,lineName,type LineChoice,type Stop} from './line';
 import {networkLines,scheduledTrains} from './network';
 
 type Destination={id:LineChoice;index:number;code:string};
-type Position={world?:Vector2;canVisit:boolean;z:number;offset:number;yaw:number;clock:string;seconds:number;service?:string;here:Stop;next?:Stop;remaining?:number};
+type Position={world?:Vector2;canVisit:boolean;dir?:number;z:number;offset:number;yaw:number;clock:string;seconds:number;service?:string;here:Stop;next?:Stop;remaining?:number};
 type Station={name:string;choices:Destination[];p:Vector2;hub:boolean;active:boolean};
 type Hit={x:number;y:number;w:number;h:number;station:Station};
 type Layer='water'|'green'|'river'|'road'|'major';
@@ -94,7 +94,9 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
   let target:Road|undefined;
   const reset=document.createElement('button');reset.type='button';reset.id='atlas-reset';reset.hidden=true;
   reset.textContent='Ikuti jadwal';el('detail').after(reset);
-  reset.onclick=()=>{if(target){setRoad(target,'auto');traffic=undefined;target=undefined;info();render()}};
+  const driver=()=>pos.canVisit||pos.world?undefined:{line:currentLine(),front:pos.z,dir:pos.dir??1};
+  const blocked=(r:Road)=>isRoadLocked(r,scheduledTrains(pos.seconds,pos.service),driver());
+  reset.onclick=()=>{if(target&&!blocked(target)){setRoad(target,'auto');traffic=undefined;target=undefined;info();render()}};
   const detailed=()=>switching()&&scale>=.65;
   const switching=()=>switches.getAttribute('aria-pressed')==='true';
   switches.onclick=()=>{
@@ -194,7 +196,7 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
     floors.hidden=!hub;
     Array.from(floors.children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===level)));
     if(detailed())diagram.draw(project,width,height,scale,traffic??=scheduledTrains(pos.seconds,pos.service),
-      pos.canVisit||pos.world?undefined:{line:active,front:pos.z,dir:pos.yaw?1:-1},allow);
+      driver(),allow);
     const marker=project(player);
     const focus=(s:Station)=>s===selected||s.name===pos.next?.name||s.name===pos.here.name;
     const score=(s:Station)=>s===selected?20:focus(s)?10:(s.hub?5:0)+(s.active?1:0);
@@ -356,7 +358,7 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
     const choice=diagram.pick(p,allow);
     if(!choice){target=undefined;info();return}
     const {r,divert,locked}=choice;
-    if(locked){target=undefined;info();el('name').textContent=r.name+' · Terkunci';el('detail').textContent='Tunggu rangkaian keluar dari area wesel.';return}
+    if(locked||blocked(r)){target=undefined;info();el('name').textContent=r.name+' · Terkunci';el('detail').textContent='Tunggu rangkaian keluar dari area wesel.';return}
     target=r;setRoad(r,divert?'branch':'main');traffic=undefined;render();info();
     if(r.name==='Citayam')el('name').textContent=divert?'Ke Nambo':'Ke Bogor';
   }
@@ -424,7 +426,7 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
     const tangent=rail.at(pos.z+8).sub(rail.at(pos.z-8)).normalize();
     player.copy(rail.at(pos.z)).addScaledVector(new Vector2(tangent.y,-tangent.x),pos.offset);
     if(pos.world)player.copy(pos.world);
-    else if(!pos.canVisit){const v=trackPoint(pos.z,pos.yaw?1:-1);player.copy(sceneToMap(new Vector2(v.x,v.z)))}
+    else if(!pos.canVisit){const v=trackPoint(pos.z,pos.dir??1);player.copy(sceneToMap(new Vector2(v.x,v.z)))}
     angle=pos.world?-pos.yaw:Math.atan2(-tangent.x,tangent.y)-pos.yaw;
     el('clock').textContent=pos.clock+' WIB';
     el('line').textContent=lineName();

@@ -42,7 +42,7 @@ export function platforms(stop:Stop) {
 // Additional airport lead settles alongside the main pair before JPL 14.
 // This distance is shared by the track mesh, NPCs, barriers and portals.
 export function airportSpacing(z:number){
-  return (4.25+21.65*(1-ease(z,300,674)))*(1-ease(z,867,1170));
+  return (4.25+21.65*(1-ease(z,300,674)))*(1-ease(z,867,1012));
 }
 export function ease(v:number,start:number,end:number){
   const t=Math.max(0,Math.min(1,(v-start)/(end-start)));
@@ -271,6 +271,12 @@ export function loopSection(z:number,source:'rangkas'|'tangerang'|'cikarang'|'pr
   // The intercity pair is north of the KRL pair on the eastern trunk.
   const rightTracks=rails('right',trainX,-1,isLoop&&z>=loopStops[5].z&&z<=loopStops[11].z);
   const leftTracks=rails('left',other,1,isLoop&&z>=loopStops[26].z&&z<=loopStops[32].z);
+  // Outside C13 these platform roads continue on separate graded
+  // alignments. Keeping flat returns here would cut through the ramps.
+  if(isLoop&&station?.index===13){
+    if(d>80)rightTracks.length=0;
+    if(d< -155)leftTracks.splice(3);
+  }
   // Kampung Bandan IRL: 3 tracks approaching from Angke / Jakarta Gudang,
   // tapering cleanly down to 2 tracks immediately east toward Rajawali.
   if(isLoop){

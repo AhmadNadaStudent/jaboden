@@ -501,12 +501,12 @@ export function series205(env:Environment,mobile:boolean) {
   // centre and heading of the rigid body, including on vertical curves.
   const leading=new T.Vector3(), trailing=new T.Vector3(), up=new T.Vector3(0,1,0);
   const rollMat=new T.Matrix4();
-  function place(front:number, consist=train, lateral=0, dir=1, rollAt?:(z:number,car:number)=>number){
+  function place(front:number, consist=train, lateral=0, dir=1, rollAt?:(z:number,car:number)=>number,point=trackPoint){
     offset.makeTranslation(lateral-x,0,0);
     consist.children.forEach((body,car)=>{
       const center=front-dir*(length/2+car*carPitch);
-      trackPoint(center+dir*7.045,dir,leading);
-      trackPoint(center-dir*7.045,dir,trailing);
+      point(center+dir*7.045,dir,leading);
+      point(center-dir*7.045,dir,trailing);
       body.matrix.lookAt(leading,trailing,up).setPosition(leading.lerp(trailing,.5));
       if(rollAt){
         const r=rollAt(center,car);

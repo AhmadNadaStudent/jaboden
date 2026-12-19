@@ -8,7 +8,7 @@ import {linePoint} from './geometry';
 import {allBlocks,terrainHeight,type Block} from './spatial';
 import {currentLine,itinerary,withAlignment} from './line';
 import {bogorCurves,namboCurves,regionalCurves,nativeRail} from './bogorCurves';
-import {branchKey,branches,projectBranch,worldBranch} from './railBranches';
+import {branchKey,branches,fixedYardPoint,projectBranch,worldBranch} from './railBranches';
 import {curveOverlay} from './curveOverlay';
 import {anchor,connect,eligibleRail} from './turnout';
 import {inFork,switchSites} from './layout';
@@ -354,6 +354,7 @@ export function construction(host:Host){
     const c=curve();
     if(c?.turnout)return;
     if(c&&initialCurve&&mode==='edit'){
+      if(c.bind&&!handle&&fixedYardPoint(c.bind.key,point,c.points.length))return;
       const p=c.bind&&branches.has(c.bind.key)?projectBranch(c,point,vector(next.pos),handle):vector(next.pos);
       if(c.bind?.key.startsWith('lane:workshop:'))p.y=c.bind.original[point][1];
       if(c.bind&&!handle){

@@ -1,5 +1,6 @@
-import {Vector3} from 'three';
-import {linePoint,physicalLoopEnd} from './geometry';
+import {azimuth,mapToScene,alignmentRevision,linePoint,physicalLoopEnd} from './geometry';
+import {yardPaths,depotAngle,depotSite,freightAngle,freightSite} from './yardRoutes';
+import {Vector2,Vector3} from 'three';
 import {airportSpacing,branchStart,doubleTrack,ease} from './layout';
 import {depotSites,dukuhOrigin,loopStops,trainX,withAlignment,type LineChoice} from './line';
 import {networkLines} from './network';
@@ -26,7 +27,7 @@ export function canalBanks(z:number,left:number,right:number){
 // Horizontal land use, independent of the streamed scenery and of which
 // service the player selected. A block must not acquire new buildings when
 // the adjacent track drops to a coarser LOD or leaves the visibility set.
-type Owner=LineChoice|'lead';
+type Owner=LineChoice|'lead'|'yard'|'parcel';
 type Strip={x:number;y:number;z:number;nx:number;nz:number;w:number;d:number;bank:boolean;line:Owner;chainage:number};
 const cells=new Map<number,Strip[]>(),cell=(v:number)=>Math.floor(v/64);
 const index=(i:number,j:number)=>i*65536+j;
@@ -45,7 +46,39 @@ function mark(x:number,y:number,z:number,nx:number,nz:number,w:number,d:number,l
     if(list)list.push(strip);else cells.set(k,[strip]);
   }
 }
-function reserveNetwork(){
+// Reserve before any route tile is baked, including low-detail tiles and
+// the cab view. Parcels exclude automatic scenery but allow their owner
+// to place freight equipment and buildings in the gaps between tracks.
+function reserveYards(){
+  const {north,south}=yardPaths();
+  for(const path of [north.dipo,...north.storage,north.receiving,...north.freightTracks,south.approach,south.road]){
+    const a=path.at(0),b=new Vector3();
+    for(let s=0;s<path.length;s+=5){
+      path.at(s+5,b);
+      const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
+      if(len>.001)mark((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2,dz/len,-dx/len,3.45,len/2+.3,'yard',s);
+      a.copy(b);
+    }
+  }
+  function parcel([e,s]:[number,number],angle:number,w:number,d:number){
+    const p=mapToScene(new Vector2(e,s));
+    mark(p.x,0,p.y,Math.cos(angle+azimuth),Math.sin(angle+azimuth),w,d,'parcel',0,true);
+  }
+  parcel(freightSite(-43,14),freightAngle,179,86);
+  parcel(depotSite(-263,5),depotAngle,268,39);
+  parcel([780,-139],-.22,349,147);
+  parcel([1320,-166],-.18,320,270);
+  parcel([372,138],-.26,266,244);
+  parcel([568,184],1.30,184,72);
+  parcel([174,-258],-.28,339,137);
+  parcel([266,-678],.42,424,123);
+}
+let revision=-1;
+function ensureReservations(){
+  if(revision===alignmentRevision)return;
+  revision=alignmentRevision;
+  cells.clear();
+  reserveYards();
   for(const {id,stops} of networkLines)withAlignment(id,()=>{
     const from=id===true?branchStart:id===false||id==='cikarang'?stops[0].z-180:stops[0].z+64;
     const to=id==='cikarang'?physicalLoopEnd:stops.at(-1)!.z+68;
@@ -80,14 +113,14 @@ function reserveNetwork(){
 
 // Separating axes of both oriented rectangles. Half extents include the
 // roof and balconies, so a diagonal corner cannot intrude into the curve.
-export function occupied(x:number,z:number,w:number,d:number,nx=1,nz=0,includeBanks=true){
-  if(!cells.size)reserveNetwork();
+export function occupied(x:number,z:number,w:number,d:number,nx=1,nz=0,includeBanks=true,ownParcel=false){
+  ensureReservations();
   const a=Math.abs(nx)*w+Math.abs(nz)*d,b=Math.abs(nz)*w+Math.abs(nx)*d;
   for(let i=cell(x-a);i<=cell(x+a);i++)for(let j=cell(z-b);j<=cell(z+b);j++){
     const list=cells.get(index(i,j));
     if(!list)continue;
     for(const s of list){
-      if(s.bank&&!includeBanks)continue;
+      if(s.bank&&!includeBanks||ownParcel&&s.line==='parcel')continue;
       const dx=x-s.x,dz=z-s.z;
       const c=Math.abs(nx*s.nx+nz*s.nz),t=Math.abs(nx*s.nz-nz*s.nx);
       if(Math.abs(dx*s.nx+dz*s.nz)<s.w+c*w+t*d &&
@@ -99,6 +132,7 @@ export function occupied(x:number,z:number,w:number,d:number,nx=1,nz=0,includeBa
   return false;
 }
 export function reserved(line:LineChoice,z:number,x:number,w:number,d=w,includeBanks=true){
+  ensureReservations();
   frame(line,z);
   return occupied(pos.x+next.z*(x-trainX),pos.z-next.x*(x-trainX),w,d,next.z,-next.x,includeBanks);
 }
@@ -110,7 +144,7 @@ export function reservedWorld(
   x:number,y:number,z:number,w:number,d:number,
   yMin=-1.5,yMax=4.5,nx=1,nz=0,ignoreLine?:Owner,ignoreZ=0,airportEdge=false
 ){
-  if(!cells.size)reserveNetwork();
+  ensureReservations();
   const a=Math.abs(nx)*w+Math.abs(nz)*d,b=Math.abs(nz)*w+Math.abs(nx)*d;
   for(let i=cell(x-a);i<=cell(x+a);i++)for(let j=cell(z-b);j<=cell(z+b);j++){
     const list=cells.get(index(i,j));
@@ -130,6 +164,7 @@ export function reservedWorld(
   return false;
 }
 export function occupiedByOther(line:LineChoice,z:number,x:number,w:number,d=w,yMin=-1.5,yMax=4.5){
+  ensureReservations();
   frame(line,z);
   // On the combined deck, a mast or parapet outside the outermost
   // rail belongs to both lines. The 3.85 m approach reservation is for
@@ -142,7 +177,7 @@ export function occupiedByOther(line:LineChoice,z:number,x:number,w:number,d=w,y
 // Check whether a ground or apron strip would bury another corridor's track
 // bed or slice across the flood canal.
 export function groundBlocked(line:LineChoice,z:number,x:number,w:number,d:number,yTop=-1.8,includeBanks=true){
-  if(!cells.size)reserveNetwork();
+  ensureReservations();
   frame(line,z);
   const wx=pos.x+next.z*(x-trainX),wy=pos.y+yTop,wz=pos.z-next.x*(x-trainX);
   const nx=next.z,nz=-next.x;
@@ -151,7 +186,7 @@ export function groundBlocked(line:LineChoice,z:number,x:number,w:number,d:numbe
     const list=cells.get(index(i,j));
     if(!list)continue;
     for(const s of list){
-      if(s.bank&&!includeBanks)continue;
+      if(s.line==='parcel'||s.bank&&!includeBanks)continue;
       if(s.line===line&&Math.abs(s.chainage-z)<280)continue;
       // Block if this ground/road strip sits at or above a neighbour's track
       // bed or canal water — ground slabs must never float over another corridor.
