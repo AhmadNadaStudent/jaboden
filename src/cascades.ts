@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {graphics,isIOS} from './graphics';
+import {graphics} from './graphics';
 
 // Nested, camera-centred shadow volumes. Each fragment receives one sun's
 // worth of light, with a short overlap at the two radial split boundaries.
@@ -26,7 +26,7 @@ function installSplits(){
 export function cascades(scene:T.Scene,renderer:T.WebGLRenderer,sun:T.DirectionalLight){
   installSplits();
   const lights=[sun,new T.DirectionalLight(),new T.DirectionalLight()];
-  const limit=Math.min(isIOS?2048:4096,graphics.shadow,renderer.capabilities.maxTextureSize);
+  const limit=Math.min(4096,graphics.shadow,renderer.capabilities.maxTextureSize);
   const previous=lights.map(()=>new T.Vector3(Infinity,0,0));
   const directions=lights.map(()=>new T.Vector3());
   let frame=0;

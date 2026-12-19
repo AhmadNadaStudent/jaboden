@@ -1,8 +1,8 @@
 import {cascades} from './cascades';
 import {dynamicResolution} from './dynamicResolution';
 import {sceneryCulling} from './occlusion';
-import {composeReflection,reflectionMask,traceReflection} from './reflections';
-import {graphics,quality,ultra,effects,needsFilm,isIOS,isWebKit,supportsHalfFloatRT} from './graphics';
+import {reflectionMask,traceReflection} from './reflections';
+import {graphics,quality,ultra,effects,needsFilm} from './graphics';
 // Adapted from norio/tokyo-platform (77e10db), copyright 2026 norio.
 // MIT license is distributed in public/TOKYO-PLATFORM-LICENSE.txt.
 import * as T from 'three';
@@ -20,7 +20,6 @@ const correction=(4*(106.82-105)+9.87*Math.sin(2*b)-7.53*Math.cos(b)-1.5*Math.si
 const tint=(r:number,g:number,b:number)=>new T.Color(r,g,b);
 const warm=tint(.66,.49,.36),dayFog=tint(.53,.7,.87),nightFog=tint(.029,.049,.099);
 const sunset=tint(14.9,8.4,4.3),noon=tint(10.4,10.2,9.65),night=tint(.29,.41,.78);
-const hemiSkyDay=new T.Color(0xd7e5ff),hemiGroundDay=new T.Color(0xbe9572);
 
 // East and south in the projected OSM frame, rotated to the Manggarai scene.
 export function positionSun(clock:number){
@@ -54,8 +53,8 @@ export function updateDaylight(clock:number,scene:T.Scene,sun:T.DirectionalLight
   fog.far=T.MathUtils.lerp(range,740,moisture);
   scene.environmentIntensity=.052+.108*day;
   hemi.intensity=.56+.48*day;
-  hemi.color.setHex(0x789ad6).lerp(hemiSkyDay,day);
-  hemi.groundColor.setHex(0x52658a).lerp(hemiGroundDay,day);
+  hemi.color.setHex(0x789ad6).lerp(new T.Color(0xd7e5ff),day);
+  hemi.groundColor.setHex(0x52658a).lerp(new T.Color(0xbe9572),day);
   sun.color.copy(sunset).lerp(noon,high).lerp(night,1-T.MathUtils.smoothstep(y,0,.2));
 }
 export const solarPower = new T.Color(15.8, 9.18, 4.77);
@@ -141,14 +140,11 @@ const reconstruct=/*glsl*/`
     return h.xyz/h.w;
   }
 `
-const taps=isIOS?(effects.ao===2?20:12):effects.ao===2?32:18;
-const aoScale=effects.ao===2?(isIOS?.148:.093):(isIOS?.192:.128);
-const aoFar=effects.ao===2?72:40;
-const aoPassGLSL=/*glsl*/`
-  ${reconstruct}
+const taps=effects.ao===2?32:18;
+const contactGLSL=/*glsl*/`
   uniform vec2 px;
   float ambientOcclusion(vec2 uv, vec3 p){
-    if(-p.z>${aoFar}.) return 1.;
+    if(-p.z>${effects.ao===2?72:40}.) return 1.;
     vec3 a=point(uv+vec2(px.x,0.))-p;
     vec3 b=p-point(uv-vec2(px.x,0.));
     vec3 c=point(uv+vec2(0.,px.y))-p;
@@ -168,32 +164,12 @@ const aoPassGLSL=/*glsl*/`
       occ+=horizon*max(0.,1.-dist*dist*3.);
       dir=turn*dir;
     }
-    return clamp(1.-occ*${aoScale},.34,1.);
+    return clamp(1.-occ*${effects.ao===2 ? .093 : .128},.34,1.);
   }
-  void main(){
-    vec3 p=point(st);
-    gl_FragColor=vec4(ambientOcclusion(st,p),-p.z,0.,1.);
-  }
-`
-const contactGLSL=/*glsl*/`
-  uniform vec2 px;
-  uniform sampler2D aoTex;
-  uniform vec2 aoPx;
+
   vec3 contact(vec3 pixel,vec2 uv,vec3 p){
-    if(dot(pixel,vec3(.33))>=1.||-p.z>${aoFar}.)return pixel;
-    float d=-p.z;
-    float inv=1./max(d,.25);
-    vec2 base=(floor(uv/aoPx-.5)+.5)*aoPx;
-    vec2 f=clamp((uv-base)/aoPx,0.,1.);
-    float sum=0.,wSum=0.;
-    for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++){
-      vec2 q=base+vec2(float(dx),float(dy))*aoPx;
-      vec2 s=textureLod(aoTex,q,0.).rg;
-      float b=(dx==0?1.-f.x:f.x)*(dy==0?1.-f.y:f.y);
-      float w=b*exp(-abs(s.g-d)*6.*inv);
-      sum+=s.r*w;wSum+=w;
-    }
-    float ao=wSum>1e-4?sum/wSum:textureLod(aoTex,uv,0.).r;
+    if(dot(pixel,vec3(.33))>=1.)return pixel;
+    float ao=ambientOcclusion(uv,p);
     return pixel*mix(ao,1.,smoothstep(.35,1.,dot(pixel,vec3(.33))));
   }
 `
@@ -272,52 +248,11 @@ const downsample=/*glsl*/`
   }
 `
 
-const softEdgeAA=isWebKit&&(effects.msaa>0||quality!=='low')?/*glsl*/`
-  vec3 softAA(vec3 center,vec2 uv){
-    vec3 nw=textureLod(sceneHDR,uv+vec2(-px.x,-px.y),0.).rgb;
-    vec3 ne=textureLod(sceneHDR,uv+vec2(px.x,-px.y),0.).rgb;
-    vec3 sw=textureLod(sceneHDR,uv+vec2(-px.x,px.y),0.).rgb;
-    vec3 se=textureLod(sceneHDR,uv+vec2(px.x,px.y),0.).rgb;
-    vec3 lum=vec3(.299,.587,.114);
-    float lM=dot(center,lum),lNW=dot(nw,lum),lNE=dot(ne,lum),lSW=dot(sw,lum),lSE=dot(se,lum);
-    float lMin=min(lM,min(min(lNW,lNE),min(lSW,lSE)));
-    float lMax=max(lM,max(max(lNW,lNE),max(lSW,lSE)));
-    if(lMax-lMin<max(.06,lMax*.12))return center;
-    vec2 dir=vec2(-((lNW+lNE)-(lSW+lSE)),(lNW+lSW)-(lNE+lSE));
-    float dirReduce=max((lNW+lNE+lSW+lSE)*.03125,.0078125);
-    float rcp=1./(min(abs(dir.x),abs(dir.y))+dirReduce);
-    dir=clamp(dir*rcp,vec2(-3.),vec2(3.))*px;
-    vec3 a=.5*(textureLod(sceneHDR,uv+dir*(-.16667),0.).rgb+textureLod(sceneHDR,uv+dir*.16667,0.).rgb);
-    vec3 b=.5*a+.25*(textureLod(sceneHDR,uv+dir*(-.5),0.).rgb+textureLod(sceneHDR,uv+dir*.5,0.).rgb);
-    float lB=dot(b,lum);
-    return (lB<lMin||lB>lMax)?a:b;
-  }
-`:'';
-
-const ssrPassGLSL=/*glsl*/`
-  ${reconstruct}
-  ${traceReflection}
-`
-
 const cameraFilm=/*glsl*/`
   ${reconstruct}
   ${contactGLSL}
   uniform sampler2D sceneHDR, beams, blur0,blur1,blur2,blur3,blur4;
-  uniform vec2 raysPx;
-  ${effects.reflections?composeReflection:''}
-  ${softEdgeAA}
-  vec4 sampleBeams(vec2 uv,float d){
-    vec2 base=(floor(uv/raysPx-.5)+.5)*raysPx;
-    vec2 f=clamp((uv-base)/raysPx,0.,1.);
-    vec4 sum=vec4(0.); float wSum=0.,inv=1./max(d,.5);
-    for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++){
-      vec2 q=base+vec2(float(dx),float(dy))*raysPx;
-      float b=(dx==0?1.-f.x:f.x)*(dy==0?1.-f.y:f.y);
-      float w=b*exp(-abs(-point(q).z-d)*2.5*inv);
-      sum+=textureLod(beams,q,0.)*w; wSum+=w;
-    }
-    return wSum>1e-4?sum/wSum:textureLod(beams,uv,0.);
-  }
+  ${effects.reflections?traceReflection:''}
   uniform float time,exposure;
   uniform float motion;
   uniform mat4 previousView;
@@ -387,14 +322,13 @@ const cameraFilm=/*glsl*/`
     vec2 uv=.5+.5*warped;
     vec2 ca=warped*r2*(.00037+.00014*motion);
     vec3 pixel=vec3(texture2D(sceneHDR,uv+ca).r,texture2D(sceneHDR,uv).g,texture2D(sceneHDR,uv-ca).b);
-    ${softEdgeAA?'pixel=softAA(pixel,uv);':''}
     vec3 p=point(uv);
     if (motion>0.) pixel=expose(uv,p,pixel);
     ${effects.ao?'pixel=contact(pixel,uv,p);':''}
     ${effects.reflections?'pixel=reflection(pixel,uv,p);':''}
     vec3 flare=.25*texture2D(blur0,uv).rgb+.23*texture2D(blur1,uv).rgb+
                .22*texture2D(blur2,uv).rgb+.3*texture2D(blur3,uv).rgb+.35*texture2D(blur4,uv).rgb;
-    vec4 scattering=mistStrength>0.?sampleBeams(uv,-p.z):vec4(0.,0.,0.,1.);
+    vec4 scattering=mistStrength>0.?texture2D(beams,uv):vec4(0.,0.,0.,1.);
     pixel*=scattering.a;
     vec3 shafts=scattering.rgb;
     pixel+=mix(.19,.105,smoothstep(-.08,.15,sunDir.y))*flare+shafts+sunlight(uv);
@@ -413,10 +347,10 @@ const cameraFilm=/*glsl*/`
 
 
 export function stationFilm(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera,
-                          scene: T.Scene, sun: T.DirectionalLight, _mobile: boolean) {
+                          scene: T.Scene, sun: T.DirectionalLight, mobile: boolean) {
   const split=effects.cascades?cascades(scene,renderer,sun):null;
   const culling=effects.occlusion?sceneryCulling():null;
-  const adapt=dynamicResolution(graphics.target,isIOS||isWebKit);
+  const adapt=dynamicResolution(graphics.target);
   let factor=1,viewWidth=1,viewHeight=1;
   function frameBudget(now:number,active:boolean){
     const next=adapt(now,active);
@@ -425,9 +359,7 @@ export function stationFilm(renderer: T.WebGLRenderer, camera: T.PerspectiveCame
     resize(viewWidth,viewHeight);
   }
   const resolution=(w:number,h:number)=>factor*Math.min(graphics.dpr,devicePixelRatio,Math.sqrt(graphics.pixels/(w*h)));
-  const gl=renderer.getContext() as WebGL2RenderingContext;
-  const hdr=supportsHalfFloatRT(gl)||renderer.extensions.has('EXT_color_buffer_half_float')||renderer.extensions.has('EXT_color_buffer_float');
-  const rtType=hdr?T.HalfFloatType:T.UnsignedByteType;
+  const hdr=renderer.extensions.has('EXT_color_buffer_float');
   const post=hdr&&(quality!=='low'||needsFilm(effects));
   const info=document.querySelector<HTMLElement>('#gpu-hint');
   if(info&&!hdr){
@@ -455,27 +387,17 @@ export function stationFilm(renderer: T.WebGLRenderer, camera: T.PerspectiveCame
   }
   if(!post)return {resize,frameBudget,draw:renderScene};
 
-  const reflected=effects.reflections?reflectionMask(rtType):null;
+  const reflected=effects.reflections?reflectionMask():null;
   const wide=split?.lights[1]??sun;
-  const fboSamples=isWebKit?0:Math.min(graphics.msaa,renderer.capabilities.maxSamples);
   const frame = new T.WebGLRenderTarget(1, 1, {
-    type: rtType, depthBuffer: true,
-    samples: fboSamples,
+    type: T.HalfFloatType, depthBuffer: true,
+    samples: Math.min(graphics.msaa, renderer.capabilities.maxSamples),
     depthTexture: new T.DepthTexture(1, 1, T.FloatType)
   });
-  const target = () => new T.WebGLRenderTarget(1, 1, { type: rtType, depthBuffer: false });
-  const aoTarget=effects.ao?new T.WebGLRenderTarget(1,1,{
-    type:rtType,depthBuffer:false,minFilter:T.NearestFilter,magFilter:T.NearestFilter
-  }):null;
-  const ssrTarget=effects.reflections?new T.WebGLRenderTarget(1,1,{
-    type:rtType,depthBuffer:false,minFilter:T.NearestFilter,magFilter:T.NearestFilter
-  }):null;
+  const target = () => new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, depthBuffer: false });
   const rays = target();
   const blur = Array.from({ length: 5 }, target);
   const px = new T.Vector2();
-  const aoPx = new T.Vector2();
-  const ssrPx = new T.Vector2();
-  const raysPx = new T.Vector2();
   const previous = new T.Matrix4();
   const screenSun = new T.Vector3();
   const common = {
@@ -489,10 +411,6 @@ export function stationFilm(renderer: T.WebGLRenderer, camera: T.PerspectiveCame
       vertexShader, fragmentShader, uniforms, depthTest: false, depthWrite: false
     }));
   }
-  const aoPass=aoTarget?quad(aoPassGLSL,{...common,px:{value:px}}):null;
-  const ssrPass=ssrTarget?quad(ssrPassGLSL,{
-    ...common,sceneHDR:{value:frame.texture},surfaceMask:{value:reflected?.mask.texture},toClip:{value:camera.projectionMatrix}
-  }):null;
   const wideShadow={value:null as T.DepthTexture|null};
   const volume = quad(shafts, { ...common, shadowTex: shadow, worldToSun: { value: sun.shadow.matrix },
     wideShadow,worldToWide:{value:wide.shadow.matrix},mistColor:{value:scene.fog!.color} });
@@ -504,10 +422,8 @@ export function stationFilm(renderer: T.WebGLRenderer, camera: T.PerspectiveCame
     frontZ: { value: 7 }, trainLength: { value: 159 }, trainSpeed: { value: 0 },
   };
   const film = quad(cameraFilm, {
-    ...common, ...settings, px: { value: px }, aoPx: { value: aoPx }, aoTex: { value: aoTarget?.texture ?? null },
-    ssrPx: { value: ssrPx }, ssrTex: { value: ssrTarget?.texture ?? null }, raysPx: { value: raysPx },
-    sceneHDR: { value: frame.texture },
-    beams: { value: rays.texture },surfaceMask:{value:reflected?.mask.texture},
+    ...common, ...settings, px: { value: px }, sceneHDR: { value: frame.texture },
+    beams: { value: rays.texture },surfaceMask:{value:reflected?.mask.texture},toClip:{value:camera.projectionMatrix},
     ...Object.fromEntries(blur.map((rt, i) => ['blur' + i, { value: rt.texture }]))
   });
 
@@ -515,23 +431,9 @@ export function stationFilm(renderer: T.WebGLRenderer, camera: T.PerspectiveCame
   configure=(width,height)=>{
     px.set(1/width,1/height);
     frame.setSize(width,height);
-    const halfW=Math.max(1,Math.ceil(width/2)),halfH=Math.max(1,Math.ceil(height/2));
-    if(aoTarget){
-      aoTarget.setSize(halfW,halfH);
-      aoPx.set(1/halfW,1/halfH);
-    }
-    if(reflected){
-      const halfMask=(graphics.compact||isWebKit)&&!ultra;
-      reflected.mask.setSize(halfMask?halfW:width,halfMask?halfH:height);
-    }
-    if(ssrTarget){
-      ssrTarget.setSize(halfW,halfH);
-      ssrPx.set(1/halfW,1/halfH);
-    }
-    const downsample=graphics.compact?3:2;
-    const raysW=Math.max(1,Math.ceil(width/downsample)),raysH=Math.max(1,Math.ceil(height/downsample));
-    rays.setSize(raysW,raysH);
-    raysPx.set(1/raysW,1/raysH);
+    reflected?.mask.setSize(width,height);
+    const downsample=ultra?1:graphics.compact?3:2;
+    rays.setSize(Math.ceil(width/downsample),Math.ceil(height/downsample));
     blur.forEach((rt,i)=>rt.setSize(Math.max(1,width>>(i+1)),Math.max(1,height>>(i+1))));
     validHistory=false;
   };
@@ -546,15 +448,7 @@ export function stationFilm(renderer: T.WebGLRenderer, camera: T.PerspectiveCame
       settings.trainSpeed.value = speed;
       renderer.setRenderTarget(frame);
       renderScene();
-      if(aoPass&&aoTarget){
-        renderer.setRenderTarget(aoTarget);
-        aoPass.render(renderer);
-      }
       reflected?.draw(renderer,camera,scene);
-      if(ssrPass&&ssrTarget){
-        renderer.setRenderTarget(ssrTarget);
-        ssrPass.render(renderer);
-      }
       wideShadow.value=wide.shadow.map!.depthTexture;
       shadow.value = sun.shadow.map!.depthTexture;
       if(mistStrength.value>0){

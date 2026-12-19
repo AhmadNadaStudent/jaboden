@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {Model,paint,unbaked} from './model';
+import {Model,paint} from './model';
 import {wheelset,finishVehicle,glazing,plate,steel,iron,rubber,enamel,orange,lamp,tail} from './stockParts';
 
 const blue=paint(0x1c569b),navy=paint(0x142c48),seats=paint(0x307db1),glass=glazing(0x4e757c,.57);
@@ -11,7 +11,6 @@ const templates=new Map<string,T.Group>();
 export function airportCar(cab:number,pantograph:boolean){
   const key=cab+':'+pantograph;
   if(!templates.has(key)){
-    templates.set(key,unbaked(()=>{
     const m=new Model();
     m.box(iron,[0,.23,0],[2.32,.37,18.94]);
     m.box(enamel,[0,.55,0],[2.92,.19,19.55]);
@@ -58,8 +57,7 @@ export function airportCar(cab:number,pantograph:boolean){
       }
       m.box(iron,[0,5.7,-.82],[1.76,.058,.22]);
     }
-    return finishVehicle(m);
-    }));
+    templates.set(key,finishVehicle(m));
   }
   return templates.get(key)!.clone();
 }

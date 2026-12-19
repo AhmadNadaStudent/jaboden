@@ -9,17 +9,16 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-html, body { height: 100vh; height: 100dvh; overscroll-behavior: none; }
-body { margin: 0; overflow: hidden; -webkit-touch-callout: none; }
+body { margin: 0; overflow: hidden; }
 button { font: inherit; }
 button:focus-visible, a:focus-visible { outline: 2px solid #ffad54; outline-offset: 5px; }
 button:disabled { cursor: wait; opacity: .65; }
 [hidden] { display: none !important; }
 
 #experience, #viewport, .vignette { position: absolute; inset: 0; }
-#experience { height: 100vh; height: 100dvh; isolation: isolate; overflow: hidden; }
-#viewport { background: radial-gradient(ellipse at 38% 47%, #97684c, #2b3737 75%); touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
-#viewport canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+#experience { isolation: isolate; overflow: hidden; }
+#viewport { background: radial-gradient(ellipse at 38% 47%, #97684c, #2b3737 75%); touch-action: none; }
+#viewport canvas { display: block; width: 100%; height: 100%; outline: none; }
 .vignette {
   pointer-events: none;
   background: linear-gradient(180deg, rgb(10 14 19 / 38%), transparent 15%, transparent 76%, rgb(10 13 14 / 46%));
@@ -206,7 +205,7 @@ dialog li { margin-bottom: .85rem; }
 .station-picker label {display:grid;gap:.4rem;font-size:.84rem;flex:1;min-width:10rem}
 .station-picker select {width:100%;min-width:0}
 #routes #route-hint {color:#ffd380;font-weight:600}
-#stops {list-style:none; padding:0; max-height:min(28vh,240px); max-height:min(28dvh,240px); overflow-y:auto; margin:0; scrollbar-color:#817467 #143e79;}
+#stops {list-style:none; padding:0; max-height:min(28vh,240px); overflow-y:auto; margin:0; scrollbar-color:#817467 #143e79;}
 #stops li {display:flex;gap:.82rem;align-items:center;min-height:2rem;font-size:.9rem;}
 #stops b {background:#a32835;color:#fff5da;border-radius:.2rem;padding:.17rem .3rem;font:600 .82rem monospace}
 #segment {color:#cbcbbf;font-size:.78rem}
@@ -350,11 +349,11 @@ dialog li { margin-bottom: .85rem; }
 .touch-controls {position:absolute;inset-inline:var(--edge);bottom:max(2.3rem,calc(env(safe-area-inset-bottom) + 1rem));display:flex;align-items:center;justify-content:space-between;pointer-events:none}
 .movement-pad {width:clamp(110px,29vmin,144px);aspect-ratio:1;display:grid;place-items:center;
   background:radial-gradient(circle,#102d5799 42%,#082650c7 44%,#14376ca1 67%,#d7ecff99 68%,#11407788 71%);
-  border:1px solid #d2e9ff99;border-radius:50%;touch-action:none;pointer-events:auto;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+  border:1px solid #d2e9ff99;border-radius:50%;touch-action:none;pointer-events:auto;user-select:none}
 .movement-pad span {display:block;width:38%;aspect-ratio:1;border-radius:50%;background:#eaf5ff;
   box-shadow:0 3px 14px #0006,inset 0 -4px 2px #a8c7ed;pointer-events:none}
 .movement-pad:active span {background:#ffd6a5}
-#board {pointer-events:auto;min-height:48px;font-weight:600;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+#board {pointer-events:auto;min-height:48px;font-weight:600}
 @media(pointer:coarse){
   .hud-top {top:max(.65rem,env(safe-area-inset-top));inset-inline:max(.62rem,env(safe-area-inset-left)) max(.62rem,env(safe-area-inset-right))}
   .hud-actions {gap:.35rem}
@@ -482,7 +481,7 @@ dialog li { margin-bottom: .85rem; }
   position:relative;border:var(--rim);background:var(--glass);border-radius:.58rem;text-shadow:inherit;
   flex-direction:column;justify-content:center;align-items:center;gap:.21rem;min-width:0;
   display:flex;min-height:3.78rem;padding:.4rem .08rem;font:600 .72rem/1 Bahnschrift,sans-serif;
-  color:white;cursor:pointer;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;backdrop-filter:blur(4px);
+  color:white;cursor:pointer;touch-action:none;user-select:none;backdrop-filter:blur(4px);
 }
 #cab-hud .cab-buttons button[aria-pressed=true],#cab-hud .handles button[aria-pressed=true] {border-color:#8feaffb0;background:linear-gradient(140deg,#095a88e8,#087bad88);box-shadow:inset 0 -3px var(--cyan)}
 #cab-hud .cab-buttons [data-control=KeyQ] {color:#ffd3cf;background:linear-gradient(125deg,#a9253bbf,#740b2177)}
@@ -636,7 +635,7 @@ dialog li { margin-bottom: .85rem; }
 #map-toggle svg,#atlas svg {width:1.25rem;height:1.25rem;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;fill:none}
 #atlas {
   --panel:#071b32f5;--rim:1px solid #92bcde4d;--inset:max(1.4rem,env(safe-area-inset-left));
-  width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;
+  width:100vw;height:100dvh;max-width:none;max-height:none;
   border:0;border-radius:0;padding:0;margin:0;color:#f6fbff;background:#10243a;overflow:hidden;
   user-select:none;overscroll-behavior:contain;
 }

@@ -1,20 +1,5 @@
 import type {DirectionalLight,WebGLRenderer} from 'three';
 
-const ua=typeof navigator!=='undefined'?navigator.userAgent:'';
-export const isIOS=typeof navigator!=='undefined'&&(
-  /iP(ad|hone|od)/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
-);
-export const isWebKit=isIOS||(/Safari/i.test(ua)&&!/Chrome|Chromium|Edg|OPR|Firefox|Android/i.test(ua));
-export function maxPixelRatio():number{
-  const dpr=typeof window!=='undefined'?window.devicePixelRatio||1:1;
-  if(isIOS)return Math.min(dpr,1.25);
-  if(isWebKit)return Math.min(dpr,1.5);
-  return Math.min(dpr,2);
-}
-export function supportsHalfFloatRT(gl:WebGLRenderingContext|WebGL2RenderingContext):boolean{
-  return Boolean(gl.getExtension('EXT_color_buffer_half_float')||gl.getExtension('EXT_color_buffer_float'));
-}
-
 const presets={
   low:    {pixels:  520000,dpr:1,  msaa:0,shadow:1024,radii:[175,410,690,900], compact:true},
   medium: {pixels: 1100000,dpr:1.3,msaa:0,shadow:2048,radii:[300,670,1400,2400],compact:true},
@@ -56,15 +41,8 @@ const controls: [Option,string,string][]=[
 ];
 function defaults(base:Preset):Effects{
   const best=base==='ultra'?1:0;
-  // WebKit/ANGLE-Metal stalls on MSAA FBO depth resolves; iOS Safari also
-  // benefits from dynamic resolution and lighter default screen-space passes.
-  const msaa=!isWebKit&&presets[base].msaa?2:0;
-  const reflections=isIOS?0:best;
-  const fog=isIOS?0:best;
-  const occlusion=isWebKit?0:best;
-  const target=isIOS?(base==='low'?0:2):best*4;
-  return {ao:base==='low'?0:isIOS?1:best+1,cascades:isIOS?0:best,reflections,fog,target,
-    occlusion,msaa,radius:({low:0,medium:1,high:2,ultra:4})[base]};
+  return {ao:base==='low'?0:best+1,cascades:best,reflections:best,fog:best,target:best*4,
+    occlusion:best,msaa:presets[base].msaa?2:0,radius:({low:0,medium:1,high:2,ultra:4})[base]};
 }
 function readEffects(base:Preset) {
   const result=defaults(base);
@@ -99,21 +77,9 @@ export function focalPixels(camera:{projectionMatrix:{elements:ArrayLike<number>
 const radii=[...(ultra?presets.high:presets[quality]).radii];
 radii[0]=[presets.low,presets.medium,presets.high,presets.ultra][Math.min(3,effects.radius)].radii[0];
 radii[1]=Math.max(radii[1],radii[0]+100);
-// Slightly trim normal-mode streaming radii on iOS Safari to stay below Jetsam RAM caps.
-const activeRadii=isIOS&&!worldMode&&!fullNetwork
-  ?radii.map((r,i)=>Math.round(r*(i<2?.85:.78)))
-  :radii;
 const worldRadii=[1800,1800,1800,1800];
-const basePreset=presets[quality];
-export const graphics={
-  ...basePreset,
-  dpr:isIOS?Math.min(basePreset.dpr,1.25):isWebKit?Math.min(basePreset.dpr,1.5):basePreset.dpr,
-  pixels:isIOS?Math.min(basePreset.pixels,quality==='low'?520000:1200000):basePreset.pixels,
-  shadow:isIOS?Math.min(basePreset.shadow,2048):isWebKit?Math.min(basePreset.shadow,4096):basePreset.shadow,
-  compact:basePreset.compact||isIOS,
-  radii:fullNetwork?presets.ultra.radii:worldMode?worldRadii:activeRadii,
-  msaa:[0,2,4][effects.msaa],target:[0,30,45,60,75,90,120][effects.target],
-};
+export const graphics={...presets[quality],radii:fullNetwork?presets.ultra.radii:worldMode?worldRadii:radii,
+  msaa:[0,2,4][effects.msaa],target:[0,30,45,60,75,90,120][effects.target]};
 export const needsFilm=(o:Effects)=>Boolean(o.ao||o.msaa||o.fog||o.reflections);
 
 export function setupGraphics(){
@@ -206,8 +172,7 @@ export function setupGraphics(){
 }
 
 export function configureShadows(renderer:WebGLRenderer,sun:DirectionalLight){
-  const cap=isIOS?2048:isWebKit?4096:effects.cascades?4096:8192;
-  const size=Math.min(graphics.shadow,renderer.capabilities.maxTextureSize,cap);
+  const size=Math.min(graphics.shadow,renderer.capabilities.maxTextureSize,effects.cascades?4096:8192);
   sun.shadow.mapSize.set(size,(ultra||effects.cascades)?size:Math.floor(size/2));
   if(ultra){
     Object.assign(sun.shadow.camera,{left:-122,right:122,top:110,bottom:-102,near:.1,far:330});

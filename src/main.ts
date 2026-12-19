@@ -413,20 +413,13 @@ async function start() {
   renderer.domElement.tabIndex = 0;
   renderer.domElement.setAttribute('aria-label', 'Peron interaktif. Gunakan tombol WASD atau panah untuk bergerak.');
   viewport.append(renderer.domElement);
-  // Prevent Safari iOS pinch-to-zoom from zooming the page instead of the 3D view.
-  const preventSafariZoom = (e: Event) => e.preventDefault();
-  renderer.domElement.addEventListener('gesturestart', preventSafariZoom, { passive: false });
-  renderer.domElement.addEventListener('gesturechange', preventSafariZoom, { passive: false });
-  viewport.addEventListener('gesturestart', preventSafariZoom, { passive: false });
-  viewport.addEventListener('gesturechange', preventSafariZoom, { passive: false });
 
   const camera = new T.PerspectiveCamera(58, 1, .075, 5350);
   camera.rotation.order = 'YXZ';
   const [environment] = await Promise.all([loadEnvironment(), initOverrides(), initSfxOverrides()]);
   const { scene, sun, hemi, train, place, setDoors, reflect, showManggarai } = createStation(graphics.compact, environment);
   configureShadows(renderer,sun);
-  const multiDraw = renderer.extensions.has('WEBGL_multi_draw');
-  const line = createRun(environment,graphics.compact,multiDraw);
+  const line = createRun(environment,graphics.compact);
   for(const group of scene.children)if(group.userData.staticScenery){
     packPaint(group);
     applyOverridesToContainer(group, String(group.userData.physical ?? 'manggarai'));
@@ -526,11 +519,6 @@ async function start() {
   let nearby=false;
   let liveTraffic: ReturnType<typeof localTraffic> = [];
   let trafficClock=NaN,trafficView=NaN,trafficTrip:Driving|undefined;
-  const previousSun=new T.Vector3();
-  const cabAxesScratch=new T.Matrix4();
-  const orbitAxesScratch=new T.Matrix4();
-  const cabHeadingScratch=new T.Quaternion();
-  const cameraButtons=Array.from(document.querySelectorAll<HTMLButtonElement>('[data-control^="Digit"]'));
   function observer(ride?:Driving):Player{
     const dir=ride?.direction??parkedDirection();
     const front=ride?.position??parkedFront();
@@ -540,13 +528,13 @@ async function start() {
     if(trafficClock!==ride.clock||trafficView!==ride.viewZ||trafficTrip!==ride){
       trafficClock=ride.clock;trafficView=ride.viewZ;trafficTrip=ride;
       const player=observer(ride);
-      liveTraffic=localTraffic(fleet.sample(ride.clock,player,camera.position),player,ride.viewZ);
+      liveTraffic=localTraffic(fleet.sample(ride.clock,player),player,ride.viewZ);
     }
     return liveTraffic;
   }
   function draw() {
     const z = run?.position ?? stops[visit].z;
-    previousSun.copy(sunDir);
+    const previousSun=sunDir.clone();
     updateDaylight(run?.clock??worldClock,scene,sun,hemi);
     lightWindows(sunDir.y);
     const focus=run?.viewZ??z;
@@ -564,15 +552,15 @@ async function start() {
       limitText.classList.toggle('excess',run.speed*3.6>run.limit+.5);
       syncHandles(run);
       gearText.textContent=run.gear===1?'F':'R';
-      for(const button of cameraButtons){
+      for(const button of document.querySelectorAll<HTMLButtonElement>('[data-control^="Digit"]')){
         button.setAttribute('aria-pressed',String(button.dataset.control==='Digit'+run.camera));
       }
       const label=run.rear?'Ekor':'Luar';
       if(exterior.lastChild!.textContent!==' '+label)exterior.lastChild!.textContent=' '+label;
       cab.update(run);
       const axes=trainPose(z,dir);
-      const cabAxes=motion.applyToPose(axes,cabAxesScratch,1,1);
-      const cabHeading=cabHeadingScratch.setFromRotationMatrix(cabAxes);
+      const cabAxes=motion.applyToPose(axes,new T.Matrix4(),1,1);
+      const cabHeading=new T.Quaternion().setFromRotationMatrix(cabAxes);
       if(train.visible!==run.outside)renderer.shadowMap.needsUpdate=true;
       train.visible=run.outside;
       if(setDoors(run.doorSide,run.doorProgress)&&run.outside)renderer.shadowMap.needsUpdate=true;
@@ -592,7 +580,7 @@ async function start() {
         camera.rotateX(pitch+.17);
       }else if (run.outside) {
         const end=run.rear?trainPose(focus,dir):axes;
-        orbit(camera,motion.applyToPose(end,orbitAxesScratch,.35,.2),run.rear,yaw,pitch);
+        orbit(camera,motion.applyToPose(end,new T.Matrix4(),.35,.2),run.rear,yaw,pitch);
       } else {
         camera.position.set(.51,1.963,-1.33).applyMatrix4(cabAxes);
         camera.rotation.set(pitch, Math.PI + yaw, 0);
@@ -625,11 +613,11 @@ async function start() {
     }
     showManggarai(camera.position);
     const pixels=focalPixels(camera);
-    const streaming=line.update(focus,camera.position,1100,pixels);
+    line.update(focus,camera.position,1100,pixels);
     updateCurves(camera.position);
     const clock=run?.clock??worldClock,player=observer(run);
     camera.userData.serviceTime=clock;
-    const all=fleet.sample(clock,player,camera.position);
+    const all=fleet.sample(clock,player);
     sound.spatialTraffic(camera,all,run?.camera===1,run?{
       ...player,id:'@player',end:'',speed:run.speed*run.gear,
     }:undefined,run?.camera===3);
@@ -645,7 +633,7 @@ async function start() {
       renderer.shadowMap.needsUpdate = true;
     }
     film.draw(reduceMotion.matches ? 0 : performance.now() / 1000, !run && !reduceMotion.matches, focus, 0);
-    updated = Boolean(streaming);
+    updated = false;
   }
 
   function look(dx: number, dy: number) {
@@ -1083,11 +1071,6 @@ async function start() {
   stationLabel();summary();
   goToSpawn();
   resize();
-  const initFocus=stops[visit].z;
-  line.update(initFocus,(!isRegional&&visit===manggarai)?camera.position:locationAt(initFocus),1100,focalPixels(camera));
-  try{
-    if(typeof renderer.compileAsync==='function')await renderer.compileAsync(scene,camera);
-  }catch{/* Fallback to synchronous shader compilation on older drivers */}
   draw();
   setMode('intro');
   entry.disabled = false;

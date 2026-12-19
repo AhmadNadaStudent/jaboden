@@ -1,5 +1,5 @@
 import {reflectionLayer} from './reflections';
-import {graphics,isIOS,ultra} from './graphics';
+import {ultra} from './graphics';
 import * as T from 'three';
 
 type Point = [number, number, number];
@@ -25,23 +25,6 @@ export function bakeBlock(build:()=>T.Group){
     return node;
   }finally{baking=outer}
 }
-// Build module-cached shared assets (e.g. rolling stock templates) outside any
-// active block bake so evicting one block never disposes shared textures.
-export function unbaked<R>(build:()=>R):R{
-  const outer=baking;
-  baking=undefined;
-  try{return build()}finally{baking=outer}
-}
-export function disposeTextureSafe(tex: T.Texture | null | undefined) {
-  if (!tex) return;
-  const img = tex.image as HTMLCanvasElement | undefined;
-  tex.dispose();
-  // iOS Safari retains 2D canvas backing stores until resized to 0x0.
-  if (img && typeof HTMLCanvasElement !== 'undefined' && img instanceof HTMLCanvasElement) {
-    img.width = 0;
-    img.height = 0;
-  }
-}
 export function canvasTexture(width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -50,12 +33,9 @@ export function canvasTexture(width: number, height: number, draw: (ctx: CanvasR
   if (!context) throw new Error('Canvas 2D tidak tersedia.');
   draw(context);
   const texture = new T.CanvasTexture(canvas);
-  if (baking) {
-    baking.add(texture);
-    texture.userData.baked = true;
-  }
+  baking?.add(texture);
   texture.colorSpace = T.SRGBColorSpace;
-  texture.anisotropy = isIOS || graphics.compact ? 2 : 4;
+  texture.anisotropy = 4;
   return texture;
 }
 
@@ -65,31 +45,9 @@ export const paint = (color: T.ColorRepresentation, roughness = .86, metalness =
 // Immutable unit primitives are shared across all streamed chunks.
 const geometry=new T.BoxGeometry(),cylinder=new T.CylinderGeometry(.5,.5,1,20),panel=new T.PlaneGeometry();
 export function releaseInstances(group:T.Group){
-  owned.get(group)?.forEach(disposeTextureSafe);
+  owned.get(group)?.forEach(map=>map.dispose());
   owned.delete(group);
-  const ownedMats = new Set<T.Material>();
-  group.traverse(object=>{
-    if(object instanceof T.BatchedMesh){
-      const mat = object.material;
-      if(!Array.isArray(mat) && (mat.userData?.ownedAtlas || mat.userData?.ownedSign)){
-        if('map' in mat && mat.map instanceof T.Texture) disposeTextureSafe(mat.map);
-        ownedMats.add(mat);
-      }
-      object.dispose();
-    }else if(object instanceof T.InstancedMesh){
-      const mat = object.material;
-      if(!Array.isArray(mat) && mat.userData?.ownedSign) ownedMats.add(mat);
-      object.dispose();
-    }else if(object instanceof T.Mesh){
-      if(object.userData?.ownedGeometry) object.geometry.dispose();
-      const mat = object.material;
-      if(!Array.isArray(mat) && mat.userData?.ownedSign){
-        if('map' in mat && mat.map instanceof T.Texture && mat.map.userData?.baked) disposeTextureSafe(mat.map);
-        ownedMats.add(mat);
-      }
-    }
-  });
-  ownedMats.forEach(mat => mat.dispose());
+  group.traverse(object=>{if(object instanceof T.InstancedMesh)object.dispose()});
 }
 
 // Sparse metadata follows an instance through paint packing. No scene nodes per assembly.
@@ -111,13 +69,9 @@ export class Model {
   readonly root = new T.Group();
   // Optional rigid frame for baking repeated assemblies into one batch.
   frame?: T.Matrix4;
-  castShadows = true;
   private readonly batches = new Map<Paint, Map<number, T.Matrix4[]>>();
   private readonly piece = new T.Object3D();
   private readonly axis = new T.Vector3(0, 1, 0);
-  private readonly vA = new T.Vector3();
-  private readonly vB = new T.Vector3();
-  private readonly vDir = new T.Vector3();
   private readonly panels = [new Map<T.Texture,Paint>(),new Map<T.Texture,Paint>()];
 
   box(material: Paint, at: Point, size: Point, shadow = 3, rotation: Point = [0, 0, 0]) {
@@ -128,13 +82,12 @@ export class Model {
   }
 
   beam(material: Paint, start: Point, end: Point, width: number, depth = width, shadow = 3) {
-    this.vA.set(start[0], start[1], start[2]);
-    this.vB.set(end[0], end[1], end[2]);
-    this.vDir.subVectors(this.vB, this.vA);
-    const len = this.vDir.length();
-    this.piece.position.copy(this.vA).lerp(this.vB, .5);
-    this.piece.scale.set(width, len, depth);
-    this.piece.quaternion.setFromUnitVectors(this.axis, this.vDir.divideScalar(len || 1));
+    const a = new T.Vector3(...start);
+    const b = new T.Vector3(...end);
+    const direction = b.clone().sub(a);
+    this.piece.position.copy(a).lerp(b, .5);
+    this.piece.scale.set(width, direction.length(), depth);
+    this.piece.quaternion.setFromUnitVectors(this.axis, direction.normalize());
     this.add(material, shadow);
   }
 
@@ -176,7 +129,6 @@ export class Model {
         ? new T.MeshBasicMaterial({ map: texture, toneMapped: false })
         : new T.MeshStandardMaterial({ map: texture, roughness: .85, emissive: 0x443c35, emissiveMap: texture, emissiveIntensity: .45 });
       material.userData.fixedBoard=texture instanceof T.CanvasTexture;
-      material.userData.ownedSign=true;
       cache.set(texture,material);
     }
     this.piece.position.set(...at);
@@ -196,8 +148,8 @@ export class Model {
           const part=this.parts.get(matrix);
           if(part)tagInstance(batch,index,part);
         });
-        batch.castShadow = this.castShadows && (Boolean(shadow & 1) || (ultra && Boolean(shadow & 2) && !(shadow&8) && !material.transparent && material instanceof T.MeshStandardMaterial));
-        batch.receiveShadow = Boolean(shadow & 2) || (ultra && Boolean(shadow & 3) && !(shadow&8));
+        batch.castShadow = Boolean(shadow & 1) || (ultra && !(shadow&8) && !material.transparent && material instanceof T.MeshStandardMaterial);
+        batch.receiveShadow = Boolean(shadow & 2) || (ultra && !(shadow&8));
         if(material.userData.screenReflection)batch.layers.enable(reflectionLayer);
         batch.computeBoundingSphere();
         this.root.add(batch);
