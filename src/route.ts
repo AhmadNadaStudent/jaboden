@@ -208,9 +208,10 @@ function alongLine(m: Model, z: number, rand: () => number, station:boolean, gro
 
 // Only the nearby spans around the camera are active. Reuse section objects
 // between stations, without recreating mesh buffers as the train travels.
+const malls=['HARCO','ITC','WTC'].map((name,i)=>roofSign(name,'M A N G G A   D U A',['#245e91','#a53340','#17736c'][i]));
 function forkPortal(m:Model,z:number){
   const span=(d:number)=>secondX+3.2+Math.max(0,d-branchStart-50)*.13;
-  catenary(m,z,trainX-2.34,span(z),trainX-2.34,span(z+18));
+  catenary(m,z,trainX-2.34,span(z),trainX-2.34,span(z+18),limitsAt(z));
 }
 
 export function createRun(env?:Environment,compact=false) {
@@ -313,16 +314,38 @@ export function createRun(env?:Environment,compact=false) {
           catenary(m,z,...portal(world),...portal(world+18),limitsAt(world));
         }else if(world>540&&world<=1170){
           const left=(d:number)=>trainX-airportSpacing(d)-2.34;
-          catenary(m,z,left(world),secondX+2.34,left(world+18));
-        }else if(local||wideIsland)catenary(m,z,limitsAt(world)[0],limitsAt(world)[1]);
-        else if(station&&z>station.z-167&&z<station.z+63)catenary(m,z,-2.13,17.48);
-        else catenary(m,z,trainX-2.34,Math.max(trainX+2.34,parallelX(world)+2.34));
+          catenary(m,z,left(world),secondX+2.34,left(world+18),undefined,limitsAt(world));
+        }else {
+          const deck=limitsAt(world);
+          const [l,r]=local||wideIsland?deck:station&&z>station.z-167&&z<station.z+63?[-2.13,17.48]:[trainX-2.34,Math.max(trainX+2.34,parallelX(world)+2.34)];
+          catenary(m,z,l,r,undefined,undefined,deck);
+        }
       }
     }
     for(let z=z0;z<z0+span;z+=9) {
       const world=at+z-z0;
       if(byCrossing(world,13))continue;
-      if(!kota&&!isPark&&(!green||rand()<.27))alongLine(m,z,rand,Boolean(station||yard),ground,local?23:yard?13:0,at+z-z0,false,gy);
+      const d=world-stops[0].z;
+      const shopping=d>540&&d<1140;
+      if(shopping){
+        const n=Math.floor((d-540)/9),i=Math.floor(n/22)%3;
+        const mall=n%22<12,x=mall?-52:-39,depth=mall?33:15;
+        const height=mall?[22,30,39][i]:10+n%4*3;
+        if(!reserved(currentLine(),world,x,depth/2+1,5)){
+          m.box(facade[mall?i%facade.length:n%facade.length],[x,gy+height/2,z],[depth,height,8.97],2);
+          m.box(paving,[x,gy+height+.24,z],[depth+.48,.46,8.98],2);
+          const front=x+depth/2;
+          for(let y=3;y<height-1;y+=3.4)m.box(windows,[front+.08,gy+y,z],[.14,1.82,8.4],2);
+          if(n%22===6)m.sign(malls[i],[front+.27,gy+height-4,z],[16,4.5],Math.PI/2,true);
+          if(!mall)m.box(tiles[n%tiles.length],[front+1,gy+3.4,z],[2.1,.19,8.8],2);
+        }
+        if(!reserved(currentLine(),world,-20,7,5)){
+          m.box(paving,[-20,gy+.56,z],[14,.2,9.02]);
+          m.box(steel,[-20,gy+.68,z],[.14,.035,4]);
+          m.box(trunk,[-27,gy+3,z],[.35,5,.35]);
+          for(let k=0;k<4;k++)m.plane(foliage[k%foliage.length],[-27,gy+6,z],[5,5],[0,k*.8,0]);
+        }
+      }else if(!kota&&!isPark&&(!green||rand()<.27))alongLine(m,z,rand,Boolean(station||yard),ground,local?23:yard?13:0,at+z-z0,false,gy);
       if(kota||isPark||yard===stops[19]||yard===stops[12]||yard===stops[18]){
         // Low cover behind retaining walls and the western edge of the park.
         const broad=isPark||kota;

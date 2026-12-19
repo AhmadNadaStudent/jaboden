@@ -71,12 +71,56 @@ for (const input of settingsPanel.querySelectorAll<HTMLInputElement>('input[data
     updated = true;
   });
 }
+type ThrottleMode = 'slider' | 'stepper';
+const throttleStorageKey = 'jaboden.throttle.v1';
+const defaultThrottleMode = (): ThrottleMode => (coarse.matches ? 'stepper' : 'slider');
+function readSavedThrottle(): ThrottleMode | null {
+  try {
+    const saved = localStorage.getItem(throttleStorageKey);
+    if (saved === 'slider' || saved === 'stepper') return saved;
+  } catch { /* Session only */ }
+  return null;
+}
+let savedThrottle: ThrottleMode | null = readSavedThrottle();
+const throttleHint = document.querySelector<HTMLElement>('#throttle-hint');
+function applyThrottleMode(next: ThrottleMode) {
+  cabHud.dataset.throttle = next;
+  for (const btn of settingsPanel.querySelectorAll<HTMLButtonElement>('button[data-throttle-choice]')) {
+    btn.setAttribute('aria-pressed', String(btn.dataset.throttleChoice === next));
+  }
+  if (throttleHint) {
+    throttleHint.textContent = next === 'slider'
+      ? 'Tuas Power dan Rem model geser vertikal, langsung tarik ke notch tujuan.'
+      : 'Tombol Power + dan Rem − besar bertahap per notch, nyaman di layar sentuh.';
+  }
+}
+function setThrottleMode(next: ThrottleMode | null) {
+  savedThrottle = next;
+  try {
+    if (next) localStorage.setItem(throttleStorageKey, next);
+    else localStorage.removeItem(throttleStorageKey);
+  } catch { /* Session only */ }
+  applyThrottleMode(next ?? defaultThrottleMode());
+  updated = true;
+}
+for (const btn of settingsPanel.querySelectorAll<HTMLButtonElement>('button[data-throttle-choice]')) {
+  btn.addEventListener('click', () => {
+    const chosen = btn.dataset.throttleChoice;
+    if (chosen === 'slider' || chosen === 'stepper') setThrottleMode(chosen);
+  });
+}
+coarse.addEventListener?.('change', () => {
+  if (!savedThrottle) applyThrottleMode(defaultThrottleMode());
+});
+applyThrottleMode(savedThrottle ?? defaultThrottleMode());
+
 settingsPanel.querySelector<HTMLButtonElement>('#settings-reset')?.addEventListener('click', () => {
   sound.resetVolumes();
   sound.setAnnouncerMode('mixed');
   sound.setConductor('auto');
   motion.resetConfig();
   syncMotionUi();
+  setThrottleMode(null);
   updated = true;
 });
 syncMotionUi();
@@ -426,6 +470,7 @@ async function start() {
   }
   syncCustomObjects(scene);
   syncCurves(scene);
+  let dev:ReturnType<typeof import('./freeroam').devMenu>|undefined;
   if(import.meta.env.DEV && /^\/world\/?$/.test(location.pathname)){
     const {explore}=await import('./world');
     explore({fps,renderer,camera,scene,sun,hemi,train,place,showManggarai,line,
@@ -544,7 +589,7 @@ async function start() {
       const dir=run.direction;
       const traffic=currentTraffic(run);
       map(run,traffic);
-      const {aspect,nearest}=signals.update(run,traffic,focus);
+      const {aspect,nearest}=signals.update(run,traffic,focus,dev?.green);
       signalText.dataset.aspect=String(aspect);
       signalText.textContent=Number.isFinite(nearest)?['Merah','Kuning','Hijau'][aspect]+' '+Math.round(nearest)+' m':'Sepur buntu';
       clockText.textContent=clockLabel(run.clock);
@@ -581,6 +626,7 @@ async function start() {
       }else if (run.outside) {
         const end=run.rear?trainPose(focus,dir):axes;
         orbit(camera,motion.applyToPose(end,new T.Matrix4(),.35,.2),run.rear,yaw,pitch);
+        if(dev?.far){const pivot=trackPoint(focus,dir);camera.position.sub(pivot).multiplyScalar(6).add(pivot);camera.lookAt(pivot)}
       } else {
         camera.position.set(.51,1.963,-1.33).applyMatrix4(cabAxes);
         camera.rotation.set(pitch, Math.PI + yaw, 0);
@@ -733,8 +779,11 @@ async function start() {
   for(const input of [power,brake]){
     input.addEventListener('input',()=>{
       if(!run||mode!=='driving')return;
+      const before=run.notch;
       run.setHandle(input===power?input.valueAsNumber:-input.valueAsNumber);
+      if(run.notch!==before&&coarse.matches)navigator.vibrate?.(8);
       syncHandles(run);
+      notchText.textContent=run.label;
       sound.mix(run,liveTraffic,yaw);
       updated=true;
     });
@@ -1026,10 +1075,13 @@ async function start() {
       if(!run.finished){
         const prior=run.elapsed;
         const phase=run.doorPhase,leg=run.next;
-        const stepDt=Math.min(.25, Math.max(0, (now - lastDriveTick) / 1000));
+        const stepDt=Math.min(.25, Math.max(0, (now - lastDriveTick) / 1000))*(dev?.scale??1);
         updated ||= run.speed>0 || motion.isSettling();
-        run.tick(stepDt);
-        motion.update(run, stepDt);
+        if(dev){
+          for(let t=stepDt;t>0;t-=.05)run.tick(Math.min(t,.05));
+          dev.update(now);updated=true;
+        }else run.tick(stepDt);
+        if(stepDt>0)motion.update(run, Math.min(.25,stepDt));
         updated ||= nearby||run.speed>0||motion.isSettling()||run.finished||leg!==run.next||phase!==run.doorPhase||
           phase==='opening'||phase==='closing'||Math.floor(prior*3)!==Math.floor(run.elapsed*3);
         sound.mix(run,currentTraffic(run),yaw,motion);
@@ -1075,6 +1127,14 @@ async function start() {
   setMode('intro');
   entry.disabled = false;
   drive.disabled = false;
+  if(import.meta.env.DEV&&/^\/freeroam\/?$/.test(location.pathname)){
+    const {devMenu}=await import('./freeroam');
+    startDrive();
+    dev=devMenu(run!,(id,make)=>{
+      selectLine(id);run=make();from=run.origin;to=run.end;visit=from;
+      setDestination(run.finalStop.name);motion.resetState();keys.clear();updated=true;
+    },()=>{toggleMap();const b=document.querySelector<HTMLButtonElement>('#atlas-switches')!;if(b.getAttribute('aria-pressed')!=='true')b.click()});
+  }
   frame = requestAnimationFrame(animate);
 }
 

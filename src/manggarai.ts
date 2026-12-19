@@ -257,7 +257,8 @@ function rider(roll:()=>number){
 // projecting from either end. Dimensions inferred from photographs.
 export function trainHall(m:Model,compact:boolean,clear:(x:number,z:number)=>boolean){
   const center=(trainX+secondX)/2;
-  const h=(x:number)=>10.71-.0086*x*x;
+  const h=(x:number)=>8.04+2.85*Math.cos(Math.PI*x/36);
+  const zinc=paint(0x9fa9ae,.54,.36);
   const crowd=passengers(m,stop.name),roll=random(911);
   for(const x of [0,center*2]){
     for(let z=-159;z<60;z+=compact?6:3){
@@ -300,12 +301,19 @@ export function trainHall(m:Model,compact:boolean,clear:(x:number,z:number)=>boo
     const y=h(x),next=h(x+1.5);
     const angle=Math.atan2(next-y,1.5);
     const strip=Math.abs(Math.abs(x+.75)-7.5)<1;
-    m.box(strip?glass:bone,[center+x+.75,(y+next)/2,mid],[1.516/Math.cos(angle),.17,132],3,[0,0,angle]);
+    m.box(strip?glass:zinc,[center+x+.75,(y+next)/2,mid],[1.516/Math.cos(angle),.17,132],3,[0,0,angle]);
+    if(!compact&&!strip)for(const offset of [.25,.75,1.25]){
+      m.box(aluminium,[center+x+offset,y+(next-y)*offset/1.5+.103,mid],[.064,.052,132],2);
+    }
     m.box(aluminium,[center+x,y-.12,mid],[.112,.218,132]);
     for(let z=-116;z<=16;z+=6){
       const a=center+x,b=a+1.5;
       m.beam(bone,[a,y-.24,z],[b,next-.24,z],.151,.14);
-      m.beam(steel,[a,y-.94,z],[b,next-.94,z],.109,.12);
+      m.beam(bone,[a,y-.94,z],[b,next-.94,z],.146,.14);
+      if(!compact&&z<16&&x%6===0){
+        m.beam(bone,[a,y-.3,z],[b,next-.94,z+3],.083);
+        m.beam(bone,[b,next-.94,z+3],[a,y-.3,z+6],.083);
+      }
       m.beam(aluminium,[a,y-(x%3?.24:.94),z],[b,next-(x%3?.94:.24),z],.073,.077);
       if(z===-116||z===16)m.box(bone,[a+.75,(y+next)/2-.48,z],[1.53/Math.cos(angle),1.18,.27],3,[0,0,angle]);
     }

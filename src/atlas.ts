@@ -1,6 +1,6 @@
-import {Vector2,Vector3} from 'three';
-import {roads,roadX,mode,setRoad,trunk,type Road} from './dispatch';
-import {lane} from './railPosition';
+import {Vector2} from 'three';
+import {mode,setRoad,type Road} from './dispatch';
+import {trackDiagram} from './trackDiagram';
 import {sceneToMap,trackPoint} from './geometry';
 import {currentLine,dukuhOrigin,gambir,lineName,type LineChoice,type Stop} from './line';
 import {networkLines,scheduledTrains} from './network';
@@ -81,11 +81,27 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
   const toggle=el('trains');
   const switches=document.createElement('button');switches.type='button';switches.id='atlas-switches';
   switches.textContent='Wesel';switches.setAttribute('aria-pressed','false');toggle.before(switches);
-  const points:{p:Vector2;r:Road}[]=[];
+  const diagram=trackDiagram(c);
+  const floors=document.createElement('div');floors.id='atlas-floors';canvas.after(floors);
+  let level=0,hub='',pending:Vector2|undefined;
+  const floor=(id:LineChoice)=>hub==='Manggarai'?(typeof id==='boolean'?1:2):(id==='priuk'?2:1);
+  const allow=(id:LineChoice)=>!hub||!level||floor(id)===level;
+  for(const [i,text] of ['Semua','Atas','Bawah'].entries()){
+    const b=document.createElement('button');b.type='button';b.textContent=text;
+    b.onclick=()=>{level=i;target=undefined;const p=pending;pending=undefined;render();info();if(p&&i)choose(p)};
+    floors.append(b);
+  }
+  let target:Road|undefined;
+  const reset=document.createElement('button');reset.type='button';reset.id='atlas-reset';reset.hidden=true;
+  reset.textContent='Ikuti jadwal';el('detail').after(reset);
+  reset.onclick=()=>{if(target){setRoad(target,'auto');traffic=undefined;target=undefined;info();render()}};
+  const detailed=()=>switching()&&scale>=.65;
   const switching=()=>switches.getAttribute('aria-pressed')==='true';
   switches.onclick=()=>{
     switches.setAttribute('aria-pressed',String(!switching()));
-    if(switching()){overview=false;scale=Math.max(scale,.43)}
+    if(switching()){overview=false;scale=Math.max(scale,3.6);if(selected)center.copy(selected.p)}
+    else scale=Math.min(scale,.14);
+    target=undefined;
     render();info();
   };
   type Train=ReturnType<typeof scheduledTrains>[number];
@@ -98,9 +114,11 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
     render();info();
   };
   function info(){
+    reset.hidden=!switching()||!target||mode(target)==='auto';
     if(switching()){
-      el('tag').textContent='PENGATURAN WESEL';el('name').textContent='Klik Y di jalur masuk';
-      el('detail').textContent='Biru: otomatis · Hijau: utama · Jingga: cabang';return;
+      el('tag').textContent='WESEL  /  '+(target?.name??pos.here.name);
+      el('name').textContent=!detailed()?'Klik lokasi untuk memperbesar':target?'Rute dipilih':'Klik rel tujuan atau ⇄';
+      el('detail').textContent='Biru berpanah: aktif · Ⅱ: terkunci';return;
     }
     if(chosen){
       el('tag').textContent=chosen.id+'  ·  '+(chosen.airport?'KA Bandara':chosen.stock??'KRL');
@@ -164,24 +182,19 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
     }
     stroke(grid,'#cde7ff0c',1);
     const active=currentLine();
-    for(const {id,path} of rail.lines){
+    if(!detailed())for(const {id,path} of rail.lines){
       const weight=(id===active?5:3.3)*(scale<.02 ? .72 : 1);
       stroke(path,'#031326',weight+3);
       stroke(path,colors.get(id)!,weight);
     }
     c.restore();
 
-    points.length=0;
-    if(scale>.18||switching())for(const r of roads){
-      const at=(z:number)=>{const v=lane(r.line,z,roadX(r,z),new Vector3());return project(sceneToMap(new Vector2(v.x,v.z)))};
-      const p=at(r.dir>0?r.a:r.b);if(Math.abs(p.x-width/2)>width/2+scale*800||Math.abs(p.y-height/2)>height/2+scale*800)continue;
-      c.strokeStyle=mode(r)==='auto'?'#80d7ff':mode(r)==='main'?'#6de39d':'#ffad50';c.lineWidth=2;c.beginPath();
-      for(let i=0;i<=80;i++){const q=at(r.a+(r.b-r.a)*i/80);c.lineTo(q.x,q.y)}c.stroke();
-      if(switching()){
-        points.push({p,r});c.fillStyle='#071d41';c.beginPath();c.arc(p.x,p.y,11,0,Math.PI*2);c.fill();c.stroke();
-        c.fillStyle=c.strokeStyle;c.textAlign='center';c.font='bold 14px system-ui';c.fillText('Y',p.x,p.y+5);
-      }
-    }
+    const here=detailed()?rail.stations.find(s=>(s.name==='Manggarai'||s.name==='Kampung Bandan')&&s.p.distanceTo(center)<540)?.name??'':'';
+    if(here!==hub){hub=here;pending=undefined;level=hub&&pos.here.name===hub?floor(active):0}
+    floors.hidden=!hub;
+    Array.from(floors.children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===level)));
+    if(detailed())diagram.draw(project,width,height,scale,traffic??=scheduledTrains(pos.seconds,pos.service),
+      pos.canVisit||pos.world?undefined:{line:active,front:pos.z,dir:pos.yaw?1:-1},allow);
     const marker=project(player);
     const focus=(s:Station)=>s===selected||s.name===pos.next?.name||s.name===pos.here.name;
     const score=(s:Station)=>s===selected?20:focus(s)?10:(s.hub?5:0)+(s.active?1:0);
@@ -202,9 +215,10 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
       blocks.push({x:x-r,y:y-r,w:2*r,h:2*r});
     }
     pins.length=0;
-    if(enabled()){
+    if(enabled()||detailed()){
       traffic??=scheduledTrains(pos.seconds,pos.service);
       for(const train of traffic){
+        if(!allow(train.line))continue;
         let {x,y}=project(train.p);
         if(x< -12||y< -12||x>width+12||y>height+12)continue;
         pins.push({x,y,train});
@@ -221,7 +235,7 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
       const bold=focus(s)||s.hub,size=bold?15:13;
       c.font=(bold?'700 ':'500 ')+size+'px "Segoe UI",sans-serif';
       const w=c.measureText(s.name).width+10,h=size+6;
-      const gap=Math.hypot(x-marker.x,y-marker.y)<22?22:8;
+      const gap=detailed()?85:Math.hypot(x-marker.x,y-marker.y)<22?22:8;
       for(const [left,top] of [[x+gap,y-h/2],[x-gap-w,y-h/2],[x-w/2,y-gap-h],[x-w/2,y+gap],
         [x+gap,y-h-7],[x-gap-w,y+7],[x-gap-w,y-h-7],[x+gap,y+7]]){
         if(left<2||top<2||left+w>width-2||top+h>height-3)continue;
@@ -236,6 +250,7 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
     }
     c.save();
     c.translate(marker.x,marker.y);c.rotate(angle);
+    if(detailed())c.scale(.5,.5);
     c.beginPath();c.arc(0,0,21,0,Math.PI*2);
     c.fillStyle='#ffb64a40';c.fill();
     c.lineWidth=1.5;c.strokeStyle='#ffcc73';c.stroke();
@@ -257,7 +272,7 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
     chosen=undefined;
     overview=false;
     selected=undefined;
-    center.copy(player);scale=Math.max(100,Math.min(width,height))/14200;
+    center.copy(player);scale=switching()?3.6:Math.max(100,Math.min(width,height))/14200;
     info();render();
   }
   function resize(){
@@ -271,7 +286,7 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
     const newScale=clamp(scale*factor,Math.min(width/140000,height/93000),8);
     center.x=clamp(center.x+(x-width/2)/scale-(x+dx-width/2)/newScale,-72000,50500);
     center.y=clamp(center.y+(y-height/2)/scale-(y+dy-height/2)/newScale,-16000,59000);
-    scale=newScale;
+    const was=detailed();scale=newScale;if(was!==detailed())info();
     render();
   }
   const point=(e:PointerEvent|WheelEvent)=>{
@@ -297,7 +312,7 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
   }
   canvas.onpointermove=e=>{
     const cur=point(e),prev=fingers.get(e.pointerId);
-    if(!prev){if(!fingers.size)canvas.style.cursor=hit(cur)||pins.some(t=>Math.hypot(t.x-cur.x,t.y-cur.y)<10)?'pointer':'grab';return}
+    if(!prev){if(!fingers.size)canvas.style.cursor=detailed()?(diagram.pick(cur)?'pointer':'grab'):hit(cur)||pins.some(t=>Math.hypot(t.x-cur.x,t.y-cur.y)<10)?'pointer':'grab';return}
     if(tap&&tap.distanceTo(cur)>5)tap=undefined;
     const other=[...fingers.values()].find(v=>v!==prev);
     if(other){
@@ -333,19 +348,29 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
     dismiss();
     visit(id,index);
   };
+  function choose(p:Vector2){
+    pending=undefined;
+    if(hub&&!level&&diagram.pick(p,id=>floor(id)===1)&&diagram.pick(p,id=>floor(id)===2)){
+      pending=p;target=undefined;info();el('name').textContent='Pilih lantai: Atas atau Bawah';return;
+    }
+    const choice=diagram.pick(p,allow);
+    if(!choice){target=undefined;info();return}
+    const {r,divert,locked}=choice;
+    if(locked){target=undefined;info();el('name').textContent=r.name+' · Terkunci';el('detail').textContent='Tunggu rangkaian keluar dari area wesel.';return}
+    target=r;setRoad(r,divert?'branch':'main');traffic=undefined;render();info();
+    if(r.name==='Citayam')el('name').textContent=divert?'Ke Nambo':'Ke Bogor';
+  }
   canvas.onpointerup=e=>{
     if(!fingers.delete(e.pointerId))return;
     if(tap&&tap.distanceTo(point(e))<6){
       const p=point(e);
       if(switching()){
         tap=undefined;canvas.style.cursor='grab';
-        const r=points.filter(v=>v.p.distanceTo(p)<16).sort((a,b)=>a.p.distanceTo(p)-b.p.distanceTo(p))[0]?.r;
-        if(!r)return;
-        const occupied=(line:LineChoice,z:number,dir:number)=>trunk(line,z)===r.line&&dir===r.dir&&z>=r.a-210&&z<=r.b+210;
-        const locked=(!pos.canVisit&&occupied(currentLine(),pos.z,pos.yaw?1:-1))||scheduledTrains(pos.seconds,pos.service).some(t=>occupied(t.line,t.front,t.dir));
-        if(!locked){setRoad(r,mode(r)==='auto'?'branch':mode(r)==='branch'?'main':'auto');traffic=undefined;render()}
-        el('name').textContent=r.name+' · '+(locked?'Terkunci':mode(r)==='auto'?'Otomatis':mode(r)==='main'?'Utama':'Cabang');
-        el('detail').textContent=locked?'Tunggu rangkaian keluar dari area wesel.':'Klik lagi untuk mengganti rute.';return;
+        if(!detailed()){
+          const station=hit(p);if(station)center.copy(station.p);else center.add(p.sub(new Vector2(width/2,height/2)).divideScalar(scale));
+          overview=false;scale=3.6;target=undefined;info();render();return;
+        }
+        choose(p);return;
       }
       const pin=pins.filter(t=>Math.hypot(t.x-p.x,t.y-p.y)<=10)
         .sort((a,b)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y))[0];
@@ -360,7 +385,7 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
   el('plus').onclick=()=>move(1.6);
   el('minus').onclick=()=>move(1/1.6);
   el('locate').onclick=locate;
-  el('fit').onclick=fit;
+  el('fit').onclick=()=>{fit();info()};
   el('close').onclick=close;
   dialog.oncancel=e=>{e.preventDefault();close()};
   dialog.onkeydown=e=>{
@@ -390,6 +415,8 @@ export function createAtlas(resume:()=>void,visit:(line:LineChoice,index:number)
   window.addEventListener('resize',()=>{if(dialog.open)resize()});
   function open(position:Position){
     pos=position;
+    hub='';pending=undefined;
+    target=undefined;
     traffic=enabled()?scheduledTrains(pos.seconds,pos.service):undefined;
     chosen=undefined;
     const id=currentLine();

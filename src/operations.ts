@@ -135,17 +135,17 @@ function reserve(){
     if(typeof line==='boolean'&&line!==(trip.end==='Nambo'||Number(trip.id)>=1500&&Number(trip.id)<1600))continue;
     const list=itinerary(line);
     trip.times.forEach((min,i)=>{
-      const s=list[trip.start+trip.dir*i];if(!s||passes(s,trip.dir))return;
+      const s=list[trip.start+trip.dir*i];if(!s||passes(s,trip.dir)||trip.dwell[i]===0&&i>0&&i<trip.times.length-1)return;
       const r=roads.find(v=>v.dir===trip.dir&&v.line===trunk(line,s.z)&&v.z===s.z);if(!r)return;
       if(!calls.has(r))calls.set(r,[]);
       calls.get(r)!.push({trip,start:min*60-(trip.dwell[i]??.5)*60-55,end:min*60+55});
     });
   }
   for(const [r,items] of calls){
-    let main=-Infinity,branch=-Infinity;
+    let branch=-Infinity;
     for(const {trip,start,end} of items.sort((a,b)=>a.start-b.start)){
-      const divert=start<main&&start>=branch;
-      if(divert)branch=end;else main=Math.max(main,end);
+      const divert=start>=branch;
+      if(divert)branch=end;
       if(!reservations.has(trip))reservations.set(trip,new Map());
       reservations.get(trip)!.set(r,divert);
     }
@@ -168,7 +168,7 @@ export function scheduledCommuters(seconds:number,except?:string){
       let road:Road|undefined;
       for(const [r,divert] of reservations.get(trip)??[]){
         if(front<r.a+(trip.dir<0?-210:0)||front>r.b+(trip.dir>0?210:0))continue;
-        if(mode(r)==='branch'||mode(r)==='auto'&&divert)road=r;
+        if(divert&&mode(r)!=='main')road=r;
       }
       services.push({line,id:'KA '+trip.id,end:trip.end,dir:trip.dir,front,speed:Math.abs(next-front)*2,stock:undefined,road});
     }

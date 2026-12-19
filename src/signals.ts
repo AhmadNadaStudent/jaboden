@@ -87,14 +87,14 @@ export function signalSystem(){
   const lens=new T.SphereGeometry(.129,14,9);
   const pool:{node:T.Group;lamp:T.Mesh;board:number}[]=[];
   root.name='Sinyal lintasan';
-  function update(run:Driving|null,traffic:Movement[],focus:number){
+  function update(run:Driving|null,traffic:Movement[],focus:number,green=false){
     const state=aspects(run,traffic);
     root.clear();
     let nearest=Infinity,aspect=2;
     const used=new Set<typeof pool[number]>();
     for(const b of blocks){
       const distance=(b.z-(run?.position??focus))*b.dir;
-      const value=state.get(b)!;
+      const value=green?2:state.get(b)!;
       if(b.dir===run?.direction&&distance>=0&&distance<nearest){nearest=distance;aspect=value}
       if(Math.abs(b.z-focus)>(run?448:1100))continue;
       const board=b.exit!==undefined?speedLimit(b.z+120*b.dir,b.dir,b.dir===run?.direction?run.service:''):0;

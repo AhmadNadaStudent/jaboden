@@ -80,7 +80,23 @@ try{
  await p.waitForFunction(()=>document.querySelector('#notch').textContent==='B8'&&document.querySelector('#handle-notch').textContent==='B8');
  await p.locator('[data-control=KeyS]').tap();
  await p.waitForFunction(()=>document.querySelector('#notch').textContent==='N'&&document.querySelector('#handle-notch').textContent==='N');
- console.log('Touch stepper P5, B8, neutral OK');
+ await p.locator('#settings-toggle').tap();
+ await p.locator('[data-throttle-choice=slider]').tap();
+ await p.locator('#settings-done').tap();
+ for(const [id,notch] of [['power','P5'],['brake','B8']]){
+   const box=await p.locator('#'+id).boundingBox();
+   const x=box.x+box.width/2;
+   await touch('touchStart',[x,box.y+box.height-8]);
+   await touch('touchMove',[x,box.y+box.height*.5]);await touch('touchMove',[x,box.y+6]);
+   await touch('touchEnd');
+   await p.waitForFunction(n=>document.querySelector('#notch').textContent===n,notch);
+ }
+ await p.locator('[data-control=KeyS]').tap();
+ await p.waitForFunction(()=>document.querySelector('#notch').textContent==='N');
+ await p.locator('#settings-toggle').tap();
+ await p.locator('[data-throttle-choice=stepper]').tap();
+ await p.locator('#settings-done').tap();
+ console.log('Touch stepper & slider P5, B8, neutral OK');
  await p.locator('[data-control=Digit2]').tap();
  await p.waitForFunction(()=>window.state().cam===2);
  await touch('touchStart',[133,311],[219,311]);

@@ -243,7 +243,7 @@ export function platformDetails(m: Model) {
   }
 }
 
-export function catenary(m: Model, z: number, left: number, right: number, nextLeft=left, nextRight=right,deck=[left,right]) {
+export function catenary(m: Model, z: number, left: number, right: number, nextLeft=left, nextRight=right,deck:number[]) {
   const line = currentLine();
   const clearPost = (x: number) => !occupiedByOther(line, z, x, 1.45, 1.45, -1.2, 7.6);
   let L = left, R = right;
@@ -270,7 +270,7 @@ export function catenary(m: Model, z: number, left: number, right: number, nextL
       m.beam(iron,[anchor,-1.92,z],[x,-1.54,z],.25);
     }
     m.box(iron, [x, 3.09, z], [.233, 8.97, .247]);
-    m.box(brushed, [x, -.35, z], [.42, 1.42, .47]);
+    m.box(brushed, [x, -.42, z], [.42, 1.56, .47]);
     m.beam(iron, [x, 5.56, z], [x + side*1.8, 7.18, z], .105);
     m.box(iron, [x, 5.24, z], [.73, .09, .091]);
     m.box(bronze, [x + side*1.2, 6.21, z], [2.55, .052, .052]);

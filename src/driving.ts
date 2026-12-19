@@ -1,5 +1,6 @@
 import { isRegional,isPriuk,isLoop,passes,stops, noseZ, trainLength, manggarai, dukuhOrigin, gambir, marker } from './line';
 import { elevation } from './geometry';
+import {works,mode} from './dispatch';
 import { platformSide, ease } from './layout';
 import { departures,speedLimit } from './operations';
 export { trainX, noseZ, stopDistance } from './line';
@@ -150,7 +151,9 @@ export class Driving {
     const previous=this.speed;
     const acceleration=force-drag-this.gear*9.81*grade;
     this.speed=Math.max(0,Math.min(Math.max(previous,this.limit/3.6),previous+acceleration*seconds));
+    const before=this.position;
     this.distance+=this.direction*this.gear*(previous+this.speed)*.5*seconds;
+    this.stopAtBuffer(before);
     // Limit shunting to the current segment and the clear track behind its start.
     const allowance=this.last===stops[0]?10:80;
     if(this.direction*(this.position-this.startZ)< -allowance){
@@ -162,6 +165,11 @@ export class Driving {
     if(this.arrived)this.notch=0;
   }
 
+  protected stopAtBuffer(before:number){
+    if(isLoop&&this.direction<0&&mode(works)==='branch'&&before>=works.a+6&&this.position<=works.a+6){
+      this.distance=works.a+6-noseZ;this.notch=this.speed=0;
+    }
+  }
   get guidance(){
     if(this.finished)return 'Tiba di '+this.target.name;
     if(this.arrived){

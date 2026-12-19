@@ -7,6 +7,8 @@ import {scheduledCommuters} from './operations';
 import {scheduledExpress} from './intercity';
 import {revision} from './dispatch';
 let lastRevision=-1;
+let enabled=true;
+export function setTraffic(on:boolean){enabled=on;last=NaN;cached=[]}
 
 // East/south metres relative to Jakarta Kota. One transform for the atlas,
 // the small HUD map and the streaming camera, including the Cikarang loop.
@@ -29,6 +31,7 @@ export const corridor=(id:LineChoice)=>networkLines.find(l=>l.id===id)!;
 export type Scheduled=Movement & {p:Vector2;angle:number};
 let cached:Scheduled[]=[],last=NaN,ignored:string|undefined;
 export function scheduledTrains(seconds:number,except?:string){
+  if(!enabled)return [];
   if(last===seconds&&ignored===except&&lastRevision===revision)return cached;
   lastRevision=revision;
   const services:Movement[]=[...scheduledCommuters(seconds,except),...scheduledExpress(seconds),...scheduledAirport(seconds)];

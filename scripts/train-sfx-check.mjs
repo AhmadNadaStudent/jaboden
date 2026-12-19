@@ -343,25 +343,38 @@ try {
       spatial(platform,platform?player:null);await wait(250);
       check(Math.abs(railGain(first('singingRails'))/open-.5)<.015,'Platform rail volume');
     }
+    const distant={...npc,id:'out-of-range',front:ref+190,stock:undefined};
     for(const secondary of [false,true]){
-      const id=secondary?'hornCC206':'hornKRL';
+      const krlBase=plays('hornKRL').length,ccBase=plays('hornCC206').length;
       npc.stock=secondary?'NGSS2':undefined;
       const other={...npc,id:'far',front:ref+70,stock:secondary?undefined:'NGSS2'};
-      const update=()=>spatial(false,player,[other,npc]);
+      const extra={...npc,id:'arriving',front:ref+45,stock:undefined};
+      const pair=[other,npc,distant];
+      const update=(list=pair)=>spatial(false,player,list);
       update();
       if(!secondary){
         await sound.horn();await wait(510);sound.releaseHorn();
         await wait(950);update();await wait(100);
-        check(!first(id),'Long horn got a reply');
+        check(plays('hornKRL').length===krlBase&&plays('hornCC206').length===ccBase,'Long horn got a reply');
       }
       await sound.horn(secondary);await wait(120);sound.releaseHorn();
       update();await wait(300);
-      check(!first(id),'Instant NPC reply');
-      await until(()=>{update();return first(id)});
-      check(!first(id).node.loop&&dest.get(dest.get(dest.get(first(id).node))) instanceof PannerNode,'Unpositioned NPC horn');
+      check(plays('hornKRL').length===krlBase&&plays('hornCC206').length===ccBase,'Instant NPC reply');
+      await until(()=>{update();return plays('hornKRL').length>krlBase&&plays('hornCC206').length>ccBase},2500);
+      for(const id of ['hornKRL','hornCC206']){
+        const ev=plays(id).at(-1);
+        check(!ev.node.loop&&dest.get(dest.get(dest.get(ev.node))) instanceof PannerNode,'Unpositioned NPC horn '+id);
+      }
+      check(plays('hornKRL').length===krlBase+1&&plays('hornCC206').length===ccBase+1,'Out-of-range or duplicate NPC reply');
       await sound.horn(secondary);sound.releaseHorn();
-      await wait(950);update();await wait(70);
-      check(plays(id).length===1,'Repeated reply during cooldown');
+      await wait(1250);update();await wait(70);
+      check(plays('hornKRL').length===krlBase+1&&plays('hornCC206').length===ccBase+1,'Repeated reply during cooldown');
+      if(!secondary){
+        update([...pair,extra]);
+        await sound.horn();await wait(120);sound.releaseHorn();
+        await until(()=>{update([...pair,extra]);return plays('hornKRL').length===krlBase+2},2200);
+        check(plays('hornCC206').length===ccBase+1,'Cooldown train replied again');
+      }
       sound.setActive(false);
       if(!secondary)sound.setActive(true,run);
     }

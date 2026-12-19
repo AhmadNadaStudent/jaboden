@@ -7,7 +7,8 @@ import {loopStops as c,trainX,withAlignment,westStops,type LineChoice} from './l
 import {loopSection,ease,parallelX,airportSpacing} from './layout';
 import {interchangeZ} from './airport';
 
-import {roadX,type Road} from './dispatch';
+import {roadX,works,type Road} from './dispatch';
+import {worksPoint} from './geometry';
 export type Movement=Service & {line:LineChoice; speed:number;road?:Road};
 const fwd=new T.Vector3(),prev=new T.Vector3(),other=new T.Vector3();
 export function lane(line:LineChoice,z:number,x:number,out:T.Vector3){
@@ -95,7 +96,7 @@ export function trainPoint(t:Movement,z:number,out=new T.Vector3()){
     return lane(line,at,tracks[dir>0?0:1],out);
   }
   if(line==='cikarang'&&z>=returnJoin){z=mirrorZ(z);dir=-dir}
-  if(t.road&&z>=t.road.a&&z<=t.road.b)return lane(line,z,roadX(t.road,z),out);
+  if(t.road&&z>=t.road.a&&z<=t.road.b)return t.road===works?worksPoint(z,out):lane(line,z,roadX(t.road,z),out);
   if(t.airport){
     if(line==='tangerang'){
       const d=z-westStops.tangerang[0].z;

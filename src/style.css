@@ -552,52 +552,52 @@ dialog li { margin-bottom: .85rem; }
 }
 @media(orientation:landscape) and (max-height:560px) and (min-width:760px) {
   #cab-hud .handles,#cab-hud #route-map {bottom:max(1.6rem,env(safe-area-inset-bottom))}
+  #cab-hud .handles {--travel:clamp(4.4rem,27dvh,7.6rem)}
 }
-@media(pointer:coarse) {
-  #cab-hud .handles {width:7.65rem;grid-template-columns:1fr;padding:.34rem;gap:.26rem}
-  #cab-hud .handles .handle {display:contents}
-  #cab-hud .handles .handle input,#cab-hud .handles .handle output {display:none}
-  #cab-hud .handles [data-control=KeyS],#cab-hud .handles [data-control=Space] {grid-column:auto}
-  #cab-hud .handles .step-sign {display:inline-flex;align-items:center;justify-content:center;font-size:1.35rem;line-height:1;font-weight:700}
-  #cab-hud .handles [data-control=KeyW],#cab-hud .handles [data-control=KeyX] {
-    flex-direction:row;justify-content:space-between;padding:0 .72rem;min-height:3.15rem;font-size:.86rem;gap:.25rem;
-  }
-  #cab-hud .handles [data-control=KeyW] {
-    color:#d8f8ff;border-color:#6eeaff8c;background:linear-gradient(155deg,#0d5e8fcc,#073358aa);
-  }
-  #cab-hud .handles [data-control=KeyX] {
-    color:#ffe8c7;border-color:#ffb7598c;background:linear-gradient(155deg,#a35818cc,#5a2c08aa);
-  }
-  #cab-hud .handles [data-control=KeyW]:active {background:#1684c4;transform:translateY(1px)}
-  #cab-hud .handles [data-control=KeyX]:active {background:#c76f1c;transform:translateY(1px)}
-  #cab-hud .handles [data-control=KeyW]:disabled,#cab-hud .handles [data-control=KeyX]:disabled {opacity:.42;filter:grayscale(.35);cursor:default}
-  #cab-hud .notch-meter {
-    display:grid;justify-items:center;gap:.24rem;padding:.34rem .45rem .36rem;border-radius:.55rem;
-    background:#041326c8;border:1px solid #d5efff38;
-  }
-  #cab-hud #handle-notch {font:700 italic 1.25rem/1 Bahnschrift,Arial,sans-serif;letter-spacing:-.02em;color:#f3f9ff}
-  #cab-hud .notch-meter[data-state=power] #handle-notch {color:var(--cyan)}
-  #cab-hud .notch-meter[data-state=brake] #handle-notch {color:var(--amber)}
-  #cab-hud .notch-meter[data-state=emergency] {border-color:#ff6a5e99;background:#3e1414d9}
-  #cab-hud .notch-meter[data-state=emergency] #handle-notch {color:#ff8f85}
-  #cab-hud .notch-bar {display:grid;grid-template-columns:8fr 5fr;gap:1px;width:100%;height:6px}
-  #cab-hud .notch-half {display:flex;height:100%;overflow:hidden;background:#ffffff1f}
-  #cab-hud .brake-half {justify-content:flex-end;border-radius:3px 0 0 3px;border-right:1px solid #ffffffcc;background-image:repeating-linear-gradient(90deg,transparent 0 calc(12.5% - 1px),#04132699 calc(12.5% - 1px) 12.5%)}
-  #cab-hud .power-half {justify-content:flex-start;border-radius:0 3px 3px 0;border-left:1px solid #ffffffcc;background-image:repeating-linear-gradient(90deg,transparent 0 calc(20% - 1px),#04132699 calc(20% - 1px) 20%)}
-  #cab-hud .notch-half span {display:block;height:100%;width:0;transition:width .08s linear}
-  #cab-hud #notch-fill-brake {background:var(--amber)}
-  #cab-hud .notch-meter[data-state=emergency] #notch-fill-brake {background:#ff6659}
-  #cab-hud #notch-fill-power {background:var(--cyan)}
-  #cab-hud .handles [data-control=KeyS] {min-height:2.45rem;font-size:.8rem}
-  #cab-hud .handles [data-control=Space] {min-height:2.6rem;font-size:.8rem}
+#cab-hud[data-throttle=stepper] .handles {width:7.65rem;grid-template-columns:1fr;padding:.34rem;gap:.26rem}
+#cab-hud[data-throttle=stepper] .handles .handle {display:contents}
+#cab-hud[data-throttle=stepper] .handles .handle input,#cab-hud[data-throttle=stepper] .handles .handle output {display:none}
+#cab-hud[data-throttle=stepper] .handles [data-control=KeyS],#cab-hud[data-throttle=stepper] .handles [data-control=Space] {grid-column:auto}
+#cab-hud[data-throttle=stepper] .handles .step-sign {display:inline-flex;align-items:center;justify-content:center;font-size:1.35rem;line-height:1;font-weight:700}
+#cab-hud[data-throttle=stepper] .handles [data-control=KeyW],#cab-hud[data-throttle=stepper] .handles [data-control=KeyX] {
+  flex-direction:row;justify-content:space-between;padding:0 .72rem;min-height:3.15rem;font-size:.86rem;gap:.25rem;
 }
-@media(pointer:coarse) and (orientation:landscape) and (max-height:560px) {
-  #cab-hud .handles {width:7.45rem;grid-template-columns:1fr;padding:.28rem;gap:.2rem}
-  #cab-hud .handles [data-control=KeyW],#cab-hud .handles [data-control=KeyX] {min-height:3rem;padding:0 .65rem}
-  #cab-hud .notch-meter {padding:.26rem .38rem .3rem;gap:.2rem}
-  #cab-hud #handle-notch {font-size:1.12rem}
-  #cab-hud .handles [data-control=KeyS] {min-height:2.28rem}
-  #cab-hud .handles [data-control=Space] {min-height:2.4rem}
+#cab-hud[data-throttle=stepper] .handles [data-control=KeyW] kbd,#cab-hud[data-throttle=stepper] .handles [data-control=KeyX] kbd {left:.36rem;right:auto;top:.16rem}
+#cab-hud[data-throttle=stepper] .handles [data-control=KeyW] {
+  color:#d8f8ff;border-color:#6eeaff8c;background:linear-gradient(155deg,#0d5e8fcc,#073358aa);
+}
+#cab-hud[data-throttle=stepper] .handles [data-control=KeyX] {
+  color:#ffe8c7;border-color:#ffb7598c;background:linear-gradient(155deg,#a35818cc,#5a2c08aa);
+}
+#cab-hud[data-throttle=stepper] .handles [data-control=KeyW]:active {background:#1684c4;transform:translateY(1px)}
+#cab-hud[data-throttle=stepper] .handles [data-control=KeyX]:active {background:#c76f1c;transform:translateY(1px)}
+#cab-hud[data-throttle=stepper] .handles [data-control=KeyW]:disabled,#cab-hud[data-throttle=stepper] .handles [data-control=KeyX]:disabled {opacity:.42;filter:grayscale(.35);cursor:default}
+#cab-hud[data-throttle=stepper] .notch-meter {
+  display:grid;justify-items:center;gap:.24rem;padding:.34rem .45rem .36rem;border-radius:.55rem;
+  background:#041326c8;border:1px solid #d5efff38;
+}
+#cab-hud[data-throttle=stepper] #handle-notch {font:700 italic 1.25rem/1 Bahnschrift,Arial,sans-serif;letter-spacing:-.02em;color:#f3f9ff}
+#cab-hud[data-throttle=stepper] .notch-meter[data-state=power] #handle-notch {color:var(--cyan)}
+#cab-hud[data-throttle=stepper] .notch-meter[data-state=brake] #handle-notch {color:var(--amber)}
+#cab-hud[data-throttle=stepper] .notch-meter[data-state=emergency] {border-color:#ff6a5e99;background:#3e1414d9}
+#cab-hud[data-throttle=stepper] .notch-meter[data-state=emergency] #handle-notch {color:#ff8f85}
+#cab-hud[data-throttle=stepper] .notch-bar {display:grid;grid-template-columns:8fr 5fr;gap:1px;width:100%;height:6px}
+#cab-hud[data-throttle=stepper] .notch-half {display:flex;height:100%;overflow:hidden;background:#ffffff1f}
+#cab-hud[data-throttle=stepper] .brake-half {justify-content:flex-end;border-radius:3px 0 0 3px;border-right:1px solid #ffffffcc;background-image:repeating-linear-gradient(90deg,transparent 0 calc(12.5% - 1px),#04132699 calc(12.5% - 1px) 12.5%)}
+#cab-hud[data-throttle=stepper] .power-half {justify-content:flex-start;border-radius:0 3px 3px 0;border-left:1px solid #ffffffcc;background-image:repeating-linear-gradient(90deg,transparent 0 calc(20% - 1px),#04132699 calc(20% - 1px) 20%)}
+#cab-hud[data-throttle=stepper] .notch-half span {display:block;height:100%;width:0;transition:width .08s linear}
+#cab-hud[data-throttle=stepper] #notch-fill-brake {background:var(--amber)}
+#cab-hud[data-throttle=stepper] .notch-meter[data-state=emergency] #notch-fill-brake {background:#ff6659}
+#cab-hud[data-throttle=stepper] #notch-fill-power {background:var(--cyan)}
+#cab-hud[data-throttle=stepper] .handles [data-control=KeyS] {min-height:2.45rem;font-size:.8rem}
+#cab-hud[data-throttle=stepper] .handles [data-control=Space] {min-height:2.6rem;font-size:.8rem}
+@media(orientation:landscape) and (max-height:560px) {
+  #cab-hud[data-throttle=stepper] .handles {width:7.45rem;grid-template-columns:1fr;padding:.28rem;gap:.2rem}
+  #cab-hud[data-throttle=stepper] .handles [data-control=KeyW],#cab-hud[data-throttle=stepper] .handles [data-control=KeyX] {min-height:3rem;padding:0 .65rem}
+  #cab-hud[data-throttle=stepper] .notch-meter {padding:.26rem .38rem .3rem;gap:.2rem}
+  #cab-hud[data-throttle=stepper] #handle-notch {font-size:1.12rem}
+  #cab-hud[data-throttle=stepper] .handles [data-control=KeyS] {min-height:2.28rem}
+  #cab-hud[data-throttle=stepper] .handles [data-control=Space] {min-height:2.4rem}
 }
 #routes.priuk #stops li {min-height:2rem;margin-bottom:0}
 #routes.priuk #stops li:not(:last-child)::after {left:1.14rem;top:72%;height:56%}
@@ -741,6 +741,11 @@ dialog li { margin-bottom: .85rem; }
 #atlas-trains svg {width:1.1rem;height:1.1rem;fill:none;stroke:currentColor;stroke-width:1.8}
 #atlas #atlas-switches {border:1px solid #6596bc87;border-radius:.45rem;color:#e3f3ff;background:#15416b;cursor:pointer;padding:.5rem .7rem;font:600 .85rem system-ui}
 #atlas #atlas-switches[aria-pressed=true] {background:#97e6ff;color:#062449}
+#atlas #atlas-reset {pointer-events:auto;justify-self:start;min-height:2rem;color:#9ceaff;margin-top:.25rem}
+#atlas #atlas-reset[hidden] {display:none}
+#atlas-floors:not([hidden]) {position:absolute;top:1rem;left:50%;transform:translateX(-50%);display:flex;gap:.25rem;padding:.25rem;background:#061629ed;border-radius:.8rem}
+#atlas #atlas-floors button {min-height:2.25rem;padding:.4rem .8rem;font:600 .85rem system-ui}
+#atlas #atlas-floors [aria-pressed=true] {color:#082039;background:#82e6ff}
 @media(max-width:700px){
   #cab-hud .readout {max-width:calc(100vw - 5.1rem)}
   #cab-hud .speed {display:grid;text-align:right}
@@ -858,6 +863,7 @@ dialog li { margin-bottom: .85rem; }
 #settings-panel output {text-align:right;color:var(--cyan);font-size:14px}
 #settings-panel .pa-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 #settings-panel .crew-grid {grid-template-columns:1.5fr 1fr 1fr}
+#settings-panel .throttle-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
 #settings-panel .pa-grid button {min-width:0;padding:6px 2px;min-height:44px}
 #settings-panel .pa-grid button[aria-pressed=true] {color:white;background:#1555a3;border-color:#76d8ff;box-shadow:inset 0 -2px #76d8ff}
 #settings-panel .pa-grid+h3 {margin-top:10px}
@@ -925,10 +931,10 @@ dialog li { margin-bottom: .85rem; }
 @media(min-width:740px) and (min-height:610px){
   #settings-panel {height:650px}
   #settings-panel [role=tabpanel] {flex:1}
-  #screen-page .settings-section {gap:16px;padding-block:24px}
-  #screen-page .screen-row {padding-block:18px}
-  #settings-panel .quality-grid button {min-height:52px}
-  #settings-panel #screen-page input[type=range] {height:38px}
+  #screen-page .settings-section {gap:11px;padding-block:16px}
+  #screen-page .screen-row {padding-block:13px}
+  #settings-panel .quality-grid button,#settings-panel .throttle-grid button {min-height:48px}
+  #settings-panel #screen-page input[type=range] {height:36px}
   #settings-panel #audio-page .settings-section {padding-block:12px;gap:7px}
 }
 @media (pointer:coarse) and (min-width:740px){

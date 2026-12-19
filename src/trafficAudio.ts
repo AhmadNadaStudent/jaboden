@@ -18,11 +18,16 @@ export function trafficAudio(ac:AudioContext,bus:AudioNode,load:(id:Sound)=>Prom
   const nose=new Vector3(),axis=new Vector3(),point=new Vector3(),local=new Vector3();
   const start=new Vector3(),end=new Vector3(),span=new Vector3(),nearest=new Vector3();
   const playerCab=new Vector3();
-  let neighbour:string|undefined,reply:{key:string;at:number}|undefined,nextGreeting=0;
+  const neighbours=new Map<string,number>(),replies=new Map<string,number>(),cooldowns=new Map<string,number>();
   function greet(){
-    if(!neighbour||ac.currentTime<nextGreeting)return;
-    reply={key:neighbour,at:ac.currentTime+.55+Math.random()*.35};
-    nextGreeting=ac.currentTime+4;
+    const now=ac.currentTime;
+    let index=0;
+    for(const [key] of [...neighbours].sort((a,b)=>a[1]-b[1])){
+      if(now<(cooldowns.get(key)??0))continue;
+      replies.set(key,now+.55+Math.min(index*.18,.54)+Math.random()*.35);
+      cooldowns.set(key,now+4);
+      index++;
+    }
   }
   function release(key:string,v:Voice){
     voices.delete(key);
@@ -37,17 +42,18 @@ export function trafficAudio(ac:AudioContext,bus:AudioNode,load:(id:Sound)=>Prom
     voices.clear();
     slaps.clear();
     signalled.clear();
-    neighbour=reply=undefined;
-    nextGreeting=0;
+    neighbours.clear();
+    replies.clear();
+    cooldowns.clear();
   }
   function update(camera:Camera,trains:Movement[],cab:boolean,player?:Movement,platform=false){
     seen.clear();
     nearby.clear();
     const now=ac.currentTime;
-    let closest=150;
-    neighbour=undefined;
+    neighbours.clear();
     if(player)trainPoint(player,player.front,playerCab).y+=1.4;
-    if(reply&&now>reply.at+.5)reply=undefined;
+    for(const [k,at] of replies)if(now>at+.5)replies.delete(k);
+    for(const [k,until] of cooldowns)if(now>=until)cooldowns.delete(k);
     const onPlatform=platform||(!player&&!cab);
     inv.copy(camera.quaternion).invert();
     function emit(key:string,id:Sound,pos:Vector3,volume:number,rate:number,lead=0){
@@ -113,15 +119,16 @@ export function trafficAudio(ac:AudioContext,bus:AudioNode,load:(id:Sound)=>Prom
       trainPoint(t,t.front,nose);nose.y+=1.4;
       const remaining=!own&&t.stock&&t.dispatch?t.dispatch.remaining:Infinity;
       const departing=remaining<=departureCues.raise;
-      if(departing&&reply?.key===key)reply=undefined;
+      if(departing)replies.delete(key);
       // Select by cab-to-cab distance, even when the camera is on a platform.
       if(player&&!own&&!departing){
         const gap=nose.distanceTo(playerCab);
-        if(gap<closest){neighbour=key;closest=gap}
+        if(gap<150)neighbours.set(key,gap);
         const horn=t.stock?'hornCC206':'hornKRL';
-        const due=reply?.key===key&&now>=reply.at;
+        const at=replies.get(key);
+        const due=at!==undefined&&now>=at;
         if(due||voices.has(key+':'+horn)){
-          if(due)reply=undefined;
+          if(due)replies.delete(key);
           emit(key,horn,nose,cab?.75:1.12,1);
         }
       }

@@ -6,7 +6,7 @@ import {coach} from './intercityModel';
 import {coachPitch} from './intercity';
 import {cc206} from './cc206';
 import {track,secondX} from './track';
-import {ease} from './layout';
+import {cipinangX} from './serviceYards';
 import {branchPath} from './railBranches';
 
 const wall=paint(0xe0ded4),trim=paint(0x45505b),navy=paint(0x253851),orange=paint(0xe27727);
@@ -46,11 +46,7 @@ function depot(site:typeof depotSites[number]){
     const start=-375+i*18;
     // Mirror the throat as well as the track centres on the return pass.
     const ends=[z+side*start,z+side*295];
-    const path=branchPath('depot','Cipinang '+i,Math.min(...ends),Math.max(...ends),v=>{
-      let offset=0;
-      for(let j=0;j<=i;j++)offset+=(j===0?6:5.25)*ease((v-z)*side,-375+j*18,-234+j*25);
-      return x(offset);
-    });
+    const path=branchPath('depot','Cipinang '+i,Math.min(...ends),Math.max(...ends),v=>cipinangX(v,z,side,i));
     track(m,x(0),Math.min(...ends),Math.max(...ends),path,true,false);
     const rail=x(6+5.25*i);
     m.box(red,[rail,-.19,z+side*295],[2.61,.24,.26]);

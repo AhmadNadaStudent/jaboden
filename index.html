@@ -88,6 +88,14 @@
                   <button type="button" id="fullscreen" hidden>Layar penuh</button>
                 </section>
                 <section class="settings-section">
+                  <h3>Gaya tuas</h3>
+                  <div class="pa-grid throttle-grid" role="group" aria-label="Gaya tuas power dan rem">
+                    <button type="button" data-throttle-choice="slider" aria-pressed="false">Geser</button>
+                    <button type="button" data-throttle-choice="stepper" aria-pressed="false">Tombol ±</button>
+                  </div>
+                  <small id="throttle-hint"></small>
+                </section>
+                <section class="settings-section">
                   <h3>Gerakan kereta</h3>
                   <label><span>Goyangan</span><input type="range" min="0" max="150" step="5" value="35" data-motion="sway" /><output>35%</output></label>
                   <label><span>Kemiringan saat menikung</span><input type="range" min="0" max="150" step="5" value="70" data-motion="banking" /><output>70%</output></label>

@@ -12,6 +12,7 @@ import {currentLine,isLoop,west,isPriuk,depotSites,stops,trainX,type Stop} from 
 import {jatiFork,jatiRoutes,jatiCrossing,jatiEquipment,layout,loopSection,parallelX,platforms,ease} from './layout';
 import {track,secondX,viaduct,limitsAt} from './track';
 import {branchPath} from './railBranches';
+import {serviceX,serviceYards} from './serviceYards';
 import {waysideLamp} from './night';
 import {catenary,foliage} from './details';
 import {byCrossing} from './crossings';
@@ -229,6 +230,34 @@ export function loopScenery(alongLine:Neighborhood){
     const duri=west==='tangerang'&&first<stops[0].z+205;
     const owner=currentLine()+'/'+at;
     const branch=(name:string,a:number,b:number,fn:(z:number)=>number,other=false)=>branchPath(owner,name,a,b,fn,other);
+    if(isLoop)for(const site of serviceYards){
+      const cargo=site.name==='Jakarta Gudang',cp=site.name==='Depo Cipinang';
+      for(let i=0;i<(cp?1:3);i++){
+        const a=Math.max(at,site.a+i*18),b=Math.min(end,site.b-i*18);if(b<=a)continue;
+        const fn=branch(site.name+' '+i,a,b,z=>serviceX(site,z,i));
+        track(m,fn(a),a,b,fn,true,false);
+        for(let z=a;z<b;z+=3)m.box(concrete,[fn(z),-1.57,z+1.5],[4.5,.94,3.03]);
+      }
+      if(cp)continue;
+      const mid=(site.a+site.b)/2;
+      for(let j=-6;j<=6;j++){
+        const z=mid+j*13;if(z<at||z>=end)continue;
+        if(cargo){
+          for(let k=0;k<3;k++)for(let h=0;h<(j%2?2:3);h++){
+            const x=-24-k*3.1,y=.2+h*2.61;
+            m.box([rust,accentBlue,brick,glass][(j+8+k+h)%4],[x,y,z],[2.44,2.58,12.16]);
+            for(let n=-5;n<=5;n++)m.box(frame,[x+1.23,y,z+n],[.06,2.42,.055]);
+          }
+          if(j%4===0){for(const x of [-37,-21])m.box(rust,[x,4.8,z],[.65,12,.8]);m.box(rust,[-29,11,z],[19,.8,1.1])}
+        }else{
+          for(const x of [-21,-10])m.box(frame,[x,3.2,z],[.3,8.8,.4]);
+          for(const side of [-1,1])m.box(roof,[-15.5+side*3,8,z],[6.25,.2,13.02],2,[0,0,-side*.14]);
+          m.box(light,[-15.5,7.3,z],[.24,.1,10]);
+        }
+        m.box(ceramic,[-47,3,z],[15,8.4,12.98]);m.box(roof,[-47,7.3,z],[16,.3,13]);
+        m.box(glass,[-39.45,4,z],[.1,1.7,11.8]);
+      }
+    }
     track(m,trainX,duri?Math.max(first,stops[0].z-173):first,last);
     if(duri){
       const a=Math.max(first,stops[0].z+76),b=Math.min(last,stops[0].z+205);
@@ -306,7 +335,7 @@ export function loopScenery(alongLine:Neighborhood){
       if(isLoop&&(Math.abs(z-stops[13].z+50)<133||insideHall(z)))continue; // soffit-mounted contact lines
       if(!byCrossing(z,5)){
         const [l,r]=limitsAt(z),[l2,r2]=limitsAt(z+18);
-        catenary(m,z,l,r,l2,r2);
+        catenary(m,z,l,r,l2,r2,limitsAt(z));
       }
       if(!byCrossing(z+9,5))waysideLamp(m,z+9,z+9);
     }
@@ -333,6 +362,9 @@ export function loopScenery(alongLine:Neighborhood){
       const depot=depotSites.find(site=>Math.abs(z-site.z)<384);
       const industrial=isPriuk?z>stops[3].z+280:z<stops[3].z+450||z>stops[34].z-450;
       const [left,right]=limitsAt(z);
+      if(isLoop&&serviceYards.some(s=>s.name!=='Depo Cipinang'&&z>s.a-10&&z<s.b+10)){
+        m.box(loopGround,[-24,-1.78,z],[68,1.1,9.1]);continue;
+      }
       if(isLoop&&metlandApproach(m,z,left,right))continue;
       if(isPriuk&&Math.abs(z-stops[1].z+62)<61)continue;
       if(isLoop&&Math.abs(z-stops[19].z+148)<45)continue;

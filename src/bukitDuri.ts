@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {jpl14} from './crossings';
-import {azimuth,linePoint,mapToScene} from './geometry';
+import {azimuth,linePoint,mapToScene,worksPoint} from './geometry';
+import {works} from './dispatch';
 import {sheds,sidings,homes} from './manggarai-yard.json';
 import {workshopRail} from './railBranches';
 import {polyline} from './curveData';
@@ -218,9 +219,17 @@ function workshop(){
       for(let dz=1;dz<length;dz+=11)m.box(metal,[side+s*.17,h*.5,z-length*.5+dz],[.19,h,.28],2);
     }
   }
-  // Limit service rails to the works. They are scenery outside the running lines.
+  // Approach the western receiving road from the lower station alignment.
   const p=mapToScene(new T.Vector2(ox,oy));
   const frame=new T.Matrix4().makeRotationY(-azimuth).setPosition(p.x,-16.53,p.y),inverse=frame.clone().invert();
+  for(let z=works.b;z>works.a;z-=2){
+    const a=worksPoint(z).applyMatrix4(inverse),b=worksPoint(z-2).applyMatrix4(inverse);
+    if(a.z>=sidings[25][0][1]-oy)break;
+    const dir=b.clone().sub(a).normalize(),cross=new T.Vector3(dir.z,0,-dir.x);
+    a.y-=.615;b.y-=.615;
+    for(const side of [-.54,.54])m.beam(silver,a.clone().addScaledVector(cross,side).toArray(),b.clone().addScaledVector(cross,side).toArray(),.095,.095);
+    a.y-=.12;b.y-=.12;m.beam(metal,a.toArray(),b.toArray(),2.2,.14);
+  }
   for(const [index,source] of sidings.entries()){
     const curve=workshopRail(index,source.map(([x,z])=>new T.Vector3(x-ox,.7695,z-oy).applyMatrix4(frame)));
     const path=polyline(curve,.025).map(v=>{v.applyMatrix4(inverse);return [v.x+ox,v.z+oy]});

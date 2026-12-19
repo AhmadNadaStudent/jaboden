@@ -1,12 +1,12 @@
 import {Vector2,Vector3} from 'three';
-import {azimuth,trackPoint,sceneToMap} from './geometry';
+import {azimuth,trackPoint,sceneToMap,worksPoint,mirrorZ,returnJoin} from './geometry';
 import {running,returnRail} from './railBranches';
-import {trunk,roads,roadX} from './dispatch';
-import {lane} from './railPosition';
-import {currentLine,dukuhOrigin,gambir,isRegional,trainX,stops,passes,west,isPriuk,isLoop,marker} from './line';
+import {trunk,roads,roadX,works} from './dispatch';
+import {lane,approach} from './railPosition';
+import {currentLine,dukuhOrigin,gambir,isRegional,trainX,stops,passes,west,isPriuk,isLoop,marker,withAlignment,type LineChoice} from './line';
 import {crossings,type Movement} from './crossings';
 import {corridor,networkLines,scheduledTrains} from './network';
-import {parallelX,pairedRanges} from './layout';
+import {parallelX,pairedRanges,branchStart} from './layout';
 import type {Driving} from './driving';
 
 export function northAngle(dx:number,dz:number){
@@ -62,7 +62,7 @@ export function routeMap(canvas:HTMLCanvasElement){
     };
     const path=(start:number,end:number,color:string,width:number)=>{
       c.beginPath();
-      const count=Math.ceil(Math.abs(end-start)/32);
+      const count=Math.ceil(Math.abs(end-start)/(metres<6?10:24));
       for(let i=0;i<=count;i++)c.lineTo(...project(start+(end-start)*i/Math.max(1,count)));
       c.lineWidth=width;c.strokeStyle=color;c.stroke();
     };
@@ -91,41 +91,88 @@ export function routeMap(canvas:HTMLCanvasElement){
       const a=(x-here.x)/metres,b=(y-here.y)/metres;
       return [ox+b*axis.x-a*axis.y,oy-a*axis.x-b*axis.y] as const;
     };
-    // Neighbouring lines use the common survey frame, not the selected
-    // route's chainage. Keep segments crossing the viewport even if both
-    // endpoints are off screen.
+    // Neighbouring lines and other legs of the same loop use the common survey
+    // frame, not just the active chainage window. Keep segments crossing the
+    // viewport even if both endpoints are off screen.
+    const mirLo=active==='cikarang'&&hi>=returnJoin?mirrorZ(hi):Infinity;
+    const mirHi=active==='cikarang'&&hi>=returnJoin?mirrorZ(Math.max(lo,returnJoin)):-Infinity;
+    const visibleSpans=new Map<LineChoice,[number,number][]>();
     c.beginPath();
-    const span=metres*140;
+    const span=metres*150;
     for(const road of networkLines){
-      if(road===line)continue;
-      const v=road.vertices;
+      const v=road.vertices,spans:[number,number][]=[];
       let pen=false;
       for(let i=1;i<v.length;i++){
         const a=v[i-1],b=v[i];
+        if(road.id===true&&b.z<branchStart||road.id==='cikarang'&&a.z>returnJoin+160){pen=false;continue}
         if(Math.min(a.x,b.x)>here.x+span||Math.max(a.x,b.x)<here.x-span||
           Math.min(a.y,b.y)>here.y+span||Math.max(a.y,b.y)<here.y-span){pen=false;continue}
+        if(spans.at(-1)?.[1]===a.z)spans.at(-1)![1]=b.z;else spans.push([a.z,b.z]);
+        const onActive=road===line&&(a.z>=lo&&b.z<=hi||a.z>=mirLo&&b.z<=mirHi);
+        if(onActive){pen=false;continue}
         if(!pen)c.moveTo(...screen(a.x,a.y));
         c.lineTo(...screen(b.x,b.y));pen=true;
       }
+      if(spans.length)visibleSpans.set(road.id,spans);
     }
     c.strokeStyle='#9da9b9';c.lineWidth=2.6;c.stroke();
     // Real offsets, in the same camera frame as the train markers.
     c.strokeStyle='#adbbcc';c.lineWidth=1.35;
-    const trace=(a:number,b:number,offset:(z:number)=>number)=>{
-      a=Math.max(a,lo);b=Math.min(b,hi);if(b<=a)return;
+    const traceOn=(id:LineChoice,minZ:number,maxZ:number,a:number,b:number,offset:(z:number)=>number)=>{
+      a=Math.max(a,minZ);b=Math.min(b,maxZ);if(b<=a)return;
       const count=Math.ceil((b-a)/(metres<6?7:20));c.beginPath();
       for(let i=0;i<=count;i++){
         const at=a+(b-a)*i/count;
-        lane(active,at,offset(at),point).sub(center);
+        lane(id,at,offset(at),point).sub(center);
         c.lineTo(ox+(point.z*heading.x-point.x*heading.z)/metres,oy-point.dot(heading)/metres);
       }
       c.stroke();
     };
-    trace(lo,hi,()=>trainX);
-    for(const [a,b] of isRegional?[[lo,hi]]:pairedRanges)trace(a,b,v=>returnRail(v,parallelX(v),trunk(active,v)));
-    for(const r of roads)if(r.line===trunk(active,r.z))trace(r.a,r.b,v=>roadX(r,v));
-    for(const id of new Set([active,trunk(active,lo)]))for(const p of running.get(id)?.values()??[]){
-      if(p.name!=='Jalur balik'&&trunk(active,p.a)===id)trace(p.a,p.b,p.at);
+    const traceCorridor=(id:LineChoice,spans:[number,number][])=>{
+      withAlignment(id,()=>{
+        const regional=typeof id==='string';
+        const seenRoads=new Set<typeof roads[number]>();
+        const seenRun=new Set<string>();
+        for(const [sa,sb] of spans){
+          traceOn(id,sa,sb,sa,sb,()=>trainX);
+          for(const [pa,pb] of regional?[[sa,sb]]:pairedRanges)traceOn(id,sa,sb,pa,pb,v=>returnRail(v,parallelX(v),trunk(id,v)));
+          for(const r of roads){
+            if(r.line!==trunk(id,r.z)||r.a>sb||r.b<sa||seenRoads.has(r))continue;
+            seenRoads.add(r);
+            if(r!==works)traceOn(id,sa,sb,r.a,r.b,v=>roadX(r,v));
+            else{
+              c.beginPath();for(let v=r.a;v<=r.b;v+=5){
+                worksPoint(v,point).sub(center);c.lineTo(ox+(point.z*heading.x-point.x*heading.z)/metres,oy-point.dot(heading)/metres);
+              }c.stroke();
+            }
+          }
+          for(const key of new Set([id,trunk(id,sa)]))for(const p of running.get(key)?.values()??[]){
+            if(p.name==='Jalur balik'||trunk(id,p.a)!==key||p.a>sb||p.b<sa)continue;
+            const tag=key+':'+p.name+':'+p.a;
+            if(seenRun.has(tag))continue;
+            seenRun.add(tag);
+            traceOn(id,sa,sb,p.a,p.b,p.at);
+          }
+        }
+      });
+    };
+    if(metres<16){
+      for(const [id,spans] of visibleSpans)traceCorridor(id,spans);
+      const bogorSpans=visibleSpans.get(false);
+      if(bogorSpans?.some(([sa,sb])=>sa<=1170&&sb>=-1170)){
+        for(const [airport,a,b] of [[false,-1170,-180],[true,55,1170]] as const){
+          for(const d of [1,-1]){
+            c.beginPath();
+            for(let v=a;v<=b;v+=20){
+              approach(v,d,airport,point).sub(center);
+              c.lineTo(ox+(point.z*heading.x-point.x*heading.z)/metres,oy-point.dot(heading)/metres);
+            }
+            c.stroke();
+          }
+        }
+      }
+    }else{
+      traceCorridor(active,[[lo,hi]]);
     }
     path(lo,hi,ink,4);path(lo,hi,'#a6bbd2',2);
     const destination=marker(run.finalStop,dir);

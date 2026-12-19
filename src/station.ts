@@ -8,7 +8,7 @@ import { addNeighborhood } from './surroundings';
 import { series205 } from './series205';
 import { neighborhood } from './urban';
 import { amenities } from './amenities';
-import { track, joint, secondX, trackMaterial } from './track';
+import { track, joint, secondX, trackMaterial, limitsAt } from './track';
 import {alignmentRevision,bend} from './geometry';
 import {branchPath} from './railBranches';
 import {releaseInstances} from './model';
@@ -389,7 +389,7 @@ export function createStation(lowPower: boolean, environment: Environment) {
   }
   for (let z = -244; z < joint; z += 18) {
     waysideLamp(model,z+9,z+9);
-    if(z<-116||z>16)catenary(model,z,-8.2,23.55);
+    if(z<-116||z>16)catenary(model,z,-8.2,23.55,undefined,undefined,limitsAt(z));
     else for(const x of [-trainX,trainX,secondX,opposite+trainX]){
       model.box(colors.steel,[x,7.65,z],[.062,2.98,.067]);
       model.box(colors.steel,[x,6.18,z],[1.28,.055,.06]);
